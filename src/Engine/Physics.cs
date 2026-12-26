@@ -55,7 +55,7 @@ static unsafe class World {
     internal static string Trouble(ref int seen) { var s = Px.px_error(out int n); if (n == seen) return null; seen = n; return System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)s); }
 }
 /// Outlines of physics shapes, for the scene view.
-public static class PhysicsGizmos { public static bool Draw(Component c) { switch (c) { case Collider k: k.Draw(); return true; case Joint j: j.Draw(); return true; default: return false; } } }
+public static class PhysicsGizmos { public static bool Draw(Component c) { switch (c) { case Collider k: k.Draw(); return true; case Joint j: j.Draw(); return true; case Collider2D c2: c2.Draw(); return true; case Joint2D j2: j2.Draw(); return true; default: return false; } } }
 /// Queries and settings of the 3D physics.
 public static unsafe class Physics {
     public const int IgnoreRaycastLayer = 4, DefaultRaycastLayers = ~4, AllLayers = -1; static Vector3 g = new(0, -9.81f, 0); internal static readonly uint[] matrix = Enumerable.Repeat(uint.MaxValue, 32).ToArray();

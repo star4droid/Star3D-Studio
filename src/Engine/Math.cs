@@ -20,7 +20,7 @@ public static class Mathf {
     public static float PerlinNoise(float x, float y) { int X = FloorToInt(x) & 255, Y = FloorToInt(y) & 255; x -= Floor(x); y -= Floor(y); static float F(float t) => t * t * t * (t * (t * 6 - 15) + 10); static float G(int h, float x, float y) { h &= 7; float u = h < 4 ? x : y, v = h < 4 ? y : x; return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v); } float u = F(x), v = F(y); int A = P[X] + Y, B = P[X + 1] + Y; float n = LerpUnclamped(LerpUnclamped(G(P[A], x, y), G(P[B], x - 1, y), u), LerpUnclamped(G(P[A + 1], x, y - 1), G(P[B + 1], x - 1, y - 1), u), v); return Clamp01(n * 0.5f + 0.5f); }
     internal static string S(float f) => f.ToString("0.00", CultureInfo.InvariantCulture);
 }
-[Serializable] public struct Vector2 : IEquatable<Vector2> {
+[Serializable] public struct Vector2 : IEquatable<Vector2> { public static Vector2 Min(Vector2 a, Vector2 b) => new(MathF.Min(a.x, b.x), MathF.Min(a.y, b.y)); public static Vector2 Max(Vector2 a, Vector2 b) => new(MathF.Max(a.x, b.x), MathF.Max(a.y, b.y));
     public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; }
     public static Vector2 zero => default; public static Vector2 one => new(1, 1); public static Vector2 up => new(0, 1); public static Vector2 down => new(0, -1); public static Vector2 left => new(-1, 0); public static Vector2 right => new(1, 0);
     public readonly float sqrMagnitude => x * x + y * y; public readonly float magnitude => MathF.Sqrt(x * x + y * y); public readonly Vector2 normalized { get { float m = magnitude; return m > 1E-05f ? this / m : zero; } } public void Normalize() => this = normalized; public void Set(float a, float b) { x = a; y = b; }
