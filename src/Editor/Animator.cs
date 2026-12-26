@@ -1,5 +1,6 @@
 using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading;
 namespace Star3D.Editor;
+using Grid = Avalonia.Controls.Grid;
 using Rect = Avalonia.Rect;
 /// A sheet of boxes and arrows that can be moved, zoomed and tapped. The state graph uses it now, visual scripts later.
 abstract class GraphView : Control {

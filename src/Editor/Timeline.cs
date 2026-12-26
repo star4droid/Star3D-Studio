@@ -1,5 +1,5 @@
 using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading;
-namespace Star3D.Editor;
+namespace Star3D.Editor; using Grid = Avalonia.Controls.Grid;
 using Rect = Avalonia.Rect;
 /// The Animation window: keys of a clip on a timeline, with the scene posed at the playhead.
 sealed class AnimationPanel : UserControl {

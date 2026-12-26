@@ -1,5 +1,6 @@
 using Avalonia; using Avalonia.Controls; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading;
 namespace Star3D.Editor;
+using Grid = Avalonia.Controls.Grid;
 /// Import settings of a model file, with the model itself shown in the scene view while it is selected.
 sealed class ModelInspector : UserControl {
     readonly Main main; readonly ModelAsset asset; readonly string rel; readonly InspectorPanel insp; readonly StackPanel body = new(); readonly WrapPanel foot = new() { ItemSpacing = 8, LineSpacing = 6, Margin = new(12, 4) }; ModelSettings s; static string tab = "Model"; bool dirty; readonly GameObject dummy; AnimationClip playing;

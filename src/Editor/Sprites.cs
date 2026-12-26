@@ -1,5 +1,5 @@
 using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Media.Imaging; using Avalonia.Threading; using Star3D;
-namespace Star3D.Editor;
+namespace Star3D.Editor; using Grid = Avalonia.Controls.Grid;
 using Rect = Avalonia.Rect; using V2 = Star3D.Vector2;
 /// A page with a bar on top, a canvas to work on and settings beside it or below it, whichever fits the screen.
 abstract class SplitPage : UserControl {
