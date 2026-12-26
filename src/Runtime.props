@@ -1,0 +1,7 @@
+<Project>
+  <!-- Code the user writes is compiled on the device, so everything it may call has to survive trimming. -->
+  <PropertyGroup><JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault></PropertyGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="System.Private.CoreLib;System.Runtime;System.Runtime.Extensions;System.Collections;System.Collections.Concurrent;System.Linq;System.Console;System.Memory;System.ObjectModel;System.Text.Json;System.Text.RegularExpressions;System.Threading;System.Threading.Thread;netstandard;Star3D.Engine;Star3D.Scripting;Star3D.Editor" RootMode="All"/>
+  </ItemGroup>
+</Project>

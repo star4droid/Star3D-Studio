@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework><OutputType>Exe</OutputType><RootNamespace>LabApp</RootNamespace>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion><ApplicationId>com.star4droid.studio.lab</ApplicationId><ApplicationVersion>1</ApplicationVersion><ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+    <LabAbis Condition="'$(LabAbis)'==''">android-arm64;android-arm</LabAbis><RuntimeIdentifiers>$(LabAbis)</RuntimeIdentifiers><AndroidPackageFormat>apk</AndroidPackageFormat>
+    <!-- trimming has to be on for precompiled (ReadyToRun) code; the libraries user code may call are kept whole below -->
+    <PublishTrimmed>true</PublishTrimmed><AndroidLinkMode>SdkOnly</AndroidLinkMode><TrimMode>partial</TrimMode><MetadataUpdaterSupport>true</MetadataUpdaterSupport><InvariantGlobalization>true</InvariantGlobalization><SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <EnableDefaultAndroidItems>false</EnableDefaultAndroidItems><AndroidManifest>AndroidManifest.xml</AndroidManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="System.Private.CoreLib" RootMode="All"/><TrimmerRootAssembly Include="System.Runtime" RootMode="All"/><TrimmerRootAssembly Include="System.Collections" RootMode="All"/><TrimmerRootAssembly Include="System.Linq" RootMode="All"/><TrimmerRootAssembly Include="System.Console" RootMode="All"/><TrimmerRootAssembly Include="System.Threading" RootMode="All"/><TrimmerRootAssembly Include="netstandard" RootMode="All"/><TrimmerRootAssembly Include="Star3D.Engine" RootMode="All"/>
+    <ProjectReference Include="../Lab.Core/Lab.Core.csproj"/>
+    <AndroidAsset Include="Assets/**/*"/><AndroidResource Include="Resources/**/*"/><AndroidEnvironment Include="env.txt"/>
+    <AndroidJavaSource Include="java/**/*.java" Bind="false"/><AndroidLibrary Include="libs/*.jar" Bind="false"/>
+    <AndroidNativeLibrary Include="jni/arm64-v8a/*.so" Abi="arm64-v8a"/><AndroidNativeLibrary Include="jni/armeabi-v7a/*.so" Abi="armeabi-v7a"/>
+  </ItemGroup>
+</Project>
