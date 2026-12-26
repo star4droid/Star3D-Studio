@@ -6,8 +6,8 @@ sealed class Target { public int fbo, tex, color, depth, w, h, fmt, samples, epo
         if (lastEpoch != GL.epoch) { pool.Clear(); lastEpoch = GL.epoch; } if (pool.TryGetValue((name, w, h), out var t) && t.fmt == fmt && t.samples == samples) { t.used = frame; return t; } t?.Drop();
         t = new() { w = w, h = h, fmt = fmt, samples = samples, epoch = GL.epoch, used = frame, fbo = GL.NewFbo() }; pool[(name, w, h)] = t; GL.BindFbo(t.fbo);
         if (samples > 1) { t.color = GL.NewRbo(); GL.Rbo(GL.COLOR0, t.color, fmt, w, h, samples); } else if (!depthTex) { t.tex = GL.NewTexture(); GL.BindTexture(0, t.tex); GL.TexRaw(GL.TEX2D, 0, fmt, w, h, GL.RGBA, fmt == GL.RGBA16F ? GL.HALF : GL.UBYTE); Clamp(linear); GL.FboTexture(GL.COLOR0, t.tex); }
-        if (depthTex) { t.tex = GL.NewTexture(); GL.BindTexture(0, t.tex); GL.TexRaw(GL.TEX2D, 0, GL.DEPTH24, w, h, GL.DEPTH_COMP, GL.UINT); Clamp(false); GL.FboTexture(GL.DEPTH_ATT, t.tex); GL.NoColor(); }
-        if (z) { t.depth = GL.NewRbo(); GL.Rbo(GL.DEPTH_ATT, t.depth, GL.DEPTH24, w, h, samples); } return t; }
+        if (depthTex) { t.tex = GL.NewTexture(); GL.BindTexture(0, t.tex); GL.TexRaw(GL.TEX2D, 0, GL.DS, w, h, 0x84F9, 0x84FA); Clamp(false); GL.FboTexture(GL.DS_ATT, t.tex); GL.NoColor(); }
+        if (z) { t.depth = GL.NewRbo(); GL.Rbo(GL.DS_ATT, t.depth, GL.DS, w, h, samples); } return t; }
     static void Clamp(bool linear) { GL.TexParam(0x2801, linear ? 0x2601 : 0x2600); GL.TexParam(0x2800, linear ? 0x2601 : 0x2600); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); }
     void Drop() { if (epoch != GL.epoch) return; GL.DelFbo(fbo); if (tex != 0) GL.DelTexture(tex); if (color != 0) GL.DelRbo(color); if (depth != 0) GL.DelRbo(depth); }
     /// Once per picture shown: lets go of what the last sixty did not need.
