@@ -320,6 +320,7 @@ public static class Runtime {
     {
         Msg(array[i], "OnApplicationQuit");
     }
+    Unity.Netcode.NetworkManager.Forget();
     Scene[] array2 = SceneManager.loaded.ToArray();
     for (int i = 0; i < array2.Length; i++)
     {
@@ -542,6 +543,7 @@ public static class Runtime {
         Graphics.shots.Clear();
         Host.RunLater();
         SceneManager.RunPending();
+        Unity.Netcode.NetworkManager.EarlyAll();
         Star3D.InputSystem.InputSystem.Update();
         PlayerInput.Watch();
         Sort();
@@ -668,6 +670,7 @@ public static class Runtime {
         Profiler.Begin("Sound");
         Sound.Tick(Time.deltaTime);
         Profiler.End();
+        Unity.Netcode.NetworkManager.LateAll();
         GuiPaint.Run(live.Where((MonoBehaviour m) => m.info.methods.ContainsKey("OnGUI") && m.isActiveAndEnabled).ToList(), (MonoBehaviour m) =>
         {
             m.info.methods["OnGUI"].Invoke(m, null);
