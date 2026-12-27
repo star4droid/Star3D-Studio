@@ -51,7 +51,7 @@ sealed class NumBox : Grid {
     void Typed(string s) { s = string.Concat(s.Select(c => c is >= '٠' and <= '٩' ? (char)(c - '٠' + '0') : c is '٫' or ',' ? '.' : c)); if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)) { begin(); set(Fix(v)); end(); } Refresh(); } public void Refresh() { if (!box.IsFocused) { var s = Show(get()); if (box.Text != s) box.Text = s; } } }
 sealed partial class InspectorPanel : UserControl {
     readonly List<Action> live = new(); readonly DispatcherTimer timer; static readonly HashSet<string> folded = new(); static (Type t, System.Text.Json.Nodes.JsonObject d)? clip; readonly Main main; double keep; bool placing;
-    public InspectorPanel(Main m) { main = m; EditorState.SelectionChanged += Build; EditorState.HierarchyChanged += () => { if (builtFor != Parts()) Build(); }; EditorState.SceneReplaced += Build; EditorState.PlayChanged += Build; EditorState.Restored += Back; timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) }; timer.Tick += (_, _) => { if (IsEffectivelyVisible) foreach (var a in live.ToArray()) a(); }; timer.Start(); Build(); }
+    public InspectorPanel(Main m) { main = m; Showing_ = Shown; Carry.On(this, new Spot { Can = (w, _) => ShownFile() == null && !EditorState.Playing && w is string f && Shown().LastOrDefault() is { } g ? Carry.Give(f, g, main).say : null, Drop = (w, _) => { if (Shown().LastOrDefault() is { } g) { Carry.Give((string)w, g, main).run?.Invoke(); Build(); } } }); EditorState.SelectionChanged += Build; EditorState.HierarchyChanged += () => { if (builtFor != Parts()) Build(); }; EditorState.SceneReplaced += Build; EditorState.PlayChanged += Build; EditorState.Restored += Back; timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) }; timer.Tick += (_, _) => { if (IsEffectivelyVisible) foreach (var a in live.ToArray()) a(); }; timer.Start(); Build(); }
     public static string Nice(string n) { n = n.TrimStart('_'); if (n.StartsWith("TMP_")) return "TMP " + Nice(n[4..]); if (n.StartsWith("m_")) n = n[2..]; var b = new System.Text.StringBuilder(); for (int i = 0; i < n.Length; i++) { if (i > 0 && char.IsUpper(n[i]) && (!char.IsUpper(n[i - 1]) || i + 1 < n.Length && char.IsLower(n[i + 1]))) b.Append(' '); b.Append(i == 0 ? char.ToUpperInvariant(n[i]) : n[i]); } return System.Text.RegularExpressions.Regex.Replace(b.ToString().Replace("local Position", "Position"), @"(\d) ?D\b", " $1D").Replace("  ", " "); }
     public static IEnumerable<string> Untranslated()
 {
@@ -176,16 +176,25 @@ sealed partial class InspectorPanel : UserControl {
 }
     /// The rows of the shown object's own fields, so one of them can be made again without the rest.
     readonly Dictionary<(object, string), (Avalonia.Controls.Decorator box, Func<Control> make, List<Action> live, int shape)> made = new();
-    void Back(SceneFile.Changes ch) { main.View.Redraw(); if (ch.heads || EditorState.SelectedFile != null || EditorState.Selection.Length != 1) { Build(); return; } var g = EditorState.Active; foreach (var (c, f) in ch.fields) { if (c.gameObject != g || f == "enabled") continue; if (c is Transform) continue; if (!made.TryGetValue((c, f), out var r) || Shape(c) != r.shape) { Build(); return; } } foreach (var (c, f) in ch.fields) if (made.TryGetValue((c, f), out var r) && c is not Transform) Again((c, f), r); Refresh(); }
+    void Back(SceneFile.Changes ch) { main.View.Redraw(); if (Locked || ch.heads || EditorState.SelectedFile != null || EditorState.Selection.Length != 1) { Build(); return; } var g = EditorState.Active; foreach (var (c, f) in ch.fields) { if (c.gameObject != g || f == "enabled") continue; if (c is Transform) continue; if (!made.TryGetValue((c, f), out var r) || Shape(c) != r.shape) { Build(); return; } } foreach (var (c, f) in ch.fields) if (made.TryGetValue((c, f), out var r) && c is not Transform) Again((c, f), r); Refresh(); }
     void Again((object, string) key, (Avalonia.Controls.Decorator box, Func<Control> make, List<Action> live, int shape) r) { foreach (var a in r.live) live.Remove(a); int n = live.Count; r.box.Child = r.make(); var mine = live.Skip(n).ToList(); made[key] = (r.box, r.make, mine, r.shape); }
-    long builtFor; /* which parts the shown objects have */ static long Parts() { long h = 17; if (EditorState.SelectedFile == null) foreach (var g in EditorState.Selection) foreach (var c in g.GetComponents<Component>()) h = h * 31 + c.GetInstanceID(); return h; }
+    /// A field that takes a file or an object carried to it.
+    Btn Take(Type t, Slot v, Btn b) { Carry.On(b, new Spot { Can = (w, _) => Carry.Fit(w, t) is { } o && o != null ? L.T("Put here") + ": " + o.name : null, Drop = (w, _) => { v.Set(Carry.Fit(w, t)); Build(); } }); return b; }
+    /// The objects or the file that stay shown when something else is chosen.
+    long[] pin; string pinFile; public bool Locked => pin != null || pinFile != null; GameObject[] Shown() { if (pin == null) return EditorState.Selection; var l = pin.Select(id => EditorState.All().FirstOrDefault(g => g.fileId == id)).Where(g => g != null).ToArray(); if (l.Length == 0) { pin = null; return EditorState.Selection; } return l; } string ShownFile() { if (pin != null) return null; if (pinFile != null && !System.IO.File.Exists(Project.Current.Full(pinFile))) pinFile = null; return pinFile ?? EditorState.SelectedFile; }
+    static Asset AssetOf(string rel) => rel == EditorState.SelectedFile ? EditorState.SelectedAsset : Assets.Get(Project.Current.GuidOf(rel));
+    ScrollViewer Roll => Content as ScrollViewer ?? (Content as Grid)?.Children.OfType<ScrollViewer>().FirstOrDefault(); Btn LockButton() => new(Locked ? "lock" : "lock-open", null, Lock, tip: L.T(Locked ? "Unlock the inspector" : "Lock the inspector on this")) { Selected = Locked };
+    /// While it is locked a line on top says what is held and opens it again.
+    Control Held_(Control body, string name) { if (!Locked) { if (ShownFile() != null && body is ScrollViewer { Content: StackPanel { Children.Count: > 0 } sp }) { var first = sp.Children[0]; sp.Children.RemoveAt(0); var row = new Grid { ColumnDefinitions = new("*,Auto"), Children = { first } }; var lb = LockButton(); lb.VerticalAlignment = VerticalAlignment.Top; Grid.SetColumn(lb, 1); row.Children.Add(lb); sp.Children.Insert(0, row); } return body; } var t = Ui.Text(L.T("Locked on") + ": " + name, 13.5, wrap: false); t.TextTrimming = TextTrimming.CharacterEllipsis; t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new(12, 0, 4, 0); var line = new Grid { Background = C.AccentSoft, ColumnDefinitions = new("*,Auto"), Children = { t } }; var b = LockButton(); Grid.SetColumn(b, 1); line.Children.Add(b); var g = new Grid { RowDefinitions = new("Auto,*"), Children = { line } }; Grid.SetRow(body, 1); g.Children.Add(body); return g; }
+    void Lock() { if (Locked) { pin = null; pinFile = null; } else if (EditorState.SelectedFile != null) pinFile = EditorState.SelectedFile; else { pin = EditorState.Selection.Select(g => g.fileId).ToArray(); if (pin.Length == 0) pin = null; } Build(); }
+    long builtFor; /* which parts the shown objects have */ static Func<GameObject[]> Showing_; static long Parts() { long h = 17; if (Showing_ == null) return h; foreach (var g in Showing_()) foreach (var c in g.GetComponents<Component>()) h = h * 31 + c.GetInstanceID(); return h; }
     public void Build()
 {
     if (Hold != null)
     {
         if (EditorState.SelectedFile == HoldFor && !EditorState.Playing)
         {
-            if ((Content as ScrollViewer)?.Content != Hold)
+            if (Roll?.Content != Hold)
             {
                 Content = Ui.Scroll(Hold);
             }
@@ -197,14 +206,15 @@ sealed partial class InspectorPanel : UserControl {
     builtFor = Parts();
     live.Clear();
     made.Clear();
-    if (Content is ScrollViewer scrollViewer && !placing)
+    if (Roll is { } scrollViewer && !placing)
     {
         keep = scrollViewer.Offset.Y;
     }
-    GameObject[] sel = EditorState.Selection;
-    if (EditorState.SelectedFile != null)
+    GameObject[] sel = Shown();
+    string file = ShownFile();
+    if (file != null)
     {
-        Content = FileView(EditorState.SelectedFile);
+        Content = Held_(FileView(file), Path.GetFileName(file));
         return;
     }
     if (sel.Length == 0)
@@ -286,20 +296,20 @@ sealed partial class InspectorPanel : UserControl {
         stackPanel.Children.Add(wrapPanel);
     }
     ScrollViewer sc = Ui.Scroll(stackPanel);
-    Content = sc;
+    Content = Held_(sc, a.name);
     double y = keep;
     placing = true;
     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
     {
         sc.Offset = new Vector(0.0, y);
-        if (Content == sc)
+        if (Roll == sc)
         {
             placing = false;
         }
     }, DispatcherPriority.Loaded);
 }
     void Act(string label, Action a) { EditorState.Do(label, a); Build(); }
-    Control Head(GameObject a, GameObject[] sel) { var p = new StackPanel { Background = C.Panel }; var g = new Grid { ColumnDefinitions = new("Auto,*"), Margin = new(8, 6, 10, 2) }; var on = Check(() => a.activeSelf, v => EditorState.Do(L.T("Active"), () => { foreach (var x in sel) x.SetActive(v); }), L.T("Active")); g.Children.Add(on); var nm = Ui.Input(sel.Length == 1 ? a.name : $"{a.name} (+{sel.Length - 1})", s => { if (sel.Length == 1 && s.Trim() != "") EditorState.Do(L.T("Rename"), () => a.name = s.Trim()); }, L.T("Name")); nm.IsEnabled = sel.Length == 1; Grid.SetColumn(nm, 1); g.Children.Add(nm); p.Children.Add(g); var w = new WrapPanel { Margin = new(8, 2, 10, 4), ItemSpacing = 4, LineSpacing = 4 }; string[] tags = ["Untagged", "Respawn", "Finish", "EditorOnly", "MainCamera", "Player", "GameController"]; w.Children.Add(Pick(() => L.T("Tag") + ": " + a.tag, b => { var all = tags.Concat(Project.Current.Settings["tags"] is System.Text.Json.Nodes.JsonArray ta ? ta.Select(x => (string)x) : []).ToArray(); Ui.Menu(b, all.Select(t => new MenuItem2(t, () => Act(L.T("Tag"), () => { foreach (var x in sel) x.tag = t; }), null, a.tag == t)).Append(new(L.T("New tag"), async () => { var s = await Ui.Ask(L.T("New tag"), ""); if (!string.IsNullOrEmpty(s)) { if (Project.Current.Settings["tags"] is not System.Text.Json.Nodes.JsonArray arr) Project.Current.Settings["tags"] = arr = new(); arr.Add(s); Project.Current.SaveSettings(); Act(L.T("Tag"), () => { foreach (var x in sel) x.tag = s; }); } }, "plus")).ToArray(), L.T("Tag")); })); w.Children.Add(Pick(() => L.T("Layer") + ": " + LayerMask.LayerToName(a.layer), b => Ui.Menu(b, Enumerable.Range(0, 32).Where(i => LayerMask.LayerToName(i) != "").Select(i => new MenuItem2(LayerMask.LayerToName(i), () => Act(L.T("Layer"), () => { foreach (var x in sel) x.layer = i; }), null, a.layer == i)).ToArray(), L.T("Layer")))); var st = new Btn(a.isStatic ? "check" : "square", L.T("Static"), null); st.Clicked += () => Act(L.T("Static"), () => { bool v = !a.isStatic; foreach (var x in sel) x.isStatic = v; }); w.Children.Add(st); p.Children.Add(w); if (a.prefabGuid != null && Assets.Get(a.prefabGuid) is PrefabAsset pf) { var q = new WrapPanel { Margin = new(8, 0, 8, 4), ItemSpacing = 4 }; q.Children.Add(new Btn("package", pf.name, () => { main.Show("Project"); EditorState.SelectFile(pf.assetPath); })); q.Children.Add(new Btn("upload", L.T("Apply to prefab"), () => { PrefabOps.Apply(a); Build(); })); q.Children.Add(new Btn("undo-2", L.T("Revert to prefab"), () => { PrefabOps.Revert(a); })); p.Children.Add(q); } return p; }
+    Control Head(GameObject a, GameObject[] sel) { var p = new StackPanel { Background = C.Panel }; var g = new Grid { ColumnDefinitions = new("Auto,*,Auto"), Margin = new(8, 6, 4, 2) }; if (!Locked) { var lk = LockButton(); Grid.SetColumn(lk, 2); g.Children.Add(lk); } var on = Check(() => a.activeSelf, v => EditorState.Do(L.T("Active"), () => { foreach (var x in sel) x.SetActive(v); }), L.T("Active")); g.Children.Add(on); var nm = Ui.Input(sel.Length == 1 ? a.name : $"{a.name} (+{sel.Length - 1})", s => { if (sel.Length == 1 && s.Trim() != "") EditorState.Do(L.T("Rename"), () => a.name = s.Trim()); }, L.T("Name")); nm.IsEnabled = sel.Length == 1; Grid.SetColumn(nm, 1); g.Children.Add(nm); p.Children.Add(g); var w = new WrapPanel { Margin = new(8, 2, 10, 4), ItemSpacing = 4, LineSpacing = 4 }; string[] tags = ["Untagged", "Respawn", "Finish", "EditorOnly", "MainCamera", "Player", "GameController"]; w.Children.Add(Pick(() => L.T("Tag") + ": " + a.tag, b => { var all = tags.Concat(Project.Current.Settings["tags"] is System.Text.Json.Nodes.JsonArray ta ? ta.Select(x => (string)x) : []).ToArray(); Ui.Menu(b, all.Select(t => new MenuItem2(t, () => Act(L.T("Tag"), () => { foreach (var x in sel) x.tag = t; }), null, a.tag == t)).Append(new(L.T("New tag"), async () => { var s = await Ui.Ask(L.T("New tag"), ""); if (!string.IsNullOrEmpty(s)) { if (Project.Current.Settings["tags"] is not System.Text.Json.Nodes.JsonArray arr) Project.Current.Settings["tags"] = arr = new(); arr.Add(s); Project.Current.SaveSettings(); Act(L.T("Tag"), () => { foreach (var x in sel) x.tag = s; }); } }, "plus")).ToArray(), L.T("Tag")); })); w.Children.Add(Pick(() => L.T("Layer") + ": " + LayerMask.LayerToName(a.layer), b => Ui.Menu(b, Enumerable.Range(0, 32).Where(i => LayerMask.LayerToName(i) != "").Select(i => new MenuItem2(LayerMask.LayerToName(i), () => Act(L.T("Layer"), () => { foreach (var x in sel) x.layer = i; }), null, a.layer == i)).ToArray(), L.T("Layer")))); var st = new Btn(a.isStatic ? "check" : "square", L.T("Static"), null); st.Clicked += () => Act(L.T("Static"), () => { bool v = !a.isStatic; foreach (var x in sel) x.isStatic = v; }); w.Children.Add(st); p.Children.Add(w); if (a.prefabGuid != null && Assets.Get(a.prefabGuid) is PrefabAsset pf) { var q = new WrapPanel { Margin = new(8, 0, 8, 4), ItemSpacing = 4 }; q.Children.Add(new Btn("package", pf.name, () => { main.Show("Project"); EditorState.SelectFile(pf.assetPath); })); q.Children.Add(new Btn("upload", L.T("Apply to prefab"), () => { PrefabOps.Apply(a); Build(); })); q.Children.Add(new Btn("undo-2", L.T("Revert to prefab"), () => { PrefabOps.Revert(a); })); p.Children.Add(q); } return p; }
     Btn Pick(Func<string> text, Action<Btn> open) { Btn b = null; b = new Btn("chevron-down", Ui.Soft(text()), () => open(b), back: C.Raised); live.Add(() => { var s = Ui.Soft(text()); if (b.Label.Text != s) b.Label.Text = s; }); b.Label.TextWrapping = TextWrapping.Wrap; return b; }
      Btn Check(Func<bool?> get, Action<bool> set, string name) => Mark(get, set, name, live); internal static Btn Mark(Func<bool?> get, Action<bool> set, string name, List<Action> live) { Btn b = null; bool? shown = null; void Paint() { var v = get(); if (v == shown && b.Child != null) return; shown = v; b.Child = new Border { Width = 24, Height = 24, CornerRadius = new(5), Background = v == true ? C.Accent : C.Field, BorderBrush = v == true ? C.Accent : C.Dim, BorderThickness = new(1.5), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = v == true ? new Icon("check", 16) : v == null ? new Icon("minimize", 14, C.Dim) : null }; } b = new Btn(null, null, () => { set(!(get() ?? false)); Paint(); }, tip: name); Paint(); live.Add(Paint); return b; }
     public static string IconOf(Type t)
@@ -1528,14 +1538,14 @@ sealed partial class InspectorPanel : UserControl {
             }
             if (typeof(Object).IsAssignableFrom(t))
             {
-                return R(Pick(() => (!v.Mixed) ? ((!(v.Get is Object obj) || !(obj != null)) ? (L.T("None") + " (\u2060" + Nice(t.Name) + "\u2060)") : (obj.name + ((obj is Component component && !(component is Transform)) ? (" (\u2060" + Nice(obj.GetType().Name) + "\u2060)") : ""))) : "—", (Btn btn2) =>
+                return R(Take(t, v, Pick(() => (!v.Mixed) ? ((!(v.Get is Object obj) || !(obj != null)) ? (L.T("None") + " (\u2060" + Nice(t.Name) + "\u2060)") : (obj.name + ((obj is Component component && !(component is Transform)) ? (" (\u2060" + Nice(obj.GetType().Name) + "\u2060)") : ""))) : "—", (Btn btn2) =>
                 {
                     Picker.Object(t, v.Get as Object, (Object x) =>
                     {
                         v.Set(x);
                         Build();
                     });
-                }), 150.0);
+                })), 150.0);
             }
             if (t == typeof(ParticleSystem.MinMaxCurve))
             {
@@ -1580,6 +1590,30 @@ sealed partial class InspectorPanel : UserControl {
                 };
                 ((Panel)btn.Child).HorizontalAlignment = HorizontalAlignment.Left;
                 stackPanel.Children.Add(btn);
+                if (typeof(Object).IsAssignableFrom(el))
+                {
+                    Carry.On(btn, new Spot
+                    {
+                        Wait = 700,
+                        Rest = () =>
+                        {
+                            if (!flag2)
+                            {
+                                folded.Add(key);
+                                Build();
+                            }
+                        },
+                        Can = (w, _) => Carry.Fit(w, el) is { } o && o != null ? L.T("Add to the list") + ": " + o.name : null,
+                        Drop = (w, _) =>
+                        {
+                            v.Set(With((List<object> l) =>
+                            {
+                                l.Add(Carry.Fit(w, el));
+                            }));
+                            Build();
+                        }
+                    });
+                }
                 if (!flag2)
                 {
                     return stackPanel;
@@ -2024,7 +2058,7 @@ sealed partial class InspectorPanel : UserControl {
     TextBlock textBlock = Ui.Text(Path.GetFileName(rel), 16.0, null, wrap: true, FontWeight.DemiBold);
     textBlock.Margin = new Thickness(12.0, 10.0, 12.0, 6.0);
     p.Children.Add(textBlock);
-    Asset selectedAsset = EditorState.SelectedAsset;
+    Asset selectedAsset = AssetOf(rel);
     if (selectedAsset is ModelAsset a)
     {
         p.Children.Clear();

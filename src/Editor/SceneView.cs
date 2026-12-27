@@ -245,6 +245,15 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         settle.Start();
     }
     settling = false;
+    float cost = (float)(clock.Elapsed.TotalSeconds - totalSeconds) * 1000f;
+    Cost = Cost <= 0f || cost > Cost * 4f || cost < Cost / 4f ? cost : Mathf.Lerp(Cost, cost, 0.15f);
+    if (totalSeconds - lastEnd > 0.25)
+    {
+        frames = 0;
+        fpsAt = totalSeconds;
+        Fps = 0f;
+    }
+    lastEnd = clock.Elapsed.TotalSeconds;
     frames++;
     if (totalSeconds - fpsAt > 0.5)
     {
@@ -263,6 +272,9 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     }
     RequestNextFrameRendering();
 }
+    double lastEnd; /// How long the last pictures took, in thousandths of a second.
+    public float Cost { get; private set; } /// Pictures follow each other now, so their rate can be measured. A still scene is drawn only when it changes.
+    public bool Running => Fps > 0f && EditorState.Playing && !EditorState.Paused;
     int Target(int w, int h, int s) { if (msEpoch == GL.epoch && msW == w && msH == h && msS == s) return msFbo; if (msEpoch == GL.epoch) { GL.DelFbo(msFbo); GL.DelRbo(msColor); GL.DelRbo(msDepth); } msEpoch = GL.epoch; msW = w; msH = h; msS = s; msFbo = GL.NewFbo(); msColor = GL.NewRbo(); msDepth = GL.NewRbo(); GL.BindFbo(msFbo); GL.Rbo(GL.COLOR0, msColor, GL.RGBA8, w, h, s); GL.Rbo(GL.DS_ATT, msDepth, GL.DS, w, h, s); if (!GL.FboOk() && s > 1) { QualitySettings.antiAliasing = 1; return Target(w, h, 1); } return msFbo; }
     // --- marks: selection box, lights, cameras, handles
     static readonly Color cx = new(.95f, .33f, .36f), cy = new(.48f, .82f, .35f), cz = new(.33f, .6f, 1f), hot = new(1, .85f, .25f), pick = new(.18f, .85f, .74f); static Color Axis(int i) => i == 0 ? cx : i == 1 ? cy : cz; int grab = -1; int Free => 3;
@@ -833,6 +845,9 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     Redraw();
 }
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e) { base.OnPointerWheelChanged(e); e.Handled = true; if (Game) { Input.FeedScroll((float)e.Delta.Y); return; } Zoom(MathF.Pow(.88f, (float)e.Delta.Y)); Redraw(); } void Zoom(float f) => dist = Mathf.Clamp(dist * f, .05f, 5000); void Pan(double dx, double dy) { float k = dist * MathF.Tan(30 * Mathf.Deg2Rad) * 2 / (float)Math.Max(1, Bounds.Height); pivot += CamRot * new Vector3((float)-dx * k, (float)dy * k, 0); }
+    /// The object under a finger, and the place on it. Empty ground is the floor, or the sheet in 2D.
+    public GameObject Under(PA at) => flat ? PickRest(at, true, out _) : Pick(at, true);
+    public Vector3 Spot(PA at) { var ray = RayAt(at); if (flat) { new Plane(Vector3.forward, Vector3.zero).Raycast(ray, out var z); var q = ray.GetPoint(z); return new(MathF.Round(q.x * 4) / 4, MathF.Round(q.y * 4) / 4, 0); } PickRest(at, false, out var d); if (float.IsFinite(d) && d > 0) return ray.GetPoint(d); return new Plane(Vector3.up, Vector3.zero).Raycast(ray, out var t) && t < 500 ? ray.GetPoint(t) : ray.GetPoint(Mathf.Max(2, dist)); }
     public void FocusOn() { var a = EditorState.Active; if (a == null) return; if (a.transform is RectTransform fr) { FrameRect(fr, fr.gameObject.GetComponent<Canvas>() != null ? 1.08f : 1.8f); return; } var rs = a.GetComponentsInChildren<Renderer>(); var b = new Bounds(a.transform.position, Vector3.one); if (rs.Length > 0) { b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds); } pivot = b.center; dist = Mathf.Max(1, b.extents.magnitude * 3); Redraw(); } public Vector3 DropPoint { get { if (flat) return new(MathF.Round(pivot.x * 2) / 2, MathF.Round(pivot.y * 2) / 2, 0); var r = new Ray(CamPos, CamRot * Vector3.forward); return new Plane(Vector3.up, Vector3.zero).Raycast(r, out var t) && t < dist * 4 ? Round(r.GetPoint(t)) : Round(pivot); } } static Vector3 Round(Vector3 v) => new(MathF.Round(v.x * 2) / 2, MathF.Round(v.y * 2) / 2, MathF.Round(v.z * 2) / 2); public (Vector3 p, float y, float x, float d) Cam { get => (pivot, yaw, pitch, dist); set { (pivot, yaw, pitch, dist) = value; Redraw(); } }
     // --- dragging a handle
     /// The place on a ring, and how it is held: a ring seen from its face follows the finger around, one seen from its edge rolls with it, its near side moving with the finger.

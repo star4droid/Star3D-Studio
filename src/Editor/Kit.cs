@@ -11,7 +11,8 @@ public static class S { public static double Scale = 1; public const double Hit 
 sealed class Icon : Control { static readonly Dictionary<string, Geometry> shapes = new(); public static Geometry Shape(string n) => shapes.TryGetValue(n, out var x) ? x : shapes[n] = Geometry.Parse(Path_(n)); /* a name that is not there must never stop the editor from opening */ static string Path_(string n) { if (IconData.Paths.TryGetValue(n, out var p)) return p; Star3D.Debug.LogWarning("No icon " + n); return IconData.Paths["square"]; } readonly Geometry g; public IBrush Brush { get => b; set { b = value; InvalidateVisual(); } } IBrush b; readonly double size; public Icon(string name, double size = 22, IBrush brush = null) { g = Shape(name); this.size = size * Math.Min(S.Scale, 1.5); b = brush ?? C.Text; Width = Height = this.size; VerticalAlignment = VerticalAlignment.Center; HorizontalAlignment = HorizontalAlignment.Center; IsHitTestVisible = false; FlowDirection = FlowDirection.LeftToRight; if (L.Rtl && name is "arrow-left" or "arrow-right" or "chevron-left" or "chevron-right" or "undo-2" or "redo-2") flip = L.Rtl; } bool flip; public bool Flip { set { flip = value; InvalidateVisual(); } } public override void Render(DrawingContext c) { double k = size / 24; using (c.PushTransform(flip ? Matrix.CreateScale(-k, k) * Matrix.CreateTranslation(size, 0) : Matrix.CreateScale(k, k))) c.DrawGeometry(null, new Pen(b, 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), g); } }
 /// The app's button: an icon, a label or both.
 sealed class Btn : Border {
-    public event Action Clicked, Held; string cmd; public string Command { get => cmd; set { cmd = value; Avalonia.Automation.AutomationProperties.SetName(this, value ?? ""); ToolTip.SetTip(this, value); } } public Icon Glyph { get; } public TextBlock Label { get; } bool sel, off, down, held; readonly IBrush rest; DispatcherTimer t; Point at; public bool Quiet;
+    public event Action Clicked, Held; string cmd; public string Command { get => cmd; set { cmd = value; Avalonia.Automation.AutomationProperties.SetName(this, value ?? ""); ToolTip.SetTip(this, value); } } public Icon Glyph { get; } public TextBlock Label { get; } bool sel, off, down, held; readonly IBrush rest; DispatcherTimer t; Point at; public bool Quiet; /// What can be carried from here to another place, with its name and picture.
+    public Func<(object what, string name, string icon)> Carries;
     public Btn(string icon, string label, Action click = null, bool primary = false, bool danger = false, string tip = null, IBrush back = null)
 {
     Command = tip ?? label;
@@ -67,8 +68,8 @@ sealed class Btn : Border {
     }
 }
     public bool Selected { get => sel; set { sel = value; Paint(); } } public bool Off { get => off; set { if (off == value) return; off = value; Opacity = value ? .4 : 1; } } void Paint() => Background = down && !off ? C.Line : sel ? C.AccentSoft : rest;
-    protected override void OnPointerPressed(PointerPressedEventArgs e) { base.OnPointerPressed(e); if (off || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return; down = true; held = false; at = e.GetPosition(this); Paint(); if (Held != null) { t?.Stop(); t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) }; t.Tick += (_, _) => { t.Stop(); if (down) { held = true; Held(); } }; t.Start(); } if (!Quiet) e.Handled = true; }
-    protected override void OnPointerMoved(PointerEventArgs e) { base.OnPointerMoved(e); if (down && Math.Abs(e.GetPosition(this).X - at.X) + Math.Abs(e.GetPosition(this).Y - at.Y) > 14) Cancel(); } void Cancel() { down = false; t?.Stop(); Paint(); } protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); Cancel(); }
+    protected override void OnPointerPressed(PointerPressedEventArgs e) { base.OnPointerPressed(e); if (off || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return; down = true; held = false; at = e.GetPosition(this); Paint(); if (Held != null || Carries != null) { var finger = e.Pointer; t?.Stop(); t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) }; t.Tick += (_, _) => { t.Stop(); if (!down) return; held = true; if (Carries?.Invoke() is { what: not null } c && Carry.Now is { } y && this.TranslatePoint(at, y) is { } q) y.Hold(c.what, c.name, c.icon, finger, q, Held); else Held?.Invoke(); }; t.Start(); } if (!Quiet) e.Handled = true; }
+    protected override void OnPointerMoved(PointerEventArgs e) { base.OnPointerMoved(e); if (held) e.PreventGestureRecognition(); if (down && Math.Abs(e.GetPosition(this).X - at.X) + Math.Abs(e.GetPosition(this).Y - at.Y) > 14) Cancel(); } void Cancel() { down = false; t?.Stop(); Paint(); } protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); Cancel(); }
     protected override void OnPointerReleased(PointerReleasedEventArgs e) { base.OnPointerReleased(e); bool go = down && !held && new Rect(Bounds.Size).Contains(e.GetPosition(this)); Cancel(); if (go) { e.Handled = true; Clicked?.Invoke(); } } protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (!off && e.Key is Key.Enter or Key.Space) { e.Handled = true; Clicked?.Invoke(); } } public void Click() { if (!off) Clicked?.Invoke(); } }
 /// Tools in a line. What doesn't fit goes into a menu that really opens; pinned ones always stay.
 sealed class Bar : Panel {
@@ -1427,6 +1428,34 @@ static class L { public static string Lang { get; private set; } = "en"; public 
     ["Auto Load Scene"] = "تحميل المشهد تلقائياً",
     ["Off waits for Load() in a script"] = "عند الإيقاف ينتظر استدعاء Load() من نص برمجي",
     ["Sub Scene"] = "مشهد فرعي",
+    ["Move to the folder"] = "نقل إلى المجلد",
+    ["Put the material on"] = "ضع المادة على",
+    ["Put the picture on"] = "ضع الصورة على",
+    ["Put the sound on"] = "ضع الصوت على",
+    ["Put the video on"] = "ضع الفيديو على",
+    ["Put the animator on"] = "ضع المحرّك على",
+    ["Put the animation on"] = "ضع الحركة على",
+    ["Put the timeline on"] = "ضع الخط الزمني على",
+    ["Put the font on"] = "ضع الخط على",
+    ["Put the effects on"] = "ضع التأثيرات على",
+    ["Put the actions on"] = "ضع الأوامر على",
+    ["Put the shape on"] = "ضع المجسّم على",
+    ["Add here"] = "أضف هنا",
+    ["Add to the scene"] = "أضف إلى المشهد",
+    ["Move out to the scene"] = "أخرجه إلى المشهد",
+    ["Make a child of"] = "اجعله ابناً لـ",
+    ["Put here"] = "ضع هنا",
+    ["Unlock the inspector"] = "فتح قفل الخصائص",
+    ["Lock the inspector on this"] = "قفل الخصائص على هذا",
+    ["Locked on"] = "مقفلة على",
+    ["Chosen"] = "المحدد",
+    ["Hide in the scene view"] = "إخفاء من المشهد",
+    ["Show in the scene view"] = "إظهار في المشهد",
+    ["Camera pictures"] = "صور الكاميرات",
+    ["The chosen camera"] = "الكاميرا المحددة",
+    ["The main camera always"] = "الكاميرا الرئيسية دائماً",
+    ["All cameras always"] = "كل الكاميرات دائماً",
+    ["Add to the list"] = "أضف إلى القائمة",
     ["Tap the state the arrow should lead to"] = "اضغط على الحالة التي يصل إليها السهم",
     ["The bone that carries the whole model along. Its movement becomes root motion."] = "العظم الذي يحمل النموذج كله. حركته تصبح Root Motion.",
     ["The first arrow whose conditions hold is taken; otherwise the default state starts."] = "يؤخذ أول سهم تتحقق شروطه، وإلا تبدأ الحالة الافتراضية.",

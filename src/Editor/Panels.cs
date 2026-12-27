@@ -410,7 +410,7 @@ sealed class HierarchyPanel : UserControl {
     double step = 16, laid; /// Shows the selected object again after the panel was moved or resized.
     void Seen() { if (Math.Abs(Bounds.Width - laid) > 1) Fill(); if (list.ItemsSource is List<Row> l && EditorState.Active is { } a && l.FindIndex(r => r.G == a) is >= 0 and var at) list.ScrollIntoView(at); }
     sealed record Row(GameObject G, int Depth, bool Kids, bool Open); readonly Main main; readonly ListBox list; readonly HashSet<long> closed = new(); readonly TextBox find; readonly Panel body = new(); readonly Border mark = new() { Background = C.Accent, Height = 3, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top, IsVisible = false }; bool queued;
-    public HierarchyPanel(Main m) { main = m; find = Ui.Input("", hint: L.T("Search")); find.TextChanged += (_, _) => Fill(); Btn add = null; add = new Btn("plus", null, () => Ui.Menu(add, Ops.CreateMenu(main, null).Concat(new MenuItem2[] { null, new(L.T("Paste"), () => Ops.Paste(null), "clipboard-paste", Off: !Ops.CanPaste) }).ToArray(), L.T("Create")), tip: L.T("Create")); var top = new Grid { ColumnDefinitions = new("*,Auto"), Margin = new(8, 6, 4, 4) }; top.Children.Add(find); Grid.SetColumn(add, 1); top.Children.Add(add); list = Picker.Virtual<Row>(Make); body.Children.Add(list); body.Children.Add(mark); var g = new Grid { RowDefinitions = new("Auto,*") }; g.Children.Add(top); Grid.SetRow(body, 1); g.Children.Add(body); Content = g; EditorState.HierarchyChanged += Later; EditorState.SelectionChanged += Later; list.SizeChanged += (_, _) => Dispatcher.UIThread.Post(Seen, DispatcherPriority.Background); AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(Seen, DispatcherPriority.Background); Fill(); }
+    public HierarchyPanel(Main m) { main = m; find = Ui.Input("", hint: L.T("Search")); find.TextChanged += (_, _) => Fill(); Btn add = null; add = new Btn("plus", null, () => Ui.Menu(add, Ops.CreateMenu(main, null).Concat(new MenuItem2[] { null, new(L.T("Paste"), () => Ops.Paste(null), "clipboard-paste", Off: !Ops.CanPaste) }).ToArray(), L.T("Create")), tip: L.T("Create")); var top = new Grid { ColumnDefinitions = new("*,Auto"), Margin = new(8, 6, 4, 4) }; top.Children.Add(find); Grid.SetColumn(add, 1); top.Children.Add(add); list = Picker.Virtual<Row>(Make); body.Children.Add(list); body.Children.Add(mark); var g = new Grid { RowDefinitions = new("Auto,Auto,*") }; g.Children.Add(top); Grid.SetRow(chosen, 1); g.Children.Add(chosen); Grid.SetRow(body, 2); g.Children.Add(body); body.Background = C.Clear; Carry.On(body, Carry.Row(null, m, null)); Content = g; EditorState.SelectionChanged += Count; EditorState.HierarchyChanged += Later; EditorState.SelectionChanged += Later; list.SizeChanged += (_, _) => Dispatcher.UIThread.Post(Seen, DispatcherPriority.Background); AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(Seen, DispatcherPriority.Background); Fill(); }
     void Later() { if (queued) return; queued = true; Dispatcher.UIThread.Post(() => { queued = false; Fill(); }); }
     void Fill() { var rows = new List<Row>(); var q = find.Text ?? ""; void Go(GameObject g, int d) { if (g.hideSaved) return; bool kids = g.transform.Cast<Transform>().Any(k => !k.gameObject.hideSaved), open = kids && !closed.Contains(g.fileId); if (q == "") { rows.Add(new(g, d, kids, open)); if (open) foreach (Transform t in g.transform) Go(t.gameObject, d + 1); } else { if (g.name.Contains(q, StringComparison.OrdinalIgnoreCase)) rows.Add(new(g, 0, false, false)); foreach (Transform t in g.transform) Go(t.gameObject, 0); } } for (int i = 0; i < SceneManager.sceneCount; i++) foreach (var g in SceneManager.GetSceneAt(i).GetRootGameObjects()) Go(g, 0); int deep = rows.Count == 0 ? 0 : rows.Max(r => r.Depth); step = Math.Min(16, Math.Max(120, Bounds.Width) * .3 / Math.Max(1, deep)); laid = Bounds.Width; list.ItemsSource = rows; int at = EditorState.Active is { } a ? rows.FindIndex(r => r.G == a) : -1; if (at >= 0 && list.ContainerFromIndex(at) == null) list.ScrollIntoView(at); if (rows.Count == 0 && body.Children.Count == 2) body.Children.Add(Ui.Empty("list-tree", L.T(q == "" ? "The scene is empty" : "Nothing found"))); else if (rows.Count > 0 && body.Children.Count == 3) body.Children.RemoveAt(2); }
     private Control Make(Row r)
@@ -418,7 +418,7 @@ sealed class HierarchyPanel : UserControl {
     GameObject g = r.G;
     Avalonia.Controls.Grid grid = new Avalonia.Controls.Grid
     {
-        ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"),
+        ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto"),
         MinHeight = 48.0
     };
     double num = (double)r.Depth * step;
@@ -473,9 +473,43 @@ sealed class HierarchyPanel : UserControl {
     }
     Avalonia.Controls.Grid.SetColumn(btn, 3);
     grid.Children.Add(btn);
+    btn.IsVisible = Bounds.Width >= S.Pt(300.0);
+    if (choosing)
+    {
+        btn.IsVisible = false;
+        bool on = EditorState.IsSelected(g);
+        Icon tick = new Icon(on ? "square-check" : "square", 20.0, on ? C.Text : C.Dim)
+        {
+            Margin = new Thickness(10.0, 0.0, 14.0, 0.0)
+        };
+        Avalonia.Controls.Grid.SetColumn(tick, 4);
+        grid.Children.Add(tick);
+    }
+    else
+    {
+        Btn more = null;
+        more = new Btn("ellipsis-vertical", null, () =>
+        {
+            if (!EditorState.IsSelected(g))
+            {
+                EditorState.Select(g);
+            }
+            Menu(g, more);
+        }, primary: false, danger: false, L.T("Options") + ": " + g.name)
+        {
+            MinWidth = 48.0
+        };
+        more.Glyph.Brush = C.Dim;
+        Avalonia.Controls.Grid.SetColumn(more, 4);
+        grid.Children.Add(more);
+    }
     Btn b = new Btn(null, null, () =>
     {
-        EditorState.Select(g);
+        EditorState.Select(g, choosing);
+        if (choosing && EditorState.Selection.Length == 0)
+        {
+            Choosing(false);
+        }
     }, primary: false, danger: false, g.name)
     {
         Child = grid,
@@ -503,15 +537,33 @@ sealed class HierarchyPanel : UserControl {
     };
     b.Held += () =>
     {
-        if (!EditorState.IsSelected(g))
+        if (!choosing)
         {
-            EditorState.Select(g);
+            if (!EditorState.IsSelected(g))
+            {
+                EditorState.Select(g);
+            }
+            Choosing(true);
         }
-        Menu(g);
+        else
+        {
+            EditorState.Select(g, add: true);
+        }
     };
+    b.Carries = () => (EditorState.IsSelected(g) ? EditorState.TopSelection : new GameObject[1] { g }, EditorState.IsSelected(g) && EditorState.TopSelection.Length > 1 ? $"{g.name} (+{EditorState.TopSelection.Length - 1})" : g.name, "cuboid");
+    Carry.On(b, Carry.Row(g, main, () =>
+    {
+        if (r.Kids && !r.Open)
+        {
+            closed.Remove(g.fileId);
+            Fill();
+        }
+    }));
     return b;
 }
-    void Menu(GameObject g) { var sel = EditorState.TopSelection; Ui.Menu(null, [new(L.T("Create empty child"), null, "plus", Sub: Ops.CreateMenu(main, g.transform)), new(L.T("Focus"), main.View.FocusOn, "focus"), new(L.T("Rename"), async () => { var s = await Ui.Ask(L.T("Rename"), g.name); if (!string.IsNullOrEmpty(s) && g != null) EditorState.Do(L.T("Rename"), () => g.name = s); }, "pencil"), new(L.T("Duplicate"), Ops.Duplicate, "copy-plus"), new(L.T("Copy"), Ops.Copy, "copy"), new(L.T("Paste"), () => Ops.Paste(g.transform), "clipboard-paste", Off: !Ops.CanPaste), null, new(L.T("Make child of..."), () => Picker.Object(typeof(GameObject), null, o => { var p = o as GameObject; EditorState.Do(L.T("Make child of..."), () => { foreach (var x in sel) if (x != null) x.transform.SetParent(p != null && p.scene != null ? p.transform : null); }); }), "indent-increase"), new(L.T("Unparent"), () => EditorState.Do(L.T("Unparent"), () => { foreach (var x in sel) x.transform.SetParent(null); }), "unlink", Off: g.transform.parent == null), new(L.T("Move up"), () => EditorState.Do(L.T("Move up"), () => g.transform.SetSiblingIndex(g.transform.GetSiblingIndex() - 1)), "chevron-up"), new(L.T("Move down"), () => EditorState.Do(L.T("Move down"), () => g.transform.SetSiblingIndex(g.transform.GetSiblingIndex() + 1)), "chevron-down"), null, g.prefabGuid == null ? new(L.T("Make prefab"), () => PrefabOps.Make(g), "package", Off: EditorState.Playing) : new(L.T("Unpack prefab"), () => PrefabOps.Unpack(g), "package"), new(L.T("Delete"), Ops.Delete, "trash-2", Danger: true)], sel.Length > 1 ? L.F("{0} items", sel.Length) : g.name); }
+    /// Held long on a row: every tap adds an object to the chosen ones or takes it away.
+    bool choosing; readonly Border chosen = new() { IsVisible = false, Background = C.AccentSoft }; void Choosing(bool on) { choosing = on; Count(); Fill(); } void Count() { chosen.IsVisible = choosing; if (!choosing) return; int n = EditorState.Selection.Length; var t = Ui.Text(L.T("Chosen") + ": " + n, 14, wrap: false); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new(6, 0); t.TextTrimming = TextTrimming.CharacterEllipsis; Btn more = null; more = new Btn("ellipsis-vertical", null, () => { if (EditorState.Active is { } a) Menu(a, more); }, tip: L.T("Options")) { Off = n == 0 }; var g = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto"), Children = { new Btn("x", null, () => Choosing(false), tip: L.T("Done")), t } }; Grid.SetColumn(t, 1); var all = new Btn("list-checks", null, () => { var l = (list.ItemsSource as List<Row>)?.Select(r => r.G).ToArray() ?? []; bool full = l.All(EditorState.IsSelected); EditorState.Select(null); if (!full) foreach (var x in l) EditorState.Select(x, true); else Choosing(false); }, tip: L.T("All")); Grid.SetColumn(all, 2); g.Children.Add(all); Grid.SetColumn(more, 3); g.Children.Add(more); chosen.Child = g; }
+    void Menu(GameObject g, Control from = null) { var sel = EditorState.TopSelection; Ui.Menu(from, [new(L.T("Create empty child"), null, "plus", Sub: Ops.CreateMenu(main, g.transform)), new(L.T("Focus"), main.View.FocusOn, "focus"), new(L.T(g.editorHidden ? "Show in the scene view" : "Hide in the scene view"), () => { bool h = !g.editorHidden; foreach (var x in sel) x.editorHidden = h; Fill(); main.View.Redraw(); }, g.editorHidden ? "eye" : "eye-off"), new(L.T("Rename"), async () => { var s = await Ui.Ask(L.T("Rename"), g.name); if (!string.IsNullOrEmpty(s) && g != null) EditorState.Do(L.T("Rename"), () => g.name = s); }, "pencil"), new(L.T("Duplicate"), Ops.Duplicate, "copy-plus"), new(L.T("Copy"), Ops.Copy, "copy"), new(L.T("Paste"), () => Ops.Paste(g.transform), "clipboard-paste", Off: !Ops.CanPaste), null, new(L.T("Make child of..."), () => Picker.Object(typeof(GameObject), null, o => { var p = o as GameObject; EditorState.Do(L.T("Make child of..."), () => { foreach (var x in sel) if (x != null) x.transform.SetParent(p != null && p.scene != null ? p.transform : null); }); }), "indent-increase"), new(L.T("Unparent"), () => EditorState.Do(L.T("Unparent"), () => { foreach (var x in sel) x.transform.SetParent(null); }), "unlink", Off: g.transform.parent == null), new(L.T("Move up"), () => EditorState.Do(L.T("Move up"), () => g.transform.SetSiblingIndex(g.transform.GetSiblingIndex() - 1)), "chevron-up"), new(L.T("Move down"), () => EditorState.Do(L.T("Move down"), () => g.transform.SetSiblingIndex(g.transform.GetSiblingIndex() + 1)), "chevron-down"), null, g.prefabGuid == null ? new(L.T("Make prefab"), () => PrefabOps.Make(g), "package", Off: EditorState.Playing) : new(L.T("Unpack prefab"), () => PrefabOps.Unpack(g), "package"), new(L.T("Delete"), Ops.Delete, "trash-2", Danger: true)], sel.Length > 1 ? L.F("{0} items", sel.Length) : g.name); }
 }
 /// The way to the open folder on one line. The last folders stay in sight; the first ones go when there is no room.
 sealed class Crumbs : Panel { public Crumbs() { ClipToBounds = true; } int from; protected override Size MeasureOverride(Size a) { double max = double.IsInfinity(a.Width) || a.Width < S.Hit ? Math.Max(S.Hit, Ui.Area.Width - 20) : a.Width, x = 0, h = S.Hit; from = 0; for (int i = Children.Count - 1; i >= 0; i--) { var c = Children[i]; c.Measure(new(i == Children.Count - 1 ? max : double.PositiveInfinity, double.PositiveInfinity)); h = Math.Max(h, Math.Min(c.DesiredSize.Height, S.Hit * 1.6)); x += c.DesiredSize.Width; if (x > max + .5 && i < Children.Count - 1) { from = Math.Max(from, i + 1); } } return new(Math.Min(x, max), h); } protected override Size ArrangeOverride(Size a) { double x = 0; for (int i = 0; i < Children.Count; i++) { var c = Children[i]; bool on = i >= from; c.IsHitTestVisible = on; c.Opacity = on ? 1 : 0; if (!on) { c.Arrange(new(-10000, 0, 0, 0)); continue; } double w = Math.Min(c.DesiredSize.Width, Math.Max(S.Hit, a.Width - x)); c.Arrange(new(x, 0, w, a.Height)); x += w; } return a; } }
@@ -627,7 +679,7 @@ sealed class ProjectPanel : UserControl {
 }
     void Fill() { var p = Project.Current; while (!Directory.Exists(p.Full(folder))) folder = "Assets"; crumbs.Children.Clear(); var parts = folder.Split('/'); for (int i = 0; i < parts.Length; i++) { var to = string.Join('/', parts.Take(i + 1)); crumbs.Children.Add(new Btn(i > 0 ? "chevron-right" : null, parts[i], () => Go(to)) { Selected = i == parts.Length - 1, Padding = new(8, 0), Label = { TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis } }); } var q = find.Text ?? ""; var items = q == "" ? p.List(folder).ToList() : p.AllFiles.Where(f => Path.GetFileName(f).Contains(q, StringComparison.OrdinalIgnoreCase)).OrderBy(f => f).Take(500).Select(f => (f, false)).ToList(); if (items.Count == 0) { body.Content = Ui.Empty("folder-open", L.T(q == "" ? "This folder is empty" : "Nothing found")); return; } var g = new Tiles(); foreach (var (f, d) in items) g.Children.Add(Tile(f, d)); body.Content = Ui.Scroll(g); }
     readonly Dictionary<Material, Border> mats = new(); static IBrush Look(Material m) => m.mainTexture is Texture2D t && Project.Current.PathOf(t.guid) is { } tp && Thumbs.Get(tp) is { } pic ? new Avalonia.Media.ImageBrush(pic) { Stretch = Stretch.UniformToFill } : Picker.Brush(m.color, false); static Border Round(Material m) => new() { Width = 40, Height = 40, CornerRadius = new(20), Background = Look(m), BorderBrush = C.Line, BorderThickness = new(1), Margin = new(2), HorizontalAlignment = HorizontalAlignment.Center };
-    Control Tile(string f, bool dir) { var s = new StackPanel { Margin = new(4, 6) }; Control pic = !dir && Project.IsVideo(f) ? new VideoPicture(f, 44) : !dir && Project.IsImage(f) && Thumbs.Get(f) is { } b ? new Avalonia.Controls.Image { Source = b, Height = 44, Stretch = Stretch.Uniform, FlowDirection = FlowDirection.LeftToRight } : f.EndsWith(".mat") && Assets.Get(Project.Current.GuidOf(f)) is Material m ? mats[m] = Round(m) : new Border { Height = 44, Child = new Icon(IconFor(f, dir), 28, dir ? C.Warn : C.Dim) }; s.Children.Add(pic); var t = Ui.Text(dir ? Path.GetFileName(f) : Path.GetFileNameWithoutExtension(f), 13); t.TextAlignment = Avalonia.Media.TextAlignment.Center; t.MaxLines = 2; t.TextTrimming = TextTrimming.CharacterEllipsis; s.Children.Add(t); Btn btn = null; btn = new Btn(null, null, () => { if (dir) Go(f); else if (EditorState.SelectedFile == f) OpenFile(f); else { EditorState.SelectFile(f); Mark(btn); } }, tip: Path.GetFileName(f)) { Child = s, Quiet = true, Selected = EditorState.SelectedFile == f, VerticalAlignment = VerticalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch }; btn.Held += () => Menu(f, dir); btn.PointerPressed += (_, e) => { if (e.GetCurrentPoint(btn).Properties.IsRightButtonPressed) { Menu(f, dir); e.Handled = true; } }; btn.DoubleTapped += (_, _) => { if (!dir) OpenFile(f); }; return btn; } void Mark(Btn b) { foreach (var x in ((b.Parent as Panel)?.Children ?? new()).OfType<Btn>()) x.Selected = x == b; }
+    Control Tile(string f, bool dir) { var s = new StackPanel { Margin = new(4, 6) }; Control pic = !dir && Project.IsVideo(f) ? new VideoPicture(f, 44) : !dir && Project.IsImage(f) && Thumbs.Get(f) is { } b ? new Avalonia.Controls.Image { Source = b, Height = 44, Stretch = Stretch.Uniform, FlowDirection = FlowDirection.LeftToRight } : f.EndsWith(".mat") && Assets.Get(Project.Current.GuidOf(f)) is Material m ? mats[m] = Round(m) : new Border { Height = 44, Child = new Icon(IconFor(f, dir), 28, dir ? C.Warn : C.Dim) }; s.Children.Add(pic); var t = Ui.Text(dir ? Path.GetFileName(f) : Path.GetFileNameWithoutExtension(f), 13); t.TextAlignment = Avalonia.Media.TextAlignment.Center; t.MaxLines = 2; t.TextTrimming = TextTrimming.CharacterEllipsis; s.Children.Add(t); Btn btn = null; btn = new Btn(null, null, () => { if (dir) Go(f); else if (EditorState.SelectedFile == f) OpenFile(f); else { EditorState.SelectFile(f); Mark(btn); } }, tip: Path.GetFileName(f)) { Child = s, Quiet = true, Selected = EditorState.SelectedFile == f, VerticalAlignment = VerticalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch }; btn.Held += () => Menu(f, dir); if (!dir) btn.Carries = () => (f, Path.GetFileName(f), IconFor(f, false)); if (dir) Carry.On(btn, new Spot { Wait = 700, Rest = () => Go(f), Can = (w, _) => w is string x && Path.GetDirectoryName(x)?.Replace('\\', '/') != f ? L.T("Move to the folder") + ": " + Path.GetFileName(f) : null, Drop = (w, _) => MoveTo((string)w, f) }); btn.PointerPressed += (_, e) => { if (e.GetCurrentPoint(btn).Properties.IsRightButtonPressed) { Menu(f, dir); e.Handled = true; } }; btn.DoubleTapped += (_, _) => { if (!dir) OpenFile(f); }; return btn; } void Mark(Btn b) { foreach (var x in ((b.Parent as Panel)?.Children ?? new()).OfType<Btn>()) x.Selected = x == b; }
     private void OpenFile(string f)
 {
     if (f.EndsWith(".cs") || f.EndsWith(".shader") || f.EndsWith(".compute") || f.EndsWith(".uxml") || f.EndsWith(".uss") || f.EndsWith(".tss"))
@@ -675,6 +727,7 @@ sealed class ProjectPanel : UserControl {
         main.Show("Inspector");
     }
 }
+    static void MoveTo(string f, string dir) { try { Project.Current.Move(f, dir + "/" + Path.GetFileName(f)); } catch (IOException e) { Ui.Toast(e.Message); } }
     void Menu(string f, bool dir) { var p = Project.Current; void Try(Action a) { try { a(); } catch (IOException e) { Ui.Toast(e.Message); } } var ext = dir ? "" : Path.GetExtension(f); Ui.Menu(null, [new(L.T("Open"), () => { if (dir) Go(f); else { EditorState.SelectFile(f); OpenFile(f); } }, "folder-open"), new(L.T("Inspector"), () => { EditorState.SelectFile(f); main.Show("Inspector"); }, "sliders-horizontal", Off: dir), new(L.T("Rename"), async () => { var n = await Ui.Ask(L.T("Rename"), Path.GetFileNameWithoutExtension(f)); if (string.IsNullOrEmpty(n) || n.Contains('/')) return; Try(() => { var to = Path.GetDirectoryName(f).Replace('\\', '/') + "/" + n + ext; if (ext == ".cs") RenameClass(f, n); p.Move(f, to); }); if (ext is ".cs" or ".vgraph") _ = main.Compile(); }, "pencil"), new(L.T("Move to..."), () => Picker.List(L.T("Move to..."), Directory.GetDirectories(p.AssetsDir, "*", SearchOption.AllDirectories).Prepend(p.AssetsDir).Select(p.Rel).Where(x => !x.StartsWith(f)).OrderBy(x => x).Select(x => (Path.GetFileName(x), x, "folder", (Action)(() => Try(() => p.Move(f, x + "/" + Path.GetFileName(f)))))).ToList()), "corner-down-left"), new(L.T("Duplicate"), () => Try(() => { var to = p.Copy(f); if (ext == ".cs") { RenameClass(to, Path.GetFileNameWithoutExtension(to)); _ = main.Compile(); } }), "copy-plus"), new(L.T("Delete"), async () => { int n = dir ? Directory.EnumerateFiles(p.Full(f), "*", SearchOption.AllDirectories).Count(x => !Project.Hidden(x)) : 1; if (await Ui.Confirm(L.F("Delete {0}?", Path.GetFileName(f)), L.F("{0} items will be moved to the project's Trash folder.", n), L.T("Delete"), true)) { Try(() => p.Delete(f)); if (EditorState.SelectedFile == f) EditorState.SelectFile(null); EditorState.SwapAssets(); if (dir || ext == ".cs") _ = main.Compile(); } }, "trash-2", Danger: true)], Path.GetFileName(f)); } static void RenameClass(string f, string n) { var p = Project.Current.Full(f); var s = File.ReadAllText(p); Project.Write(p, System.Text.RegularExpressions.Regex.Replace(s, $@"(?<=\bclass\s+){System.Text.RegularExpressions.Regex.Escape(Path.GetFileNameWithoutExtension(f))}\b", n)); }
     public static string NewProfile(Project p, string folder) => p.CreateFile(folder, "Volume Profile", ".asset", new System.Text.Json.Nodes.JsonObject { ["type"] = "VolumeProfile", ["data"] = Json.Block(new Star3D.Rendering.VolumeProfile { bloom = { active = true }, tonemapping = { active = true } }, SceneFile.AssetRef) }.ToJsonString(Json.Pretty));
     private MenuItem2[] CreateMenu()

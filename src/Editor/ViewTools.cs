@@ -18,62 +18,33 @@ sealed partial class SceneView {
     bool iso; /// Shows the scene without depth, so far things are as big as near ones.
     public bool Iso { get => iso; set { iso = value; Redraw(); } } public bool Turning => turnT > 0; float turnT, turnY, turnX, fromY, fromX; public void TurnTo(float y, float x) { fromY = Mathf.Repeat(yaw + 180, 360) - 180; fromX = pitch; turnY = fromY + Mathf.DeltaAngle(fromY, y); turnX = x; turnT = .0001f; Redraw(); } bool Turn(float dt) { if (turnT <= 0) return false; turnT = MathF.Min(1, turnT + MathF.Min(dt, .05f) * 4.5f); float k = turnT * turnT * (3 - 2 * turnT); yaw = Mathf.Lerp(fromY, turnY, k); pitch = Mathf.Lerp(fromX, turnX, k); if (turnT >= 1) turnT = 0; return turnT > 0; }
     public void Orbit(double dx, double dy) { turnT = 0; yaw += (float)dx * .9f; pitch = Mathf.Clamp(pitch + (float)dy * .9f, -89, 89); Redraw(); }
-    public bool ShowMarks = true, ShowPreview = true, ShowSky = true, ShowFog = true, ShowEffects = true; public int Look3; public float Fov = 60; /// Where the small camera picture is, in the view's own points, or nothing.
-    public Camera Seen { get; private set; } public Rect SeenAt { get; private set; } public event Action SeenChanged; Camera seenWas; Rect seenRect;
+    public bool ShowMarks = true, ShowSky = true, ShowFog = true, ShowEffects = true; public int Look3; public float Fov = 60; /// Where the small camera picture is, in the view's own points, or nothing.
+    public List<(Camera cam, Rect at)> Seen { get; private set; } = new(); public event Action SeenChanged; /// Which cameras show a small picture: none, the chosen ones, also the main one, or all of them.
+    public int CameraPics { get => pics; set { pics = value; Prefs.Set("cameraPics", value.ToString()); Redraw(); } } public double Low = 8; int pics = int.TryParse(Prefs.Get("cameraPics"), out var cp) ? cp : 1;
     private void SeeCamera(int target, int w, int h, float k)
-{
-    object obj;
-    if (ShowPreview)
     {
-        GameObject active = EditorState.Active;
-        if ((object)active != null && active.activeInHierarchy)
+        var l = new List<Camera>();
+        if (CameraPics > 0 && Bounds.Width >= 260.0 && Bounds.Height >= 170.0)
         {
-            obj = active.GetComponent<Camera>();
-            goto IL_0022;
+            void Add(Camera c) { if (c is not null && c != null && c.gameObject.activeInHierarchy && !l.Contains(c)) l.Add(c); }
+            foreach (var g in EditorState.Selection) Add(g.GetComponent<Camera>());
+            if (CameraPics == 2) Add(Camera.main);
+            if (CameraPics == 3) foreach (var g in EditorState.All()) Add(g.GetComponent<Camera>());
         }
-    }
-    obj = null;
-    goto IL_0022;
-    IL_0022:
-    Camera camera = (Camera)obj;
-    if (camera != null && (Bounds.Width < 260.0 || Bounds.Height < 170.0))
-    {
-        camera = null;
-    }
-    Seen = camera;
-    if (camera == null)
-    {
-        SeenAt = default;
-        Tell();
-        return;
-    }
-    double num = Aspect;
-    double num2 = Math.Min(Bounds.Width * 0.36, 230.0);
-    double num3 = num2 / num;
-    double num4 = Bounds.Height * 0.34;
-    if (num3 > num4)
-    {
-        num3 = num4;
-        num2 = num3 * num;
-    }
-    Avalonia.Rect rect = (SeenAt = new Avalonia.Rect(L.Rtl ? 8.0 : (Bounds.Width - num2 - 8.0), Bounds.Height - num3 - 8.0, num2, num3));
-    FrameStats stats = RenderPipeline.stats;
-    RenderPipeline.Render(x: (int)(rect.X * (double)k), y: (int)((Bounds.Height - rect.Bottom) * (double)k), w: Math.Max(2, (int)(rect.Width * (double)k)), h: Math.Max(2, (int)(rect.Height * (double)k)), v: RenderPipeline.From(camera), rs: EditorState.Scene?.render ?? new SceneRender(), fbo: target);
-    RenderPipeline.stats = stats;
-    Tell();
-    void Tell()
-    {
-        if ((object)seenWas != Seen || !(seenRect == SeenAt))
+        if (l.Count > 6) l.RemoveRange(6, l.Count - 6);
+        var now = new List<(Camera cam, Rect at)>(); double y = Bounds.Height - Low;
+        foreach (var c in l)
         {
-            seenWas = Seen;
-            seenRect = SeenAt;
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                SeenChanged?.Invoke();
-            });
+            double a = c.targetTexture != null ? (double)c.targetTexture.width / Math.Max(1, c.targetTexture.height) : Aspect, high = Math.Min(Bounds.Height * .34, (Bounds.Height - Low) / l.Count - 6.0), wide = Math.Min(Bounds.Width * .36, 230.0);
+            if (wide / a > high) wide = high * a; else high = wide / a;
+            y -= high; var r = new Rect(L.Rtl ? 8.0 : Bounds.Width - wide - 8.0, y, wide, high); y -= 6.0; now.Add((c, r));
+            var stats = RenderPipeline.stats;
+            RenderPipeline.Render(x: (int)(r.X * (double)k), y: (int)((Bounds.Height - r.Bottom) * (double)k), w: Math.Max(2, (int)(r.Width * (double)k)), h: Math.Max(2, (int)(r.Height * (double)k)), v: RenderPipeline.From(c), rs: EditorState.Scene?.render ?? new SceneRender(), fbo: target);
+            RenderPipeline.stats = stats;
         }
+        if (now.SequenceEqual(Seen)) return;
+        Seen = now; Avalonia.Threading.Dispatcher.UIThread.Post(() => SeenChanged?.Invoke());
     }
-}
     /// Puts the chosen object, or the main camera, where the view looks from.
     public void PutHere(GameObject g) { if (g == null) return; EditorState.Begin(L.T("Move to the view")); g.transform.SetPositionAndRotation(CamPos, CamRot); if (g.GetComponent<Camera>() is { orthographic: true } o) o.orthographicSize = dist * MathF.Tan(30 * Mathf.Deg2Rad); EditorState.End(); EditorState.Touch(); Redraw(); }
     public void LookFrom(GameObject g) { if (g == null) return; var e = g.transform.eulerAngles; yaw = e.y; pitch = Mathf.DeltaAngle(0, e.x); pivot = g.transform.position + CamRot * Vector3.forward * dist; Redraw(); }
@@ -230,7 +201,8 @@ sealed partial class SceneView {
 static class ViewOptions {
     public static void Open(Main m) { var v = m.View; var p = new StackPanel { Margin = new(8, 4, 8, 14) }; Avalonia.Controls.Primitives.UniformGrid w = null; void H(string s) { var t = Ui.Text(L.T(s), 15, w: FontWeight.SemiBold); t.Margin = new(8, 12, 8, 4); p.Children.Add(t); } void Tick(string name, string icon, Func<bool> get, Action<bool> set) { Btn b = null; b = new Btn(icon, L.T(name), () => { set(!get()); b.Selected = get(); v.Redraw(); m.Refresh(); }, back: C.Raised) { Selected = get(), HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(3) }; w.Children.Add(b); } void Set() { w = new() { Columns = Math.Clamp((int)((Math.Min(m.Bounds.Width, 700) - 16) / (150 * S.Scale)), 1, 4) }; p.Children.Add(w); }
         H("Look"); Set(); var looks = new List<Btn>(); foreach (var (n, ic, k) in new[] { ("Shaded", "circle", 0), ("Shaded with wires", "globe", 4), ("Wires", "grid-3x3", 5), ("Without light", "palette", 1), ("Normals", "axis-3d", 2), ("Baked light", "lightbulb", 3) }) { Btn b = null; b = new Btn(ic, L.T(n), () => { v.Look3 = k; foreach (var x in looks) x.Selected = x == b; v.Redraw(); }, back: C.Raised) { Selected = v.Look3 == k, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(3) }; looks.Add(b); w.Children.Add(b); }
-        H("Show"); Set(); Tick("Marks", "crosshair", () => v.ShowMarks, x => v.ShowMarks = x); Tick("Grid", "grid-3x3", () => v.ShowGrid, x => v.ShowGrid = x); Tick("Axis ball", "axis-3d", () => m.ShowBall, x => m.ShowBall = x); Tick("Camera picture", "camera", () => v.ShowPreview, x => v.ShowPreview = x); Tick("Sky", "cloud", () => v.ShowSky, x => v.ShowSky = x); Tick("Fog", "cloud-fog", () => v.ShowFog, x => v.ShowFog = x); Tick("Effects", "sparkles", () => v.ShowEffects, x => v.ShowEffects = x); Tick("Numbers", "gauge", () => m.ShowStats, x => m.ShowStats = x);
+        H("Show"); Set(); Tick("Marks", "crosshair", () => v.ShowMarks, x => v.ShowMarks = x); Tick("Grid", "grid-3x3", () => v.ShowGrid, x => v.ShowGrid = x); Tick("Axis ball", "axis-3d", () => m.ShowBall, x => m.ShowBall = x); Tick("Sky", "cloud", () => v.ShowSky, x => v.ShowSky = x); Tick("Fog", "cloud-fog", () => v.ShowFog, x => v.ShowFog = x); Tick("Effects", "sparkles", () => v.ShowEffects, x => v.ShowEffects = x); Tick("Numbers", "gauge", () => m.ShowStats, x => m.ShowStats = x);
+        H("Camera pictures"); Set(); var pics = new List<Btn>(); foreach (var (n, ic, k) in new[] { ("Off", "eye-off", 0), ("The chosen camera", "camera", 1), ("The main camera always", "video", 2), ("All cameras always", "layout-grid", 3) }) { Btn b = null; b = new Btn(ic, L.T(n), () => { v.CameraPics = k; foreach (var x in pics) x.Selected = x == b; }, back: C.Raised) { Selected = v.CameraPics == k, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(3) }; pics.Add(b); w.Children.Add(b); }
         H("Look from"); Set(); foreach (var (n, i, ic) in new[] { ("Front", 5, "arrow-up"), ("Behind", 2, "arrow-down"), ("Left side", 3, "arrow-right"), ("Right side", 0, "arrow-left"), ("Above", 1, "arrow-down-to-line"), ("Below", 4, "arrow-up-from-line") }) w.Children.Add(new Btn(ic, L.T(n), () => { v.Flat = false; m.Ball.Go(i); }, back: C.Raised) { HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(3) }); Tick("No depth", "square", () => v.Iso, x => v.Iso = x);
         H("Camera"); var fov = new NumBox(null, null, () => v.Fov, x => { v.Fov = Mathf.Clamp((float)x, 10, 120); v.Redraw(); }, () => { }, () => { }) { Title = L.T("Field Of View") }; p.Children.Add(new Row(Ui.Text(L.T("Field Of View"), 14, C.Dim), fov, 120)); var g = EditorState.Active; var cam = g?.GetComponent<Camera>()?.gameObject ?? Camera.main?.gameObject; void Act(string n, string ic, GameObject on, Action a) => p.Children.Add(new Btn(ic, L.T(n) + (on != null ? "\n" + "\u2068" + on.name + "\u2069" : ""), () => { Ui.Back(); a(); }, back: C.Raised) { Off = on == null, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(3) }); Act("Put the camera here", "camera", cam, () => v.PutHere(cam)); Act("Look through the camera", "eye", cam, () => v.LookFrom(cam)); if (g != null && g != cam) Act("Move the object to the view", "move", g, () => v.PutHere(g));
         Ui.Sheet(L.T("View options"), Ui.Scroll(p)); } }

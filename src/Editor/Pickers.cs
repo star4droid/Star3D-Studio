@@ -125,11 +125,12 @@ static class Thumbs { private unsafe static Bitmap Hdr(byte[] d, int w)
 static class Picker {
     public static IBrush Brush(Color c, bool a = true) => new SolidColorBrush(AColor.FromArgb((byte)(a ? Mathf.Clamp01(c.a) * 255 : 255), (byte)(Mathf.Clamp01(c.r) * 255), (byte)(Mathf.Clamp01(c.g) * 255), (byte)(Mathf.Clamp01(c.b) * 255))); public static Control Chip(Color c) { var g = new Grid { RowDefinitions = new("*,8"), Margin = new(4), MinHeight = 36 }; if (c.a >= .999f) g.RowDefinitions = new("*,0"); g.Children.Add(new Border { Background = Brush(c, false), CornerRadius = new(5) }); var a = new Border { Background = Brushes.Black, Margin = new(0, 2, 0, 0), CornerRadius = new(3) }; var w = new Grid { ColumnDefinitions = new($"{Math.Max(.001f, Mathf.Clamp01(c.a)).ToString(System.Globalization.CultureInfo.InvariantCulture)}*,{Math.Max(.001f, 1 - Mathf.Clamp01(c.a)).ToString(System.Globalization.CultureInfo.InvariantCulture)}*") }; w.Children.Add(new Border { Background = Brushes.White, CornerRadius = new(3) }); a.Child = w; Grid.SetRow(a, 1); g.Children.Add(a); return g; }
     /// Everything of one kind: objects in the scene and files in the project.
-    public static void Object(Type t, Object now, Action<Object> done)
+    /// Everything that fits a field of this type: from the scene and the files, or from one file.
+    internal static List<(string name, string detail, string icon, Func<Object> get, string key)> Options(Type t, string only = null)
 {
-    List<(string, string, string, Func<Object>, string)> list = new List<(string, string, string, Func<Object>, string)> { (L.T("None"), "", "x", () => (Object)null, "") };
+    List<(string name, string detail, string icon, Func<Object> get, string key)> list = new List<(string name, string detail, string icon, Func<Object> get, string key)> { (L.T("None"), "", "x", () => (Object)null, "") };
     bool comp = typeof(Component).IsAssignableFrom(t);
-    if ((t == typeof(GameObject)) | comp)
+    if (only == null && ((t == typeof(GameObject)) | comp))
     {
         foreach (GameObject g in EditorState.All())
         {
@@ -146,7 +147,8 @@ static class Picker {
         }
     }
     Project p = Project.Current;
-    foreach (string item4 in p.AllFiles.OrderBy((string result) => result))
+    IEnumerable<string> files = only == null ? p.AllFiles : new[] { only };
+    foreach (string item4 in files.OrderBy((string result) => result))
     {
         string text = Path.GetExtension(item4).ToLowerInvariant();
         string gd = p.GuidOf(item4);
@@ -209,7 +211,7 @@ static class Picker {
     }
     if (t.IsAssignableFrom(typeof(Tile)) && typeof(ScriptableObject).IsAssignableFrom(t) && t != typeof(ScriptableObject))
     {
-        foreach (string item6 in from result in p.AllFiles
+        foreach (string item6 in from result in files
             where GameFiles.IsImage(result) && (string?)Project.Meta(p.Full(result))?["type"] == "sprite"
             orderby result
             select result)
@@ -227,7 +229,7 @@ static class Picker {
     }
     if (t == typeof(Sprite))
     {
-        foreach (string item7 in from result in p.AllFiles
+        foreach (string item7 in from result in files
             where GameFiles.IsImage(result) && (string?)Project.Meta(p.Full(result))?["type"] == "sprite"
             orderby result
             select result)
@@ -242,7 +244,7 @@ static class Picker {
             }
         }
     }
-    foreach (string item8 in p.AllFiles.OrderBy((string result) => result))
+    foreach (string item8 in files.OrderBy((string result) => result))
     {
         string text2 = Path.GetExtension(item8).ToLowerInvariant();
         string gd2 = p.GuidOf(item8);
@@ -313,7 +315,7 @@ static class Picker {
     if (t.IsAssignableFrom(typeof(TMP_FontAsset)) && typeof(Font).IsAssignableFrom(t))
     {
         list.Add((L.T("Default font"), "", "type", () => (Object)null, ""));
-        foreach (string item9 in from result in p.AllFiles.Where(GameFiles.IsFont)
+        foreach (string item9 in from result in files.Where(GameFiles.IsFont)
             orderby result
             select result)
         {
@@ -333,6 +335,11 @@ static class Picker {
     {
         list.Add(("Default-Material", "", "palette", () => Material.Default, "builtin/Default-Material"));
     }
+    return list;
+}
+    public static void Object(Type t, Object now, Action<Object> done)
+{
+    List<(string name, string detail, string icon, Func<Object> get, string key)> list = Options(t);
     List(L.T("Choose") + ": " + t.Name, list.Select(((string name, string detail, string icon, Func<Object> get, string key) i) => ((string name, string detail, string icon, Action))(name: i.name, detail: i.detail, icon: i.icon, () =>
     {
         done(i.get());

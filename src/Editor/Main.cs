@@ -38,7 +38,7 @@ sealed class CardGrid : Panel { public CardGrid() { Margin = new(12, 4, 12, 24);
 /// A frame with tabs. The same panels live in one frame on a phone and in two on a wide screen.
 sealed class Dock : Grid { public readonly List<(string id, string icon, Control body)> Tabs = new(); readonly Dictionary<string, Btn> btns = new(); readonly ContentControl body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch }; public string Current { get; private set; } public Btn Extra; bool slim; readonly Func<string, string> badge; Bar bar; public Action Changed;
     public Dock(Func<string, string> badge) { this.badge = badge; RowDefinitions = new("Auto,*"); Background = C.Panel; } public void ShowBody(bool on, bool bare = false) { body.IsVisible = on; if (bar != null) bar.IsVisible = !bare; } public void BorderSide(bool side, bool rtl) { }
-    public void Set((string, string, Control)[] t, Btn extra, bool clear = false) { Children.Clear(); body.Content = null; bar?.Children.Clear(); Tabs.Clear(); btns.Clear(); Tabs.AddRange(t); Extra = extra; if (clear) return; var l = new List<Control>(); foreach (var (id, icon, _) in Tabs) { var b = new Btn(icon, L.T(id), () => Show(id)); btns[id] = b; l.Add(b); } bar = new Bar(l.ToArray()) { Background = C.Panel }; var top = new Grid { ColumnDefinitions = new("*,Auto") }; top.Children.Add(bar); if (extra != null) { (extra.Parent as Panel)?.Children.Remove(extra); SetColumn(extra, 1); top.Children.Add(extra); } Children.Add(new Border { Child = top, BorderBrush = C.Line, BorderThickness = new(0, 0, 0, 1), Padding = new(4, 0) }); SetRow(body, 1); Children.Add(body); Show(Tabs.Any(x => x.id == Current) ? Current : Tabs[0].id); } public bool Has(string id) => Tabs.Any(t => t.id == id); public void Show(string id) { Current = id; body.Content = Tabs.First(t => t.id == id).body; foreach (var (k, b) in btns) b.Selected = k == id; Badges(); Changed?.Invoke(); } static readonly Dictionary<(string, double), double> widths = new(); static double Wide(string t) { if (widths.TryGetValue((t, S.Scale), out var w)) return w; var x = Ui.Text(t, 14); x.FontFamily = C.Font; x.Measure(Size.Infinity); return widths[(t, S.Scale)] = Math.Ceiling(x.DesiredSize.Width) + 1; }
+    public void Set((string, string, Control)[] t, Btn extra, bool clear = false) { Children.Clear(); body.Content = null; bar?.Children.Clear(); Tabs.Clear(); btns.Clear(); Tabs.AddRange(t); Extra = extra; if (clear) return; var l = new List<Control>(); foreach (var (id, icon, _) in Tabs) { var b = new Btn(icon, L.T(id), () => Show(id)); btns[id] = b; l.Add(b); var to = id; Carry.On(b, new Spot { Rest = () => { if (Current != to) Show(to); } }); } bar = new Bar(l.ToArray()) { Background = C.Panel }; var top = new Grid { ColumnDefinitions = new("*,Auto") }; top.Children.Add(bar); if (extra != null) { (extra.Parent as Panel)?.Children.Remove(extra); SetColumn(extra, 1); top.Children.Add(extra); } Children.Add(new Border { Child = top, BorderBrush = C.Line, BorderThickness = new(0, 0, 0, 1), Padding = new(4, 0) }); SetRow(body, 1); Children.Add(body); Show(Tabs.Any(x => x.id == Current) ? Current : Tabs[0].id); } public bool Has(string id) => Tabs.Any(t => t.id == id); public void Show(string id) { Current = id; body.Content = Tabs.First(t => t.id == id).body; foreach (var (k, b) in btns) b.Selected = k == id; Badges(); Changed?.Invoke(); } static readonly Dictionary<(string, double), double> widths = new(); static double Wide(string t) { if (widths.TryGetValue((t, S.Scale), out var w)) return w; var x = Ui.Text(t, 14); x.FontFamily = C.Font; x.Measure(Size.Infinity); return widths[(t, S.Scale)] = Math.Ceiling(x.DesiredSize.Width) + 1; }
     protected override Size MeasureOverride(Size a)
 {
     double ic = 22.0 * Math.Min(S.Scale, 1.5);
@@ -126,7 +126,8 @@ sealed class Main : UserControl, IDisposable {
         Children = 
         {
             (Control)grid,
-            (Control)over
+            (Control)over,
+            new Carry(this)
         }
     };
     SizeChanged += (object? _, SizeChangedEventArgs _) =>
@@ -336,38 +337,23 @@ sealed class Main : UserControl, IDisposable {
     {
         Name = "ball"
     });
-    Border seen = new Border
-    {
-        Name = "seen",
-        BorderBrush = C.Line,
-        BorderThickness = new Thickness(1.5),
-        IsHitTestVisible = false,
-        IsVisible = false,
-        HorizontalAlignment = HorizontalAlignment.Left,
-        VerticalAlignment = VerticalAlignment.Top,
-        FlowDirection = FlowDirection.LeftToRight
-    };
+    Panel seen = new Panel { Name = "seen", IsHitTestVisible = false, FlowDirection = FlowDirection.LeftToRight };
     viewGrid.Children.Add(seen);
+    Carry.Scene(View, this);
     View.SeenChanged += () =>
     {
-        bool flag = View.Seen != null && !View.Game && View.Preview == null;
-        seen.IsVisible = flag;
-        if (flag)
+        seen.Children.Clear();
+        if (View.Game || View.Preview != null) return;
+        foreach (var (cam, at) in View.Seen)
         {
-            Avalonia.Rect seenAt = View.SeenAt;
-            bool flag2 = viewGrid.FlowDirection == FlowDirection.RightToLeft;
-            seen.Width = seenAt.Width + 3.0;
-            seen.Height = seenAt.Height + 3.0;
-            seen.Margin = new Thickness(flag2 ? (View.Bounds.Width - seenAt.Right - 1.5) : (seenAt.X - 1.5), seenAt.Y - 1.5, 0.0, 0.0);
-            TextBlock textBlock = Ui.Text(View.Seen.name, 11.5, C.Text, wrap: false);
-            textBlock.Margin = new Thickness(5.0, 1.0);
-            seen.Child = new Border
+            if (cam == null) continue;
+            TextBlock name = Ui.Text(cam.name, 11.5, C.Text, wrap: false);
+            name.Margin = new Thickness(5.0, 1.0);
+            seen.Children.Add(new Border
             {
-                Child = textBlock,
-                Background = C.Hex("#A014171C"),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Top
-            };
+                ClipToBounds = true,                 BorderBrush = EditorState.IsSelected(cam.gameObject) ? C.Accent : C.Line, BorderThickness = new Thickness(1.5), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Width = at.Width + 3.0, Height = at.Height + 3.0, Margin = new Thickness(at.X - 1.5, at.Y - 1.5, 0.0, 0.0),
+                Child = new Border { Child = name, Background = C.Hex("#A014171C"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }
+            });
         }
     };
     viewGrid.SizeChanged += (object? _, SizeChangedEventArgs _) =>
@@ -400,7 +386,7 @@ sealed class Main : UserControl, IDisposable {
         }, primary: false, danger: false, L.T(t.ToString()));
     }
 }
-    public void SetTool(Tool t) { View.Tool = t; Paint(); View.Redraw(); } bool showStats; void Frame() { if (showStats || EditorState.Playing) { var s = RenderPipeline.stats; stats.Text = $"{View.Fps:0} fps   batches {s.batches}   tris {(s.triangles < 1000 ? s.triangles.ToString() : (s.triangles / 1000f).ToString("0.0") + "k")}"; } if (View.Game) Notice(); }
+    public void SetTool(Tool t) { View.Tool = t; Paint(); View.Redraw(); } bool showStats; void Frame() { View.Low = showStats ? 38 : 8; if (showStats || EditorState.Playing) { var s = RenderPipeline.stats; stats.Text = $"{(View.Running ? View.Fps : Math.Min(1000 / Math.Max(.1f, View.Cost), Math.Max(60, Host.refresh))):0} fps   {View.Cost:0.0} ms   batches {s.batches}   tris {(s.triangles < 1000 ? s.triangles.ToString() : (s.triangles / 1000f).ToString("0.0") + "k")}"; } if (View.Game) Notice(); }
     void Notice() { string s = Project.Current.Compiling ? L.T("Compiling scripts...") : View.Error ?? (View.Game && View.NoCamera ? L.T("There is no camera in the scene") : null); status.IsVisible = s != null; if (s != null && notice.Text != s) notice.Text = s; }
     Border haltBar; void Halted() => Dispatcher.UIThread.Post(() => { if (disposed) return; if (Dbg.now is { } h) { if (haltBar == null) { haltBar = new Border { Background = C.Hex("#F0292E36"), CornerRadius = new(10), Margin = new(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, BorderBrush = C.Hex("#FFD54A"), BorderThickness = new(1.5) }; viewGrid.Children.Add(haltBar); } var t = Ui.Text(L.T("The game stands still"), 13.5); t.Margin = new(10, 0); t.VerticalAlignment = VerticalAlignment.Center; haltBar.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { t, new Btn("play", null, () => Dbg.Go(StepMode.Run), tip: L.T("Go on")), new Btn("file-code", null, () => { if (Dbg.now is { at.file: not null } x) { if (x.at.file.EndsWith(".vgraph")) vis.Open(x.at.file, x.at.line); else OpenCode(x.at.file, x.at.line); } }, tip: L.T("Show the line")) } }; haltBar.IsVisible = true; if (h.at.file?.EndsWith(".vgraph") == true) vis.Open(h.at.file, h.at.line); else if (h.at.file != null && Project.Current.AllFiles.Contains(h.at.file)) OpenCode(h.at.file, h.at.line); } else if (haltBar != null) haltBar.IsVisible = false; });
     public AxisBall Ball; bool showBall = Prefs.Get("ball") != "0"; public bool ShowBall { get => showBall; set { showBall = value; Prefs.Set("ball", value ? "1" : "0"); PlaceBall(); } } public bool ShowStats { get => showStats; set { showStats = value; Paint(); } } public void Refresh() { PlaceBall(); Paint(); }
