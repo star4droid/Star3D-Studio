@@ -1089,6 +1089,7 @@ sealed partial class InspectorPanel : UserControl {
     public void Drop() => live.Clear();
     public void Refresh() { foreach (var a in live.ToArray()) a(); }
     /// Rows for the chosen fields of any settings object.
+    static readonly HashSet<string> openSubs = new();
     public Control Rows(object o, Action changed, Func<string, bool> pick = null) { var s = new StackPanel(); int shape = 0; void Fill() { s.Children.Clear(); shape = Shape(o); foreach (var f in Field.Of(o.GetType())) if (!f.Hidden && (pick == null || pick(f.Name)) && f.Attributes.OfType<ShowIfAttribute>().All(a => a.Holds(o))) s.Children.Add(Make(Label(f.Name), new Slot(() => [f.Read(o)], (v, _) => f.Write(o, v), f.Type, f, "") { Saved = () => { changed?.Invoke(); if (Shape(o) != shape) Dispatcher.UIThread.Post(Fill); } })); } Fill(); return s; } public Control Value(string label, Type t, Func<object> get, Action<object> set, Action saved = null) => Make(label, new Slot(() => [get()], (v, _) => set(v), t, null, "") { Saved = saved });
     sealed class Slot(Func<IEnumerable<object>> all, Action<object, bool> set, Type type, Field f, string undo) { public Type Type => type; public Field F => f; public object Get => all().First(); public bool Mixed { get { var l = all().ToArray(); return l.Length > 1 && l.Skip(1).Any(x => !Equals(x, l[0])); } } public Action Saved; public void Raw(object v) => set(v, false); public void Set(object v) { EditorState.Begin(undo); try { set(v, false); } finally { EditorState.End(); Saved?.Invoke(); } } public void Begin() => EditorState.Begin(undo); public void End() { EditorState.End(); Saved?.Invoke(); } public Slot Part(Func<object, object> get, Func<object, object, object> put, Type t) { var me = this; return new Slot(() => all().Select(get), (v, w) => { set(put(me.Get, v), w); }, t, f, undo) { Saved = Saved }; } 
     public (float lo, float hi)? Span;
@@ -2369,6 +2370,17 @@ sealed partial class InspectorPanel : UserControl {
         }
     }
     if (selectedAsset is UnityEditor.Presets.Preset preset_) PresetOps.Page(this, p, preset_);
+    if (selectedAsset is ScriptableObject { subs.Count: > 0 } whole_)
+    {
+        var th = Ui.Text(L.T("Kept inside this file") + ": " + whole_.subs.Count, 14, C.Dim); th.Margin = new(12, 12, 12, 4); p.Children.Add(th);
+        foreach (var inner in whole_.subs.ToArray())
+        {
+            var held = inner; var box = new StackPanel { IsVisible = openSubs.Contains(held.guid) }; Btn row = null, dots = null; bool made = false; void Open() { if (made) return; made = true; var all = p; p = box; Fill(held); p = all; } if (box.IsVisible) Open();
+            row = new Btn(box.IsVisible ? "chevron-down" : "chevron-right", (string.IsNullOrEmpty(held.name) ? L.T("Unnamed") : held.name) + "  -  " + Nice(held.GetType().Name), () => { box.IsVisible = !box.IsVisible; if (box.IsVisible) { openSubs.Add(held.guid); Open(); } else openSubs.Remove(held.guid); Build(); }) { Quiet = true, HorizontalAlignment = HorizontalAlignment.Left };
+            dots = new Btn("ellipsis-vertical", null, () => Ui.Menu(dots, [new(L.T("Rename"), async () => { var n = await Ui.Ask(L.T("Rename"), held.name); if (string.IsNullOrWhiteSpace(n)) return; held.name = n; Project.Current.SaveAsset(whole_); Build(); }, "pencil"), new(L.T("Delete"), () => { UnityEditor.AssetDatabase.RemoveObjectFromAsset(held); Build(); }, "trash-2")], held.name), tip: L.T("Options") + ": " + held.name);
+            var line = new Grid { ColumnDefinitions = new("*,Auto") }; line.Children.Add(row); Grid.SetColumn(dots, 1); line.Children.Add(dots); p.Children.Add(line); p.Children.Add(box);
+        }
+    }
     if (selectedAsset is VisualTreeAsset || selectedAsset is StyleSheet)
     {
         p.Children.Add(new Btn("pencil", L.T("Edit"), () =>
