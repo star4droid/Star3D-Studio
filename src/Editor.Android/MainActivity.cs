@@ -5,15 +5,18 @@ public class StudioApplication : AvaloniaAndroidApplication<Star3D.Editor.App> {
     public StudioApplication(IntPtr h, JniHandleOwnership t) : base(h, t) { }
     public override void OnCreate() {
         var dir = GetExternalFilesDir(null) ?? FilesDir; Star3D.Editor.App.ProjectsDir = Path.Combine(dir.AbsolutePath, "Projects"); Directory.CreateDirectory(Star3D.Editor.App.ProjectsDir);
-        Crash.Device = $"{Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release}"; Crash.Watch(); AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => Crash.Write(e.Exception);
-        S.Scale = Math.Clamp(Resources.Configuration.FontScale, .85, 2); base.OnCreate();
+        Crash.Device = $"{Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release}"; Stops.Set(dir.AbsolutePath); Stops.Version = PackageManager.GetPackageInfo(PackageName, 0).VersionName; Crash.Version = Stops.Version; AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => Crash.Write(e.Exception);
+        S.Scale = Math.Clamp(Resources.Configuration.FontScale, .85, 2);
     }
+    bool ready; /// Starts the interface. Kept apart from the process start, so a failure can still be shown.
+    public void Ready() { if (ready) return; base.OnCreate(); ready = true; }
     protected override AppBuilder CustomizeAppBuilder(AppBuilder b) => base.CustomizeAppBuilder(b).With(new AndroidPlatformOptions { RenderingMode = [AndroidRenderingMode.Egl, AndroidRenderingMode.Software] });
 }
-[Activity(MainLauncher = true, Exported = true, Theme = "@style/Studio", LaunchMode = LaunchMode.SingleTask, WindowSoftInputMode = SoftInput.AdjustResize, ResizeableActivity = true,
+[Activity(Exported = false, Theme = "@style/Studio", LaunchMode = LaunchMode.SingleTask, WindowSoftInputMode = SoftInput.AdjustResize, ResizeableActivity = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.Density | ConfigChanges.FontScale | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.UiMode | ConfigChanges.Locale | ConfigChanges.LayoutDirection)]
 public class MainActivity : AvaloniaMainActivity {
-    protected override void OnCreate(Bundle state) { base.OnCreate(state); if (OperatingSystem.IsAndroidVersionAtLeast(28)) { var a = Window.Attributes; a.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges; Window.Attributes = a; } }
+    protected override void OnCreate(Bundle state) { ((StudioApplication)Application).Ready(); base.OnCreate(state); if (OperatingSystem.IsAndroidVersionAtLeast(28)) { var a = Window.Attributes; a.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges; Window.Attributes = a; } }
     public override void OnConfigurationChanged(Configuration c) { base.OnConfigurationChanged(c); Star3D.Editor.App.TextScale(c.FontScale); }
+    protected override void OnResume() { base.OnResume(); new Handler(Looper.MainLooper).PostDelayed(Stops.Fine, 5000); }
     protected override void OnPause() { Star3D.Editor.App.Leaving(); base.OnPause(); }
 }
