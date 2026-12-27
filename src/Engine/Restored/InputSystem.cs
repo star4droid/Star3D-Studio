@@ -6,7 +6,7 @@ using System.Linq;
 namespace Star3D.InputSystem;
 
 [DisallowMultipleComponent]
-public sealed class PlayerInputManager : MonoBehaviour
+public sealed partial class PlayerInputManager : MonoBehaviour
 {
     [Serializable]
     public class PlayerJoinedEvent : UnityEvent<PlayerInput>

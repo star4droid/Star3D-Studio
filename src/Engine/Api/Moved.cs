@@ -330,7 +330,7 @@ public static class AssetTable { static readonly List<Object> l = new() { null }
 }
 namespace Star3D.InputSystem.UI {
 /// The name newer projects use for the same thing.
-public class InputSystemUIInputModule : StandaloneInputModule { }
+public partial class InputSystemUIInputModule : StandaloneInputModule { }
 }
 namespace Star3D.InputSystem.Layouts {
 /// Shown with a button that lists every control.
