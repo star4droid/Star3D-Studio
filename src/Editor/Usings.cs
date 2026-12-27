@@ -1,1 +1,1 @@
-global using FontWeight = Avalonia.Media.FontWeight; global using TextAlignment = Avalonia.Media.TextAlignment; global using PointerType = Avalonia.Input.PointerType;
+global using Pen = Avalonia.Media.Pen; global using FontWeight = Avalonia.Media.FontWeight; global using TextAlignment = Avalonia.Media.TextAlignment; global using PointerType = Avalonia.Input.PointerType;

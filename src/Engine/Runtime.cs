@@ -324,6 +324,7 @@ public static class Runtime {
     Unity.Entities.Ecs.Forget();
     Star3D.LowLevel.PlayerLoop.Forget();
     CullingGroup.Forget();
+    Star3D.Playables.Graph.Forget();
     Star3D.Rendering.RenderPipelineManager.Forget();
     ScalableBufferManager.Forget();
     Unity.Entities.Baking.Forget();
@@ -649,6 +650,7 @@ public static class Runtime {
         Animator.Tick(dt, physics: false);
         Animation.Tick(dt);
         PlayableDirector.TickAll(dt, Time.unscaledDeltaTime);
+        Star3D.Playables.Graph.TickAll(dt, Time.unscaledDeltaTime);
         RigBuilder.After(dt);
         SourceConstraint.TickAll();
         Profiler.End();
