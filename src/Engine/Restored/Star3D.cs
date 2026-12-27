@@ -3111,7 +3111,7 @@ public sealed partial class BillboardRenderer : Renderer
     public override Bounds bounds => Box.Transformed(transform.localToWorldMatrix);
 }
 
-public sealed class HumanPoseHandler : IDisposable
+public sealed partial class HumanPoseHandler : IDisposable
 {
     private readonly Avatar av;
 

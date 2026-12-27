@@ -567,6 +567,7 @@ public static class Runtime {
             }
             Profiler.End();
             Animator.Tick(Time.fixedDeltaTime, physics: true);
+            Animation.Tick(Time.fixedDeltaTime, true);
             ConstantForce[] array2 = ConstantForce.all.ToArray();
             for (int num = 0; num < array2.Length; num++)
             {

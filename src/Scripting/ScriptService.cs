@@ -35,7 +35,7 @@ public sealed class ScriptService {
         return res.GroupBy(r => r.Name).Select(g => g.MaxBy(r => r.Order)).OrderByDescending(r => r.Order).ThenBy(r => r.Name.Length > 24).ThenBy(r => r.Name, StringComparer.Ordinal).Take(80).ToList(); }
     static int Match(string n, string w) { if (n.StartsWith(w, StringComparison.Ordinal)) return n.Length == w.Length ? 40 : 30; if (n.StartsWith(w, StringComparison.OrdinalIgnoreCase)) return 25; int i = 0; foreach (var ch in n) if (i < w.Length && char.ToLowerInvariant(ch) == char.ToLowerInvariant(w[i]) && (i > 0 || true)) { if (i == 0 && !char.IsUpper(ch) && n[0] != ch) continue; i++; } return i == w.Length && w.Length > 1 ? n.Contains(w, StringComparison.OrdinalIgnoreCase) ? 15 : 8 : 0; }
 
-    private static readonly string[] words_ = new string[14]
+    private static readonly string[] words_ = new string[]
     {
         "UNITY_ANDROID", "STAR3D", "ENABLE_INPUT_SYSTEM", "UNITY_5_3_OR_NEWER", "UNITY_2017_1_OR_NEWER", "UNITY_2018_1_OR_NEWER", "UNITY_2019_1_OR_NEWER", "UNITY_2020_1_OR_NEWER", "UNITY_2021_1_OR_NEWER", "UNITY_2021_3_OR_NEWER",
         "UNITY_2022_1_OR_NEWER", "UNITY_2022_3_OR_NEWER", "UNITY_2023_1_OR_NEWER", "UNITY_6000_0_OR_NEWER", "UNITY_2021_2_OR_NEWER", "UNITY_2022_2_OR_NEWER", "UNITY_2023_2_OR_NEWER", "UNITY_2020_2_OR_NEWER", "UNITY_2020_3_OR_NEWER", "UNITY_2019_4_OR_NEWER", "UNITY_2019_3_OR_NEWER", "UNITY_2018_3_OR_NEWER"
