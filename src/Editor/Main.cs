@@ -4,7 +4,7 @@ using InputActionAsset = Star3D.InputSystem.InputActionAsset; using Grid = Avalo
 using Rect = Avalonia.Rect; using Application = Star3D.Application; using Input = Star3D.Input; using Bounds = Star3D.Bounds;
 public class App : Avalonia.Application {
     public static Func<string, byte[]> VideoPicture; /// Holds the screen upright or sideways: "auto", "tall" or "wide". Only phones have it.
-    public static Action<string> Turn;
+    public static Action<string> Turn; public static string TurnWas => Prefs.Get("turn") ?? "auto";
     /// A window is waiting for a key or a controller button.
     public static bool Listening => ControlPicker.heard != null;
     public static string ProjectsDir = Path.Combine(Path.GetTempPath(), "Star3D"); public static string StateDir => Path.Combine(ProjectsDir, ".."); static Root root;
