@@ -317,7 +317,7 @@ public sealed class Baker {
         return 0f;
     }
 }
-    readonly List<Tri> tri = new(); Tri[] tris; Node[] nodes; readonly List<Mat> mats = new(); readonly List<Lamp> lamps = new(); Vector3 skyC, horC, groC; float amb; SkyType sky; Texture2D pan; float skyRot; Vector3 skyMul; sealed class Job { public string key; public Mesh mesh; public Matrix4x4 m; public Vector3 scale; public Terrain land; public LightingData.Entry e; } readonly List<Job> jobs = new(); readonly List<Vector3> probes = new(); public int objects => jobs.Count;
+    readonly List<Tri> tri = new(); Tri[] tris; Node[] nodes; readonly List<Mat> mats = new(); readonly List<Lamp> lamps = new(); Vector3 skyC, horC, groC; float amb; SkyType sky; Texture2D pan; float skyRot; Vector3 skyMul; sealed class Job { public string key; public Mesh mesh; public Matrix4x4 m; public Vector3 scale; public Terrain land; public LightingData.Entry e; public float fine = 1; } readonly List<Job> jobs = new(); readonly List<Vector3> probes = new(); public int objects => jobs.Count;
     static readonly float[] lin = Enumerable.Range(0, 256).Select(i => new Color(i / 255f, 0, 0).linear.r).ToArray(); static Vector3 V(Color c) { var l = c.linear; return new(l.r, l.g, l.b); }
     public Baker(Scene s)
 {
@@ -399,6 +399,7 @@ public sealed class Baker {
                 }
             }
         }
+        /* 0 or lit by probes: it still throws shadows and light but gets no place in the pictures */ if (r is MeshRenderer { receiveGI: ReceiveGI.LightProbes } or MeshRenderer { scaleInLightmap: <= 0 }) continue;
         if (r.shadowCastingMode != ShadowCastingMode.ShadowsOnly && Enumerable.Range(0, drawMesh.subMeshCount).Any((int k) => r.MaterialAt(k).surface <= SurfaceType.Cutout))
         {
             jobs.Add(new Job
@@ -406,7 +407,7 @@ public sealed class Baker {
                 key = LightingData.Key(r.transform),
                 mesh = drawMesh,
                 m = m,
-                scale = r.transform.lossyScale
+                scale = r.transform.lossyScale, fine = (r as MeshRenderer)?.scaleInLightmap ?? 1
             });
         }
     }
@@ -601,7 +602,7 @@ public sealed class Baker {
     // --- pictures
     struct Spot { public Vector3 p, n; public float off; public byte on; } sealed class Sheet { public Spot[] s; public Vector3[] col, dir, sharp; public bool[] ok; }
     public Task Start() => work = Task.Run(() => { try { Run(); } catch (Exception e) { error = e.Message; Debug.LogException(e); } });
-    void Run() { step = "Preparing"; Tree(); int size = Mathf.Clamp(o.maxPicture, 64, 4096); var data = new LightingData { directional = o.directional, size = size, bakedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm") }; float dens = Mathf.Max(.05f, o.texelsPerUnit); var known = new Dictionary<(Mesh, Vector3), int>(); foreach (var j in jobs) { if (stop) return; if (j.land != null) { var z = j.land.terrainData.size; j.e = new() { key = j.key, land = true, layout = -1, side = Mathf.Clamp((int)(Mathf.Max(z.x, z.z) * dens * .25f), 32, Math.Min(size, 1024)) }; continue; } var rs = new Vector3(MathF.Round(j.scale.x, 3), MathF.Round(j.scale.y, 3), MathF.Round(j.scale.z, 3)); if (!known.TryGetValue((j.mesh, rs), out int li)) { float d = dens; Layout2 l; for (int go = 0; ; go++) { l = Layout2.Make(j.mesh, rs, d); if (l == null || l.w <= size && l.h <= size || go > 12) break; d *= Mathf.Min(.8f, size * .95f / Math.Max(l.w, l.h)); } if (l == null || l.w > size || l.h > size) { known[(j.mesh, rs)] = -1; continue; } li = data.layouts.Count; data.layouts.Add(l); known[(j.mesh, rs)] = li; } if (li >= 0) j.e = new() { key = j.key, layout = li }; }
+    void Run() { step = "Preparing"; Tree(); int size = Mathf.Clamp(o.maxPicture, 64, 4096); var data = new LightingData { directional = o.directional, size = size, bakedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm") }; float dens = Mathf.Max(.05f, o.texelsPerUnit); var known = new Dictionary<(Mesh, Vector3, float), int>(); foreach (var j in jobs) { if (stop) return; if (j.land != null) { var z = j.land.terrainData.size; j.e = new() { key = j.key, land = true, layout = -1, side = Mathf.Clamp((int)(Mathf.Max(z.x, z.z) * dens * .25f), 32, Math.Min(size, 1024)) }; continue; } var rs = new Vector3(MathF.Round(j.scale.x, 3), MathF.Round(j.scale.y, 3), MathF.Round(j.scale.z, 3)); if (!known.TryGetValue((j.mesh, rs, j.fine), out int li)) { float d = Mathf.Max(.05f, dens * j.fine); Layout2 l; for (int go = 0; ; go++) { l = Layout2.Make(j.mesh, rs, d); if (l == null || l.w <= size && l.h <= size || go > 12) break; d *= Mathf.Min(.8f, size * .95f / Math.Max(l.w, l.h)); } if (l == null || l.w > size || l.h > size) { known[(j.mesh, rs, j.fine)] = -1; continue; } li = data.layouts.Count; data.layouts.Add(l); known[(j.mesh, rs, j.fine)] = li; } if (li >= 0) j.e = new() { key = j.key, layout = li }; }
         // rooms in the pictures
         var live = jobs.Where(j => j.e != null).Select(j => (j, w: j.e.land ? j.e.side : data.layouts[j.e.layout].w, h: j.e.land ? j.e.side : data.layouts[j.e.layout].h)).OrderByDescending(q => q.h).ThenByDescending(q => q.w).ToList(); int map = 0, x = 0, y = 0, row = 0; foreach (var (j, w, h) in live) { if (x + w > size) { x = 0; y += row; row = 0; } if (y + h > size) { map++; x = y = row = 0; } j.e.map = map; j.e.x = x; j.e.y = y; x += w; row = Math.Max(row, h); } int maps = live.Count == 0 ? 0 : map + 1; int tall = size; if (maps == 1) { tall = 64; while (tall < y + row) tall *= 2; tall = Math.Min(tall, size); }
         for (int k = 0; k < maps; k++) { var sh = new Sheet { s = new Spot[size * tall] }; foreach (var (j, _, _) in live) if (j.e.map == k) Lay(sh, size, tall, j, data); step = "Light pictures"; Shine(sh, size, tall, (float)k / (maps + .15f), 1 / (maps + .15f)); if (stop) return; var px = new uint[size * tall * (o.directional ? 2 : 1)]; for (int i = 0; i < size * tall; i++) { var c = sh.col[i]; px[i] = LightingData.Encode(c.x, c.y, c.z); if (o.directional) { var d = sh.dir[i] * .5f + Vector3.one * .5f; px[size * tall + i] = LightingData.Encode(d.x, d.y, d.z); } } data.maps.Add(new() { w = size, h = tall * (o.directional ? 2 : 1), px = px }); }
