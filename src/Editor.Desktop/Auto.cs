@@ -17,6 +17,7 @@ static class Auto {
             case "stop": { var q = x.Split(" "); Dbg.all.Clear(); Dbg.all.Add(new() { file = q[0], line = int.Parse(q[1]), condition = q.Length > 2 ? string.Join(" ", q.Skip(2)) : "" }); Stops_.Save(); break; }
             case "halted": { bool on = Dbg.now != null; Check(on == (x != "no"), "halted is " + on); if (on && x != "yes" && x != "no") { var q = x.Split("=="); var got = Star3D.Scripting.Evaluator.Text(Star3D.Scripting.Evaluator.Eval(q[0].Trim(), Dbg.now)); Check(got == q[1].Trim(), q[0] + " is " + got + " at line " + Dbg.now.at.line); } break; }
             case "go": Dbg.Go(Enum.Parse<StepMode>(x)); await Wait(250); break;
+            case "newobj": { GameObject g = null; EditorState.Do("new", () => g = new GameObject("Test")); EditorState.Select(g); await Wait(100); break; }
             case "attach": EditorState.Do("add", () => EditorState.Active.AddComponent(Types.Find(x))); break;
             case "dbg": Say($"wanted {Dbg.Wanted} ready {Dbg.Ready} points {Dbg.points.Count} armed {Dbg.B.Count(z => z)} busy {Dbg.Busy} now {Dbg.now?.at.line} files {string.Join(",", Dbg.points.Select(q => q.file).Distinct())}"); break;
             case "profile": Profiler.on = x == "on"; break;
