@@ -203,7 +203,7 @@ static class Publish {
         byte[] code = null;
         if (texts.Count > 0)
         {
-            ScriptService scriptService = new ScriptService(editor: false);
+            ScriptService scriptService = new ScriptService(editor: false); scriptService.Define(P.scriptingDefineSymbols);
             foreach (var (file, text4) in texts)
             {
                 scriptService.Update(file, text4);

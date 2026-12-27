@@ -285,7 +285,7 @@ sealed partial class InspectorPanel : UserControl {
                     {
                         if (gameObject != null)
                         {
-                            gameObject.AddComponent(t);
+                            PresetOps.Usual(gameObject.AddComponent(t));
                         }
                     }
                 });
@@ -1013,6 +1013,8 @@ sealed partial class InspectorPanel : UserControl {
             }
         });
     }, "clipboard-paste", Checked: false, clip?.t != t));
+    if (!tr && c is not MissingScript) { list.Add(new MenuItem2(L.T("Paste as a new component"), () => Act(L.T("Paste as a new component"), () => { var pt = clip.Value.t; foreach (Component x in all) if (x.gameObject.AddComponent(pt) is { } made) { var j = (JsonObject)clip.Value.d.DeepClone(); foreach (var k in j.Where(k => k.Value is JsonObject q && q["id"] != null && q["guid"] == null).Select(k => k.Key).ToArray()) j.Remove(k); Json.Fill(made, j, Refs); } }), "clipboard-paste", Checked: false, clip == null)); }
+    if (c is not MissingScript) list.Add(new MenuItem2(L.T("Preset"), null, "sliders-horizontal", Sub: PresetOps.Menu(main, all, () => Build())));
     list.Add(new MenuItem2(L.T("Reset"), () =>
     {
         Act(L.T("Reset"), () =>
@@ -1034,6 +1036,7 @@ sealed partial class InspectorPanel : UserControl {
                     {
                         field.Write(component, field.Read(o));
                     }
+                    PresetOps.Usual(component);
                 }
             }
         });
@@ -2118,7 +2121,7 @@ sealed partial class InspectorPanel : UserControl {
 }
     struct Rect2 { }
     Control Swatch(Slot v) { Btn b = null; b = new Btn(null, null, () => Picker.Color((Color)v.Get, v.Begin, c => v.Raw(c), v.End), tip: L.T("Color")) { HorizontalAlignment = HorizontalAlignment.Stretch, BorderBrush = C.Line, BorderThickness = new(1) }; Color shown = default; void P() { var c = (Color)v.Get; if (c == shown && b.Child != null) return; shown = c; b.Child = Picker.Chip(c); } P(); live.Add(P); return b; }
-    async void AddComponent(GameObject[] sel) { var t = await Picker.Component(main); if (t == null) return; EditorState.Do(L.T("Add component"), () => { foreach (var g in sel) if (g != null) g.AddComponent(t); }); Picker.Count(t); Build(); }
+    async void AddComponent(GameObject[] sel) { var t = await Picker.Component(main); if (t == null) return; EditorState.Do(L.T("Add component"), () => { foreach (var g in sel) if (g != null) PresetOps.Usual(g.AddComponent(t)); }); Picker.Count(t); Build(); }
     // --- files
     private Control FileView(string rel)
 {
@@ -2365,6 +2368,7 @@ sealed partial class InspectorPanel : UserControl {
             }
         }
     }
+    if (selectedAsset is UnityEditor.Presets.Preset preset_) PresetOps.Page(this, p, preset_);
     if (selectedAsset is VisualTreeAsset || selectedAsset is StyleSheet)
     {
         p.Children.Add(new Btn("pencil", L.T("Edit"), () =>

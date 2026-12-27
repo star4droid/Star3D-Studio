@@ -351,5 +351,5 @@ public enum GameTurn { AnyDirection, Portrait, Landscape, PortraitOnly, Landscap
 
     [HideInInspector] public Rendering.Universal.UniversalRendererData renderer;
 
-    [HideInInspector] public List<ScriptableObject> defaultPresets = new();
+    [HideInInspector] public List<ScriptableObject> defaultPresets = new(); [HideInInspector] public List<VirtualAxis> axes = VirtualAxis.Usual(); [HideInInspector] public List<ScriptOrder> scriptOrder = new();
 }

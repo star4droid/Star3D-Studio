@@ -256,7 +256,7 @@ public static partial class RenderSettings { public static DefaultReflectionMode
 internal sealed class ScriptInfo {
     const BindingFlags F = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly; static readonly Dictionary<Type, ScriptInfo> all = new(); internal readonly Dictionary<string, MethodInfo> methods = new(); internal int order;
     internal static MethodInfo Find(Type t, string n) { for (; t != null && t != typeof(MonoBehaviour) && t != typeof(object); t = t.BaseType) if (t.GetMember(n, MemberTypes.Method, F) is { Length: > 0 } m) return (MethodInfo)m[0]; return null; }
-    internal static ScriptInfo Of(Type t) { if (all.TryGetValue(t, out var i)) return i; i = new ScriptInfo { order = t.GetCustomAttribute<DefaultExecutionOrder>()?.order ?? 0 }; for (var b = t; b != null && b != typeof(MonoBehaviour); b = b.BaseType) foreach (var m in b.GetMethods(F)) if (!m.IsGenericMethodDefinition) i.methods.TryAdd(m.Name, m); return all[t] = i; } internal static void Clear() => all.Clear();
+    internal static ScriptInfo Of(Type t) { if (all.TryGetValue(t, out var i)) return i; i = new ScriptInfo { order = GameSettings.now.scriptOrder.Find(x => x.script == t.Name || x.script == t.FullName)?.order ?? t.GetCustomAttribute<DefaultExecutionOrder>()?.order ?? 0 }; for (var b = t; b != null && b != typeof(MonoBehaviour); b = b.BaseType) foreach (var m in b.GetMethods(F)) if (!m.IsGenericMethodDefinition) i.methods.TryAdd(m.Name, m); return all[t] = i; } internal static void Clear() => all.Clear();
 }
 /// Drives the game: script messages in Unity's documented order.
 public static class Runtime {
@@ -385,7 +385,7 @@ public static class Runtime {
     Time.Steady(0.0, reset: true);
     Screen.Forget();
     Debug.lines.Clear();
-    Time.Reset();
+    Time.Reset(); GameFiles.Tune();
     Input.Clear();
     GuiPaint.Drop();
     GUI.Forget();
@@ -467,7 +467,7 @@ public static class Runtime {
 
     private static void Play_()
     {
-        Time.Reset();
+        Time.Reset(); GameFiles.Tune();
         acc = 0f;
         ScriptInfo.Clear();
         isPlaying = true;

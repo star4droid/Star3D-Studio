@@ -4,7 +4,7 @@ public record Problem(string File, int Line, int Column, string Message, bool Is
 /// Compiles, checks and completes the project's C# scripts on the device.
 public sealed class ScriptService {
     static readonly Lazy<ImmutableArray<MetadataReference>> refs = new(() => { var a = typeof(ScriptService).Assembly; return a.GetManifestResourceNames().Where(n => n.StartsWith("ref/")).Select(n => { using var s = a.GetManifestResourceStream(n); using var m = new MemoryStream(); s.CopyTo(m); return (MetadataReference)MetadataReference.CreateFromImage(m.ToArray()); }).ToImmutableArray(); });
-    private readonly CSharpParseOptions parse; readonly object gate = new(); CSharpCompilation comp = CSharpCompilation.Create("Game", null, refs.Value, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, allowUnsafe: true, nullableContextOptions: NullableContextOptions.Disable, specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic> { ["CS0105"] = ReportDiagnostic.Suppress, ["CS0649"] = ReportDiagnostic.Suppress, ["CS0169"] = ReportDiagnostic.Suppress, ["CS0414"] = ReportDiagnostic.Suppress, ["CS1701"] = ReportDiagnostic.Suppress, ["CS1702"] = ReportDiagnostic.Suppress })); readonly Dictionary<string, SyntaxTree> trees = new(); int build;
+    private CSharpParseOptions parse; string[] own; string added = ""; readonly object gate = new(); CSharpCompilation comp = CSharpCompilation.Create("Game", null, refs.Value, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, allowUnsafe: true, nullableContextOptions: NullableContextOptions.Disable, specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic> { ["CS0105"] = ReportDiagnostic.Suppress, ["CS0649"] = ReportDiagnostic.Suppress, ["CS0169"] = ReportDiagnostic.Suppress, ["CS0414"] = ReportDiagnostic.Suppress, ["CS1701"] = ReportDiagnostic.Suppress, ["CS1702"] = ReportDiagnostic.Suppress })); readonly Dictionary<string, SyntaxTree> trees = new(); int build;
     /// Ported scripts name UnityEngine; the engine's own namespace is read instead. Same width, so every column stays right.
     static string Port(string s) => PortMore(PortEngine(s)); static string PortMore(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\bUnity\.Cinemachine\b", "Star3D.Cinema    "); static string PortEngine(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\bUnityEngine\b(?=\s*[;.])", "Star3D     "); private SyntaxTree Tree(string f, string s)
 {
@@ -38,7 +38,8 @@ public sealed class ScriptService {
     private static readonly string[] words_ = new string[]
     {
         "UNITY_ANDROID", "STAR3D", "ENABLE_INPUT_SYSTEM", "UNITY_5_3_OR_NEWER", "UNITY_2017_1_OR_NEWER", "UNITY_2018_1_OR_NEWER", "UNITY_2019_1_OR_NEWER", "UNITY_2020_1_OR_NEWER", "UNITY_2021_1_OR_NEWER", "UNITY_2021_3_OR_NEWER",
-        "UNITY_2022_1_OR_NEWER", "UNITY_2022_3_OR_NEWER", "UNITY_2023_1_OR_NEWER", "UNITY_6000_0_OR_NEWER", "UNITY_2021_2_OR_NEWER", "UNITY_2022_2_OR_NEWER", "UNITY_2023_2_OR_NEWER", "UNITY_2020_2_OR_NEWER", "UNITY_2020_3_OR_NEWER", "UNITY_2019_4_OR_NEWER", "UNITY_2019_3_OR_NEWER", "UNITY_2018_3_OR_NEWER"
+        "UNITY_2022_1_OR_NEWER", "UNITY_2022_3_OR_NEWER", "UNITY_2023_1_OR_NEWER", "UNITY_6000_0_OR_NEWER", "UNITY_2021_2_OR_NEWER", "UNITY_2022_2_OR_NEWER", "UNITY_2023_2_OR_NEWER", "UNITY_2020_2_OR_NEWER", "UNITY_2020_3_OR_NEWER", "UNITY_2019_4_OR_NEWER", "UNITY_2019_3_OR_NEWER", "UNITY_2018_3_OR_NEWER",
+        "UNITY_5_4_OR_NEWER", "UNITY_5_5_OR_NEWER", "UNITY_5_6_OR_NEWER", "UNITY_2017_2_OR_NEWER", "UNITY_2017_3_OR_NEWER", "UNITY_2017_4_OR_NEWER", "UNITY_2018_2_OR_NEWER", "UNITY_2018_4_OR_NEWER", "UNITY_2019_2_OR_NEWER", "UNITY_2023_3_OR_NEWER", "UNITY_6000", "UNITY_6000_0", "UNITY_64", "CSHARP_7_3_OR_NEWER", "NET_STANDARD", "NET_STANDARD_2_0", "NET_STANDARD_2_1", "ENABLE_LEGACY_INPUT_MANAGER", "ENABLE_AUDIO", "ENABLE_PHYSICS", "ENABLE_UNITYWEBREQUEST", "UNITY_UGUI", "TMP_PRESENT"
     };
 
     public ScriptService(bool editor = true)
@@ -63,6 +64,8 @@ public sealed class ScriptService {
             array2[num + 2] = "DEBUG";
             preprocessorSymbols = array2;
         }
-        parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular, preprocessorSymbols);
+        own = preprocessorSymbols; parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular, preprocessorSymbols);
     }
+    /// The project's own words for #if. True when they differ from before; every file is to be given again then.
+    public bool Define(string list) { list ??= ""; if (list == added) return false; added = list; lock (gate) parse = parse.WithPreprocessorSymbols(own.Concat(list.Split([';', ',', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries).Where(SyntaxFacts.IsValidIdentifier)).Distinct()); return true; } public bool Defined(string list) => (list ?? "") == added;
 }
