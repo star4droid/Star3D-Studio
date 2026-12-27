@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices; using System.Collections.Generic; using System.Linq; using System; using System.Collections; using System.IO; using System.Threading.Tasks; using Star3D.Tilemaps; using Unity.Collections; using Star3D.Rendering;
 namespace Star3D;
-public sealed class Mesh : Asset {
+public sealed partial class Mesh : Asset {
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Vert { public Vector3 p, n; public Vector4 t; public Vector2 uv; public Color c; }
     Vector3[] v = [], n = []; Vector2[] uvs = [], uv2s = []; Vector4[] tan = []; Color[] col = []; readonly List<int[]> subs = new() { Array.Empty<int>() }; int vao, vbo, ebo, uvbo2, epoch, stamp = 1, sent; int[] first = [0], count = [0]; public Bounds bounds { get; set; }
     public Vector3[] vertices { get => v; set { v = value ?? []; stamp++; if (bounds.extents == Vector3.zero) RecalculateBounds(); } } public Vector3[] normals { get => n; set { n = value ?? []; stamp++; } } public Vector2[] uv { get => uvs; set { uvs = value ?? []; stamp++; } } public Vector2[] uv2 { get => uv2s; set { uv2s = value ?? []; stamp++; } } public Vector4[] tangents { get => tan; set { tan = value ?? []; stamp++; } } public Color[] colors { get => col; set { col = value ?? []; stamp++; } } public int[] triangles { get => subs.SelectMany(s => s).ToArray(); set { subs.Clear(); subs.Add(value ?? []); stamp++; RecalculateBounds(); } } public int vertexCount => v.Length; public int subMeshCount { get => subs.Count; set { while (subs.Count < value) subs.Add([]); while (subs.Count > Math.Max(1, value)) subs.RemoveAt(subs.Count - 1); stamp++; } } public void SetTriangles(int[] t, int s) { if (s >= subs.Count) subMeshCount = s + 1; subs[s] = t; stamp++; RecalculateBounds(); } public void SetTriangles(List<int> t, int s) => SetTriangles(t.ToArray(), s); public int[] GetTriangles(int s) => subs[s]; public void SetVertices(List<Vector3> l) => vertices = l.ToArray(); public void SetNormals(List<Vector3> l) => normals = l.ToArray(); public void SetUVs(int ch, List<Vector2> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector2[] l) { if (ch < 0 || ch > 7) throw new ArgumentOutOfRangeException(nameof(ch), "Channels go from 0 to 7"); xs[ch] = ch > 1 ? Array.ConvertAll(l, u => new Vector4(u.x, u.y, 0, 0)) : null; if (ch == 0) uv = l; else if (ch == 1) uv2 = l; stamp++; } public void SetUVs(int ch, List<Vector3> l) => SetUVs(ch, l.ConvertAll(u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, Vector3[] l) => SetUVs(ch, Array.ConvertAll(l, u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, List<Vector4> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector4[] l) { SetUVs(ch, Array.ConvertAll(l, u => new Vector2(u.x, u.y))); xs[ch] = l; } readonly Vector4[][] xs = new Vector4[8][]; readonly int[] xbo = new int[4]; Vector2[] Far(int ch) => xs[ch] is { } a ? Array.ConvertAll(a, u => new Vector2(u.x, u.y)) : []; public Vector2[] uv3 { get => Far(2); set => SetUVs(2, value ?? []); } public Vector2[] uv4 { get => Far(3); set => SetUVs(3, value ?? []); } public Vector2[] uv5 { get => Far(4); set => SetUVs(4, value ?? []); } public Vector2[] uv6 { get => Far(5); set => SetUVs(5, value ?? []); } public Vector2[] uv7 { get => Far(6); set => SetUVs(6, value ?? []); } public Vector2[] uv8 { get => Far(7); set => SetUVs(7, value ?? []); } public void GetUVs(int ch, List<Vector4> l) { l.Clear(); if (xs[ch] is { } a) l.AddRange(a); else l.AddRange((ch == 0 ? uvs : ch == 1 ? uv2s : []).Select(u => new Vector4(u.x, u.y, 0, 0))); } public void GetUVs(int ch, List<Vector3> l) { var a = new List<Vector4>(); GetUVs(ch, a); l.Clear(); l.AddRange(a.Select(u => (Vector3)u)); } public void Clear() { v = []; n = []; uvs = []; uv2s = []; Array.Clear(xs); tan = []; col = []; subs.Clear(); subs.Add([]); stamp++; bounds = default; }
@@ -554,7 +554,7 @@ public sealed class Mesh : Asset {
     }
 }
 public enum FilterMode { Point, Bilinear, Trilinear } public enum TextureWrapMode { Repeat, Clamp, Mirror }
-public class Texture : Asset { public virtual int width { get; protected set; } public virtual int height { get; protected set; } public FilterMode filterMode = FilterMode.Trilinear; public TextureWrapMode wrapMode; internal virtual int Handle() => 0; 
+public partial class Texture : Asset { public virtual int width { get; protected set; } public virtual int height { get; protected set; } public FilterMode filterMode = FilterMode.Trilinear; public TextureWrapMode wrapMode; internal virtual int Handle() => 0; 
     private TextureWrapMode? wu;
 
     private TextureWrapMode? wv;
@@ -655,7 +655,7 @@ public class Texture : Asset { public virtual int width { get; protected set; } 
         }
     }
 }
-public sealed class Texture2D : Texture { byte[] px; Half[] half; /// Sprites cut from this picture.
+public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sprites cut from this picture.
     public SpriteSheet sheet; List<Sprite> cut; public IReadOnlyList<Sprite> sprites
 {
     get
@@ -1286,7 +1286,7 @@ public sealed class Texture2D : Texture { byte[] px; Half[] half; /// Sprites cu
     }
 }
 /// A picture that cameras and videos draw into.
-public class RenderTexture : Texture { [Show] public Vector2Int size { get => new(width, height); set { width = Mathf.Clamp(value.x, 1, 4096); height = Mathf.Clamp(value.y, 1, 4096); } } public RenderTexture() : this(512, 512) { } public void Release()
+public partial class RenderTexture : Texture { [Show] public Vector2Int size { get => new(width, height); set { width = Mathf.Clamp(value.x, 1, 4096); height = Mathf.Clamp(value.y, 1, 4096); } } public RenderTexture() : this(512, 512) { } public void Release()
 {
     if (fbo != 0 && epoch == GL.epoch)
     {
@@ -1427,7 +1427,7 @@ public enum SurfaceType
     Premultiplied,
     Multiply
 } public enum MaterialShader { Lit, Unlit }
-public sealed class Material : Asset {
+public sealed partial class Material : Asset {
     public MaterialShader shader; public SurfaceType surface; public bool doubleSided; public Color color = Color.white; public Texture mainTexture; [Range(0, 1)] public float metallic; [Range(0, 1)] public float smoothness = .5f; public Texture2D normalMap; [Range(0, 2)] public float normalScale = 1; public Texture2D occlusionMap; [Tooltip("Green: roughness, blue: metallic")] public Texture2D maskMap; public Color emission = Color.black; [Min(0)] public float emissionIntensity = 1; public Texture emissionMap; public Vector2 tiling = Vector2.one; public Vector2 offset; [Range(0, 1)] public float cutoff = .5f;
     public Material() { } public Material(Material m) { foreach (var f in Field.Of(typeof(Material))) f.Write(this, f.Read(m)); name = m.name; } static Material def; public static Material Default => def ??= new() { color = new(.8f, .8f, .8f), name = "Default-Material", guid = "builtin/Default-Material" }; public Vector2 mainTextureOffset { get => offset; set => offset = value; } public Vector2 mainTextureScale { get => tiling; set => tiling = value; }
     /// A shader of its own, or nothing for the engine's standard surface.
@@ -1958,7 +1958,7 @@ public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
 /// One step of detail: these renderers show until the object gets smaller on screen than this part of the picture's height.
 [Serializable] public sealed class LOD { [Range(0, 1)] public float screenRelativeTransitionHeight = .5f; public List<Renderer> renderers = new(); public LOD() { } public LOD(float h, Renderer[] r) { screenRelativeTransitionHeight = h; renderers = r.ToList(); } }
 /// Shows a simpler model when the object is far away.
-public sealed class LODGroup : Behaviour { [Show, Min(.01f)] public float size { get; set; } = 1; [Show] public Vector3 localReferencePoint { get; set; } [Show] public List<LOD> lods { get; set; } = new(); public int lodCount => lods.Count; public LOD[] GetLODs() => lods.ToArray(); public void SetLODs(LOD[] l) => lods = l.ToList(); int forced = -1; public void ForceLOD(int i) => forced = i; public void RecalculateBounds() { Bounds b = default; bool any = false; foreach (var r in lods.SelectMany(l => l.renderers)) if (r != null) { if (any) b.Encapsulate(r.bounds); else { b = r.bounds; any = true; } } if (!any) return; localReferencePoint = transform.InverseTransformPoint(b.center); size = Mathf.Max(b.size.x, b.size.y, b.size.z) / Mathf.Max(1e-4f, transform.lossyScale.y); }
+public sealed partial class LODGroup : Behaviour { [Show, Min(.01f)] public float size { get; set; } = 1; [Show] public Vector3 localReferencePoint { get; set; } [Show] public List<LOD> lods { get; set; } = new(); public int lodCount => lods.Count; public LOD[] GetLODs() => lods.ToArray(); public void SetLODs(LOD[] l) => lods = l.ToList(); int forced = -1; public void ForceLOD(int i) => forced = i; public void RecalculateBounds() { Bounds b = default; bool any = false; foreach (var r in lods.SelectMany(l => l.renderers)) if (r != null) { if (any) b.Encapsulate(r.bounds); else { b = r.bounds; any = true; } } if (!any) return; localReferencePoint = transform.InverseTransformPoint(b.center); size = Mathf.Max(b.size.x, b.size.y, b.size.z) / Mathf.Max(1e-4f, transform.lossyScale.y); }
     internal static readonly List<LODGroup> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() { all.Remove(this); foreach (var r in lods.SelectMany(l => l.renderers)) if (r is not null) r.tooFar = false; }
     internal void Choose(in RenderPipeline.View v)
 {
@@ -1995,7 +1995,7 @@ public sealed class LODGroup : Behaviour { [Show, Min(.01f)] public float size {
         }
     }
 } }
-public abstract class Renderer : Component { internal bool tooFar; /// Drawn instead of its own mesh while cloth moves it.
+public abstract partial class Renderer : Component { internal bool tooFar; /// Drawn instead of its own mesh while cloth moves it.
     internal Mesh over; internal LightingData.Entry lit; internal LightingData litBy; internal int litOf = -1; internal Vector4[] sh; internal Vector3 shAt; public bool enabled { get; set; } = true; [SerializeField] List<Material> materialsList = new() { null }; [Show] public ShadowCastingMode shadowCastingMode { get; set; } = ShadowCastingMode.On; [Show] public bool receiveShadows { get; set; } = true; [Show] public int sortingLayerID { get; set; } [Show] public int sortingOrder { get; set; } public string sortingLayerName { get => SortingLayer.IDToName(sortingLayerID); set => sortingLayerID = SortingLayer.NameToID(value); } internal static readonly List<Renderer> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); bool own; public abstract Bounds bounds { get; } internal abstract Mesh DrawMesh { get; }
     public Material sharedMaterial { get => materialsList.Count > 0 ? materialsList[0] : null; set { if (materialsList.Count == 0) materialsList.Add(value); else materialsList[0] = value; own = false; } } public Material[] sharedMaterials { get => materialsList.ToArray(); set { materialsList = value.ToList(); own = false; } } public Material material { get { if (!own) { for (int i = 0; i < materialsList.Count; i++) if (materialsList[i] != null) materialsList[i] = new Material(materialsList[i]) { name = materialsList[i].name + " (Instance)" }; own = true; } return sharedMaterial; } set { sharedMaterial = value; own = true; } } public Material[] materials { get { _ = material; return materialsList.ToArray(); } set { materialsList = value.ToList(); own = true; } } internal Material MaterialAt(int i)
 {
@@ -2176,7 +2176,7 @@ public abstract class Renderer : Component { internal bool tooFar; /// Drawn ins
         return transform.position;
     }
 }
-[DisallowMultipleComponent] public sealed class MeshRenderer : Renderer { MeshFilter f; internal override Mesh DrawMesh { get { if (f is null || f.destroyed) f = GetComponent<MeshFilter>(); return f?.sharedMesh; } } public override Bounds bounds
+[DisallowMultipleComponent] public sealed partial class MeshRenderer : Renderer { MeshFilter f; internal override Mesh DrawMesh { get { if (f is null || f.destroyed) f = GetComponent<MeshFilter>(); return f?.sharedMesh; } } public override Bounds bounds
 {
     get
     {
@@ -2188,9 +2188,9 @@ public abstract class Renderer : Component { internal bool tooFar; /// Drawn ins
         return (box ?? drawMesh.bounds).Transformed(transform.localToWorldMatrix);
     }
 } }
-[StructLayout(LayoutKind.Sequential)] public struct BoneWeight { internal float b0, b1, b2, b3; public float weight0, weight1, weight2, weight3; public int boneIndex0 { readonly get => (int)b0; set => b0 = value; } public int boneIndex1 { readonly get => (int)b1; set => b1 = value; } public int boneIndex2 { readonly get => (int)b2; set => b2 = value; } public int boneIndex3 { readonly get => (int)b3; set => b3 = value; } }
+[StructLayout(LayoutKind.Sequential)] public partial struct BoneWeight { internal float b0, b1, b2, b3; public float weight0, weight1, weight2, weight3; public int boneIndex0 { readonly get => (int)b0; set => b0 = value; } public int boneIndex1 { readonly get => (int)b1; set => b1 = value; } public int boneIndex2 { readonly get => (int)b2; set => b2 = value; } public int boneIndex3 { readonly get => (int)b3; set => b3 = value; } }
 /// Draws a mesh that bends with bones and changes with blend shapes.
-[DisallowMultipleComponent] public sealed class SkinnedMeshRenderer : Renderer {
+[DisallowMultipleComponent] public sealed partial class SkinnedMeshRenderer : Renderer {
     Mesh m, morph; bool stale = true; List<float> ws = new(); int morphOf; [Show] public Mesh sharedMesh { get => m; set { m = value; morph = null; stale = true; } } [Show] public Transform rootBone { get; set; } [Show] public Transform[] bones { get; set; } = []; [Show] public float[] blendShapeWeights { get => ws.ToArray(); set { ws = value?.ToList() ?? new(); stale = true; } } public float GetBlendShapeWeight(int i) => i < ws.Count ? ws[i] : 0; public void SetBlendShapeWeight(int i, float v) { while (ws.Count <= i) ws.Add(0); if (ws[i] == v) return; ws[i] = v; stale = true; } public bool updateWhenOffscreen { get; set; }
     internal override Mesh DrawMesh { get { if (m == null || m.blendShapeCount == 0) return m; if (!stale && morphOf == m.Stamp) return morph ?? m; stale = false; morphOf = m.Stamp; if (morph == null) { if (ws.All(w => w == 0)) return m; morph = m.ForMorph(); } m.Morph(morph, ws); return morph; } }
     internal int BoneCount => m != null && m.isSkinned ? m.bindposes.Length : 0; internal void Matrices(List<Vector4> to)
@@ -2286,7 +2286,7 @@ public enum AntialiasingMode
     Rectangle,
     Disc
 } public enum LightShadows { None, Hard, Soft }
-public sealed class Light : Behaviour { [Show] public LightType type { get; set; } = LightType.Point; [Show] public Color color { get; set; } = Color.white; [Show, Min(0)] public float intensity { get; set; } = 1; [Show, Min(0)] public float range { get; set; } = 10; [Show, Range(1, 179)] public float spotAngle { get; set; } = 30; [Show, Range(0, 179)] public float innerSpotAngle { get; set; } = 21; [Show] public LightShadows shadows { get; set; } [Show, Range(0, 1)] public float shadowStrength { get; set; } = 1; [Show] public LightmapBakeType lightmapBakeType { get; set; } = LightmapBakeType.Mixed; [Show, Min(0), Tooltip("Size of the lamp when baking, or degrees for a sun: bigger is softer")] public float bakedShadowRadius { get; set; } [Show, Tooltip("A picture the light shines through")] public Texture2D cookie { get; set; } [Show, Min(.01f), Tooltip("Metres one picture covers, for a sun")] public float cookieSize { get; set; } = 10; [Show] public bool drawHalo { get; set; } [Show, Min(0)] public float haloSize { get; set; } = .5f; internal bool Live
+public sealed partial class Light : Behaviour { [Show] public LightType type { get; set; } = LightType.Point; [Show] public Color color { get; set; } = Color.white; [Show, Min(0)] public float intensity { get; set; } = 1; [Show, Min(0)] public float range { get; set; } = 10; [Show, Range(1, 179)] public float spotAngle { get; set; } = 30; [Show, Range(0, 179)] public float innerSpotAngle { get; set; } = 21; [Show] public LightShadows shadows { get; set; } [Show, Range(0, 1)] public float shadowStrength { get; set; } = 1; [Show] public LightmapBakeType lightmapBakeType { get; set; } = LightmapBakeType.Mixed; [Show, Min(0), Tooltip("Size of the lamp when baking, or degrees for a sun: bigger is softer")] public float bakedShadowRadius { get; set; } [Show, Tooltip("A picture the light shines through")] public Texture2D cookie { get; set; } [Show, Min(.01f), Tooltip("Metres one picture covers, for a sun")] public float cookieSize { get; set; } = 10; [Show] public bool drawHalo { get; set; } [Show, Min(0)] public float haloSize { get; set; } = .5f; internal bool Live
 {
     get
     {
@@ -2389,7 +2389,7 @@ public sealed class Light : Behaviour { [Show] public LightType type { get; set;
     }
 }
 public enum CameraClearFlags { Skybox = 1, SolidColor = 2, Depth = 3, Nothing = 4 }
-public sealed class Camera : Behaviour { [Show] public CameraClearFlags clearFlags { get; set; } = CameraClearFlags.Skybox; [Show] public Color backgroundColor { get; set; } = new(.19f, .3f, .47f, 0); [Show] public LayerMask cullingMask { get; set; } = -1; [Show] public bool orthographic { get; set; } [Show, Min(.01f)] public float orthographicSize { get; set; } = 5; [Show, Range(1, 179)] public float fieldOfView { get; set; } = 60; [Show, Min(.01f)] public float nearClipPlane { get; set; } = .3f; [Show, Min(.02f)] public float farClipPlane { get; set; } = 1000; [Show] public Rect rect { get; set; } = new(0, 0, 1, 1); [Show] public float depth { get; set; } = -1; [Show] public bool renderPostProcessing { get; set; } = true; [Show, Tooltip("Leaves out what is hidden behind big static things")] public bool useOcclusionCulling { get; set; } = true; [Show] public AntialiasingMode antialiasing { get; set; } public RenderTexture targetTexture;
+public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags clearFlags { get; set; } = CameraClearFlags.Skybox; [Show] public Color backgroundColor { get; set; } = new(.19f, .3f, .47f, 0); [Show] public LayerMask cullingMask { get; set; } = -1; [Show] public bool orthographic { get; set; } [Show, Min(.01f)] public float orthographicSize { get; set; } = 5; [Show, Range(1, 179)] public float fieldOfView { get; set; } = 60; [Show, Min(.01f)] public float nearClipPlane { get; set; } = .3f; [Show, Min(.02f)] public float farClipPlane { get; set; } = 1000; [Show] public Rect rect { get; set; } = new(0, 0, 1, 1); [Show] public float depth { get; set; } = -1; [Show] public bool renderPostProcessing { get; set; } = true; [Show, Tooltip("Leaves out what is hidden behind big static things")] public bool useOcclusionCulling { get; set; } = true; [Show] public AntialiasingMode antialiasing { get; set; } public RenderTexture targetTexture;
     internal static readonly List<Camera> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); public static Camera main => all.Find(c => c.tag == "MainCamera"); public static Camera[] allCameras => all.ToArray(); float forced; public float aspect { get => forced > 0 ? forced : pixelRect.width / Mathf.Max(1, pixelRect.height); set => forced = value; } public void ResetAspect() => forced = 0; public Rect pixelRect { get { float w = targetTexture?.width ?? Screen.width, h = targetTexture?.height ?? Screen.height; return new(rect.x * w, rect.y * h, rect.width * w, rect.height * h); } } public int pixelWidth => (int)pixelRect.width; public int pixelHeight => (int)pixelRect.height;
     public Matrix4x4 worldToCameraMatrix
 {

@@ -17,7 +17,7 @@ public static class Host { public static Action<string> openUrl; public static A
 
     public static Action<string, Action<bool>> ask;
 }
-public static class Application {
+public static partial class Application {
     public static bool isPlaying { get; internal set; } public static bool isEditor { get; set; } public static bool isFocused { get; internal set; } = true; public static bool isMobilePlatform => OperatingSystem.IsAndroid(); public static bool runInBackground { get; set; } public static RuntimePlatform platform => OperatingSystem.IsAndroid() ? RuntimePlatform.Android : OperatingSystem.IsWindows() ? RuntimePlatform.WindowsPlayer : RuntimePlatform.LinuxPlayer;
     public static string persistentDataPath { get; set; } = Path.GetTempPath(); public static string temporaryCachePath { get; set; } = Path.GetTempPath(); public static string dataPath { get; set; } = ""; static string stream; public static string streamingAssetsPath { get => stream ?? Path.Combine(dataPath, "StreamingAssets"); set => stream = value; } public static int targetFrameRate { get; set; } = -1; public static string version { get; set; } = "1.0"; public static string productName { get; set; } = "Game"; public static string companyName { get; set; } = ""; public static string identifier { get; set; } = ""; public static string unityVersion => "6000.0"; public static bool genuine => true;
     public static event Action<bool> focusChanged; public static event Action quitting, lowMemory; public static event Func<bool> wantsToQuit; public delegate void LogCallback(string condition, string stackTrace, LogType type); public static event LogCallback logMessageReceived { add => Debug.logReceived += Same(value); remove => Debug.logReceived -= Same(value); } static Action<string, string, LogType> Same(LogCallback v) => v == null ? null : v.Method.CreateDelegate<Action<string, string, LogType>>(v.Target);
@@ -119,7 +119,7 @@ public static class Application {
         onBeforeRender = null;
     }
 }
-public static class Screen { public static int width { get; internal set; } = 1; public static int height { get; internal set; } = 1; public static float dpi { get; set; } = 160; /// The part no camera hole, rounded corner or system bar covers.
+public static partial class Screen { public static int width { get; internal set; } = 1; public static int height { get; internal set; } = 1; public static float dpi { get; set; } = 160; /// The part no camera hole, rounded corner or system bar covers.
     public static Rect safeArea => Host.safe?.Invoke() is { width: > 0 } r ? r : new(0, 0, width, height); public static void SetSize(int w, int h) { width = Math.Max(1, w); height = Math.Max(1, h); }
     static ScreenOrientation want = ScreenOrientation.AutoRotation; public static ScreenOrientation orientation { get => want == ScreenOrientation.AutoRotation ? width > height ? ScreenOrientation.LandscapeLeft : ScreenOrientation.Portrait : want; set { want = value; Host.turn?.Invoke(value); } } static int sleep = SleepTimeout.SystemSetting; public static int sleepTimeout { get => sleep; set { sleep = value; Host.awake?.Invoke(value == SleepTimeout.NeverSleep); } } static bool full = true; public static bool fullScreen { get => full; set { full = value; Host.bars?.Invoke(!value); } }
     public static Resolution currentResolution => new() { width = width, height = height, refreshRate = Host.refresh }; public static Resolution[] resolutions => [currentResolution]; public static void SetResolution(int w, int h, bool fullscreen) { if (w > 0 && width > 0) QualitySettings.renderScale = Mathf.Clamp((float)Math.Min(w, h) / Math.Min(width, height) * QualitySettings.renderScale, .25f, 1); } internal static void Forget() { want = ScreenOrientation.AutoRotation; sleep = SleepTimeout.SystemSetting; } 
@@ -229,7 +229,7 @@ public static class Screen { public static int width { get; internal set; } = 1;
     }
 }
 /// Files under any folder named Resources, loaded by name while the game runs.
-public static class Resources {
+public static partial class Resources {
     static string Key(string p) { int i = p.LastIndexOf("/Resources/", StringComparison.Ordinal); if (i < 0) return null; p = p[(i + 11)..]; int d = p.LastIndexOf('.'); return d > p.LastIndexOf('/') ? p[..d] : p; }
     static Object As(string rel, Type t) { var a = Assets.Get(GameFiles.Current.GuidOf(rel), t); if (a == null) return null; if (a is Prefab p && t != typeof(Prefab)) return typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : t.IsAssignableFrom(typeof(GameObject)) ? p.Root : null; if (t == typeof(Sprite) && a is Texture2D x) return x.sprites.FirstOrDefault(); return t.IsInstanceOfType(a) ? a : null; }
     public static Object Load(string path, Type t) { path = path.Trim('/'); foreach (var f in GameFiles.Current?.All.ToArray() ?? []) if (Key(f) == path && As(f, t) is { } o) return o; return null; } public static Object Load(string path) => Load(path, typeof(Object)); public static T Load<T>(string path) where T : Object => Load(path, typeof(T)) as T;
@@ -271,7 +271,7 @@ public class AsyncOperation : YieldInstruction { public bool isDone { get; priva
     [Range(0f, 7f)]
     public int maximumLOD;
 }
-public static class QualitySettings { public static int shadowCascades = 2, shadowResolution = 2048, antiAliasing = 4; public static float shadowDistance = 60; public static float renderScale = 1; public static int vSyncCount { get; set; } = 1;
+public static partial class QualitySettings { public static int shadowCascades = 2, shadowResolution = 2048, antiAliasing = 4; public static float shadowDistance = 60; public static float renderScale = 1; public static int vSyncCount { get; set; } = 1;
     static List<QualityLevel> Fresh() => [new() { name = "Low", renderScale = .7f, antiAliasing = 1, shadowResolution = 1024, shadowCascades = 1, shadowDistance = 30, frameRate = 30 }, new(), new() { name = "High", shadowCascades = 4, shadowResolution = 4096, shadowDistance = 120 }]; public static List<QualityLevel> levels = Fresh(); static int level = 1; public static string[] names => levels.Select(l => l.name).ToArray(); public static int GetQualityLevel() => level;
     public static void SetQualityLevel(int i, bool applyExpensiveChanges = true)
 {

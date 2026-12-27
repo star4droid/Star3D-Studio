@@ -1,6 +1,6 @@
 using System.Globalization; using System.Runtime.CompilerServices; using System.Runtime.InteropServices; using System; using System.Numerics; using System.Collections.Generic; using System.Linq;
 namespace Star3D;
-public static class Mathf {
+public static partial class Mathf {
     public const float PI = MathF.PI, Deg2Rad = PI / 180f, Rad2Deg = 180f / PI, Epsilon = 1.401298E-45f, Infinity = float.PositiveInfinity, NegativeInfinity = float.NegativeInfinity;
     public static float Sin(float f) => MathF.Sin(f); public static float Cos(float f) => MathF.Cos(f); public static float Tan(float f) => MathF.Tan(f);
     public static float Asin(float f) => MathF.Asin(f); public static float Acos(float f) => MathF.Acos(f); public static float Atan(float f) => MathF.Atan(f); public static float Atan2(float y, float x) => MathF.Atan2(y, x);
@@ -38,7 +38,7 @@ public static class Mathf {
         return new Color(b: Clamp01(((k >= 66f) ? 255f : ((k <= 19f) ? 0f : (138.51773f * Log(k - 10f) - 305.0448f))) / 255f), r: Clamp01(num / 255f), g: Clamp01(num2 / 255f)).linear;
     }
 }
-[Serializable] public struct Vector2 : IEquatable<Vector2> { public static Vector2 Min(Vector2 a, Vector2 b) => new(MathF.Min(a.x, b.x), MathF.Min(a.y, b.y)); public static Vector2 Max(Vector2 a, Vector2 b) => new(MathF.Max(a.x, b.x), MathF.Max(a.y, b.y));
+[Serializable] public partial struct Vector2 : IEquatable<Vector2> { public static Vector2 Min(Vector2 a, Vector2 b) => new(MathF.Min(a.x, b.x), MathF.Min(a.y, b.y)); public static Vector2 Max(Vector2 a, Vector2 b) => new(MathF.Max(a.x, b.x), MathF.Max(a.y, b.y));
     public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; }
     public static Vector2 zero => default; public static Vector2 one => new(1, 1); public static Vector2 up => new(0, 1); public static Vector2 down => new(0, -1); public static Vector2 left => new(-1, 0); public static Vector2 right => new(1, 0);
     public readonly float sqrMagnitude => x * x + y * y; public readonly float magnitude => MathF.Sqrt(x * x + y * y); public readonly Vector2 normalized { get { float m = magnitude; return m > 1E-05f ? this / m : zero; } } public void Normalize() => this = normalized; public void Set(float a, float b) { x = a; y = b; }
@@ -74,7 +74,7 @@ public static class Mathf {
         return sqrMagnitude;
     }
 }
-[Serializable] public struct Vector3 : IEquatable<Vector3> {
+[Serializable] public partial struct Vector3 : IEquatable<Vector3> {
     public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public Vector3(float x, float y) { this.x = x; this.y = y; z = 0; }
     public static Vector3 zero => default; public static Vector3 one => new(1, 1, 1); public static Vector3 up => new(0, 1, 0); public static Vector3 down => new(0, -1, 0); public static Vector3 left => new(-1, 0, 0); public static Vector3 right => new(1, 0, 0); public static Vector3 forward => new(0, 0, 1); public static Vector3 back => new(0, 0, -1); public static Vector3 positiveInfinity => new(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
     public readonly float sqrMagnitude => x * x + y * y + z * z; public readonly float magnitude => MathF.Sqrt(x * x + y * y + z * z); public readonly Vector3 normalized { get { float m = magnitude; return m > 1E-05f ? this / m : zero; } } public void Normalize() => this = normalized; public void Set(float a, float b, float c) { x = a; y = b; z = c; }
@@ -132,7 +132,7 @@ public static class Mathf {
         b = ((b.sqrMagnitude > 1E-12f) ? b.normalized : Cross(n, t));
     }
 }
-[Serializable] public struct Vector4 { public static bool operator ==(Vector4 a, Vector4 b) => a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w; public static bool operator !=(Vector4 a, Vector4 b) => !(a == b); public override readonly bool Equals(object o) => o is Vector4 v && this == v; public override readonly int GetHashCode() => HashCode.Combine(x, y, z, w); public static Vector4 Lerp(Vector4 a, Vector4 b, float t) { t = Mathf.Clamp01(t); return new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t); } public float x, y, z, w; public Vector4(float x, float y, float z, float w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; } public static Vector4 operator -(Vector4 a) => new(-a.x, -a.y, -a.z, -a.w); public static Vector4 operator /(Vector4 a, float k) => new(a.x / k, a.y / k, a.z / k, a.w / k); public static Vector4 zero => default; public static Vector4 one => new(1, 1, 1, 1); public float this[int i] { readonly get => i switch { 0 => x, 1 => y, 2 => z, 3 => w, _ => throw new IndexOutOfRangeException() }; set { switch (i) { case 0: x = value; break; case 1: y = value; break; case 2: z = value; break; case 3: w = value; break; default: throw new IndexOutOfRangeException(); } } } public static float Dot(Vector4 a, Vector4 b) => a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; public static Vector4 operator +(Vector4 a, Vector4 b) => new(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w); public static Vector4 operator -(Vector4 a, Vector4 b) => new(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w); public static Vector4 operator *(Vector4 a, float f) => new(a.x * f, a.y * f, a.z * f, a.w * f); public static implicit operator Vector4(Vector3 v) => new(v.x, v.y, v.z, 0); public static implicit operator Vector3(Vector4 v) => new(v.x, v.y, v.z); public static implicit operator Vector4(Color c) => new(c.r, c.g, c.b, c.a); public override readonly string ToString() => $"({Mathf.S(x)}, {Mathf.S(y)}, {Mathf.S(z)}, {Mathf.S(w)})"; 
+[Serializable] public partial struct Vector4 { public static bool operator ==(Vector4 a, Vector4 b) => a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w; public static bool operator !=(Vector4 a, Vector4 b) => !(a == b); public override readonly bool Equals(object o) => o is Vector4 v && this == v; public override readonly int GetHashCode() => HashCode.Combine(x, y, z, w); public static Vector4 Lerp(Vector4 a, Vector4 b, float t) { t = Mathf.Clamp01(t); return new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t); } public float x, y, z, w; public Vector4(float x, float y, float z, float w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; } public static Vector4 operator -(Vector4 a) => new(-a.x, -a.y, -a.z, -a.w); public static Vector4 operator /(Vector4 a, float k) => new(a.x / k, a.y / k, a.z / k, a.w / k); public static Vector4 zero => default; public static Vector4 one => new(1, 1, 1, 1); public float this[int i] { readonly get => i switch { 0 => x, 1 => y, 2 => z, 3 => w, _ => throw new IndexOutOfRangeException() }; set { switch (i) { case 0: x = value; break; case 1: y = value; break; case 2: z = value; break; case 3: w = value; break; default: throw new IndexOutOfRangeException(); } } } public static float Dot(Vector4 a, Vector4 b) => a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; public static Vector4 operator +(Vector4 a, Vector4 b) => new(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w); public static Vector4 operator -(Vector4 a, Vector4 b) => new(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w); public static Vector4 operator *(Vector4 a, float f) => new(a.x * f, a.y * f, a.z * f, a.w * f); public static implicit operator Vector4(Vector3 v) => new(v.x, v.y, v.z, 0); public static implicit operator Vector3(Vector4 v) => new(v.x, v.y, v.z); public static implicit operator Vector4(Color c) => new(c.r, c.g, c.b, c.a); public override readonly string ToString() => $"({Mathf.S(x)}, {Mathf.S(y)}, {Mathf.S(z)}, {Mathf.S(w)})"; 
     public readonly float magnitude => MathF.Sqrt(sqrMagnitude);
 
     public readonly float sqrMagnitude => x * x + y * y + z * z + w * w;
@@ -224,7 +224,7 @@ public static class Mathf {
         return b * (Dot(a, b) / Dot(b, b));
     }
 }
-[Serializable] public struct Vector2Int { public int x, y; public Vector2Int(int x, int y) { this.x = x; this.y = y; } public static Vector2Int zero => default; public static Vector2Int one => new(1, 1); public static Vector2Int up => new(0, 1); public static Vector2Int down => new(0, -1); public static Vector2Int left => new(-1, 0); public static Vector2Int right => new(1, 0); public static Vector2Int operator +(Vector2Int a, Vector2Int b) => new(a.x + b.x, a.y + b.y); public static Vector2Int operator -(Vector2Int a, Vector2Int b) => new(a.x - b.x, a.y - b.y); public static bool operator ==(Vector2Int a, Vector2Int b) => a.x == b.x && a.y == b.y; public static bool operator !=(Vector2Int a, Vector2Int b) => !(a == b); public static implicit operator Vector2(Vector2Int v) => new(v.x, v.y); public override readonly bool Equals(object o) => o is Vector2Int v && this == v; public override readonly int GetHashCode() => HashCode.Combine(x, y); public override readonly string ToString() => $"({x}, {y})"; 
+[Serializable] public partial struct Vector2Int { public int x, y; public Vector2Int(int x, int y) { this.x = x; this.y = y; } public static Vector2Int zero => default; public static Vector2Int one => new(1, 1); public static Vector2Int up => new(0, 1); public static Vector2Int down => new(0, -1); public static Vector2Int left => new(-1, 0); public static Vector2Int right => new(1, 0); public static Vector2Int operator +(Vector2Int a, Vector2Int b) => new(a.x + b.x, a.y + b.y); public static Vector2Int operator -(Vector2Int a, Vector2Int b) => new(a.x - b.x, a.y - b.y); public static bool operator ==(Vector2Int a, Vector2Int b) => a.x == b.x && a.y == b.y; public static bool operator !=(Vector2Int a, Vector2Int b) => !(a == b); public static implicit operator Vector2(Vector2Int v) => new(v.x, v.y); public override readonly bool Equals(object o) => o is Vector2Int v && this == v; public override readonly int GetHashCode() => HashCode.Combine(x, y); public override readonly string ToString() => $"({x}, {y})"; 
     public readonly float magnitude => MathF.Sqrt(sqrMagnitude);
 
     public readonly int sqrMagnitude => x * x + y * y;
@@ -319,7 +319,7 @@ public static class Mathf {
         return new Vector3Int(v.x, v.y);
     }
 }
-[Serializable] public struct Vector3Int { public int x, y, z; public Vector3Int(int x, int y, int z = 0) { this.x = x; this.y = y; this.z = z; } public static Vector3Int zero => default; public static Vector3Int one => new(1, 1, 1); public static Vector3Int operator +(Vector3Int a, Vector3Int b) => new(a.x + b.x, a.y + b.y, a.z + b.z); public static Vector3Int operator -(Vector3Int a, Vector3Int b) => new(a.x - b.x, a.y - b.y, a.z - b.z); public static bool operator ==(Vector3Int a, Vector3Int b) => a.x == b.x && a.y == b.y && a.z == b.z; public static bool operator !=(Vector3Int a, Vector3Int b) => !(a == b); public static implicit operator Vector3(Vector3Int v) => new(v.x, v.y, v.z); public override readonly bool Equals(object o) => o is Vector3Int v && this == v; public override readonly int GetHashCode() => HashCode.Combine(x, y, z); public override readonly string ToString() => $"({x}, {y}, {z})"; 
+[Serializable] public partial struct Vector3Int { public int x, y, z; public Vector3Int(int x, int y, int z = 0) { this.x = x; this.y = y; this.z = z; } public static Vector3Int zero => default; public static Vector3Int one => new(1, 1, 1); public static Vector3Int operator +(Vector3Int a, Vector3Int b) => new(a.x + b.x, a.y + b.y, a.z + b.z); public static Vector3Int operator -(Vector3Int a, Vector3Int b) => new(a.x - b.x, a.y - b.y, a.z - b.z); public static bool operator ==(Vector3Int a, Vector3Int b) => a.x == b.x && a.y == b.y && a.z == b.z; public static bool operator !=(Vector3Int a, Vector3Int b) => !(a == b); public static implicit operator Vector3(Vector3Int v) => new(v.x, v.y, v.z); public override readonly bool Equals(object o) => o is Vector3Int v && this == v; public override readonly int GetHashCode() => HashCode.Combine(x, y, z); public override readonly string ToString() => $"({x}, {y}, {z})"; 
     public readonly float magnitude => MathF.Sqrt(sqrMagnitude);
 
     public readonly int sqrMagnitude => x * x + y * y + z * z;
@@ -433,7 +433,7 @@ public static class Mathf {
         return new Vector2Int(v.x, v.y);
     }
 }
-[Serializable] public struct Quaternion : IEquatable<Quaternion> {
+[Serializable] public partial struct Quaternion : IEquatable<Quaternion> {
     public float x, y, z, w; public Quaternion(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; } public static Quaternion identity => new(0, 0, 0, 1);
     public static Quaternion AngleAxis(float deg, Vector3 axis) { axis = axis.normalized; float h = deg * Mathf.Deg2Rad * .5f, s = MathF.Sin(h); return axis == Vector3.zero ? identity : new(axis.x * s, axis.y * s, axis.z * s, MathF.Cos(h)); }
     public static Quaternion Euler(float x, float y, float z) { x *= Mathf.Deg2Rad * .5f; y *= Mathf.Deg2Rad * .5f; z *= Mathf.Deg2Rad * .5f; float sx = MathF.Sin(x), cx = MathF.Cos(x), sy = MathF.Sin(y), cy = MathF.Cos(y), sz = MathF.Sin(z), cz = MathF.Cos(z); return new(cy * sx * cz + sy * cx * sz, sy * cx * cz - cy * sx * sz, cy * cx * sz - sy * sx * cz, cy * cx * cz + sy * sx * sz); } public static Quaternion Euler(Vector3 e) => Euler(e.x, e.y, e.z);
@@ -577,7 +577,7 @@ public static class Mathf {
     }
 }
 /// Column-major, like GL. m[row, column].
-[Serializable, StructLayout(LayoutKind.Sequential)] public struct Matrix4x4 {
+[Serializable, StructLayout(LayoutKind.Sequential)] public partial struct Matrix4x4 {
     public float m00, m10, m20, m30, m01, m11, m21, m31, m02, m12, m22, m32, m03, m13, m23, m33;
     public static Matrix4x4 identity => new() { m00 = 1, m11 = 1, m22 = 1, m33 = 1 };
     public static Matrix4x4 TRS(Vector3 t, Quaternion q, Vector3 s) { float x2 = q.x * 2, y2 = q.y * 2, z2 = q.z * 2, xx = q.x * x2, yy = q.y * y2, zz = q.z * z2, xy = q.x * y2, xz = q.x * z2, yz = q.y * z2, wx = q.w * x2, wy = q.w * y2, wz = q.w * z2; return new() { m00 = (1 - yy - zz) * s.x, m10 = (xy + wz) * s.x, m20 = (xz - wy) * s.x, m01 = (xy - wz) * s.y, m11 = (1 - xx - zz) * s.y, m21 = (yz + wx) * s.y, m02 = (xz + wy) * s.z, m12 = (yz - wx) * s.z, m22 = (1 - xx - yy) * s.z, m03 = t.x, m13 = t.y, m23 = t.z, m33 = 1 }; }
@@ -814,7 +814,7 @@ public static class Mathf {
         return m.transpose;
     }
 }
-[Serializable] public struct Color {  public Color(float r, float g, float b, float a = 1) { this.r = r; this.g = g; this.b = b; this.a = a; } public static Color white => new(1, 1, 1); public static Color black => new(0, 0, 0); public static Color red => new(1, 0, 0); public static Color green => new(0, 1, 0); public static Color blue => new(0, 0, 1); public static Color yellow => new(1, .92156863f, .015686275f); public static Color cyan => new(0, 1, 1); public static Color magenta => new(1, 0, 1); public static Color gray => new(.5f, .5f, .5f); public static Color grey => gray; public static Color clear => default;
+[Serializable] public partial struct Color {  public Color(float r, float g, float b, float a = 1) { this.r = r; this.g = g; this.b = b; this.a = a; } public static Color white => new(1, 1, 1); public static Color black => new(0, 0, 0); public static Color red => new(1, 0, 0); public static Color green => new(0, 1, 0); public static Color blue => new(0, 0, 1); public static Color yellow => new(1, .92156863f, .015686275f); public static Color cyan => new(0, 1, 1); public static Color magenta => new(1, 0, 1); public static Color gray => new(.5f, .5f, .5f); public static Color grey => gray; public static Color clear => default;
     public readonly Color linear { get { static float L(float c) => c <= .04045f ? c / 12.92f : MathF.Pow((c + .055f) / 1.055f, 2.4f); return new(L(r), L(g), L(b), a); } } public readonly Color gamma { get { static float G(float c) => c <= .0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - .055f; return new(G(r), G(g), G(b), a); } } public readonly float grayscale => .299f * r + .587f * g + .114f * b; public static Color Lerp(Color a, Color b, float t) { t = Mathf.Clamp01(t); return new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t); }
     public static Color HSVToRGB(float h, float s, float v) { h = Mathf.Repeat(h, 1) * 6; int i = (int)h; float f = h - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f)); return (i % 6) switch { 0 => new(v, t, p), 1 => new(q, v, p), 2 => new(p, v, t), 3 => new(p, q, v), 4 => new(t, p, v), _ => new(v, p, q) }; } public static void RGBToHSV(Color c, out float h, out float s, out float v) { float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b)), d = mx - mn; v = mx; s = mx == 0 ? 0 : d / mx; h = d == 0 ? 0 : mx == c.r ? (c.g - c.b) / d : mx == c.g ? 2 + (c.b - c.r) / d : 4 + (c.r - c.g) / d; h = Mathf.Repeat(h / 6, 1); }
     public static Color operator *(Color a, float f) => new(a.r * f, a.g * f, a.b * f, a.a * f); public static Color operator *(Color a, Color b) => new(a.r * b.r, a.g * b.g, a.b * b.b, a.a * b.a); public static Color operator +(Color a, Color b) => new(a.r + b.r, a.g + b.g, a.b + b.b, a.a + b.a); public static Color operator -(Color a, Color b) => new(a.r - b.r, a.g - b.g, a.b - b.b, a.a - b.a); public static bool operator ==(Color a, Color b) => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; public static bool operator !=(Color a, Color b) => !(a == b); public override readonly string ToString() => $"RGBA({r:0.000}, {g:0.000}, {b:0.000}, {a:0.000})"; 
@@ -868,7 +868,7 @@ public static class Mathf {
         return new Color(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t);
     }
 }
-[Serializable] public struct Rect { public readonly bool Overlaps(Rect o) => o.xMax > x && o.x < xMax && o.yMax > y && o.y < yMax; public float x, y, width, height; public Rect(float x, float y, float w, float h) { this.x = x; this.y = y; width = w; height = h; } public float xMin
+[Serializable] public partial struct Rect { public readonly bool Overlaps(Rect o) => o.xMax > x && o.x < xMax && o.yMax > y && o.y < yMax; public float x, y, width, height; public Rect(float x, float y, float w, float h) { this.x = x; this.y = y; width = w; height = h; } public float xMin
 {
     readonly get
     {
@@ -1047,7 +1047,7 @@ public static class Mathf {
         return $"(x:{x:F2}, y:{y:F2}, width:{width:F2}, height:{height:F2})";
     }
 }
-[Serializable] public struct Bounds { public float SqrDistance(Vector3 p) { var d = p - center; float x = MathF.Max(0, MathF.Abs(d.x) - extents.x), y = MathF.Max(0, MathF.Abs(d.y) - extents.y), z = MathF.Max(0, MathF.Abs(d.z) - extents.z); return x * x + y * y + z * z; } public void Expand(float a) => Expand(new Vector3(a, a, a)); public void Expand(Vector3 a) => extents += a * .5f; public Vector3 center, extents; public Bounds(Vector3 c, Vector3 size) { center = c; extents = size * .5f; } public Vector3 size { readonly get => extents * 2; set => extents = value * .5f; } public readonly Vector3 min => center - extents; public readonly Vector3 max => center + extents; public void SetMinMax(Vector3 a, Vector3 b) { extents = (b - a) * .5f; center = a + extents; } public void Encapsulate(Vector3 p) => SetMinMax(Vector3.Min(min, p), Vector3.Max(max, p)); public void Encapsulate(Bounds b) { Encapsulate(b.min); Encapsulate(b.max); } public readonly bool Contains(Vector3 p) { var a = min; var b = max; return p.x >= a.x && p.x <= b.x && p.y >= a.y && p.y <= b.y && p.z >= a.z && p.z <= b.z; } public readonly bool Intersects(Bounds o) { Vector3 a = min, b = max, c = o.min, d = o.max; return a.x <= d.x && b.x >= c.x && a.y <= d.y && b.y >= c.y && a.z <= d.z && b.z >= c.z; }
+[Serializable] public partial struct Bounds { public float SqrDistance(Vector3 p) { var d = p - center; float x = MathF.Max(0, MathF.Abs(d.x) - extents.x), y = MathF.Max(0, MathF.Abs(d.y) - extents.y), z = MathF.Max(0, MathF.Abs(d.z) - extents.z); return x * x + y * y + z * z; } public void Expand(float a) => Expand(new Vector3(a, a, a)); public void Expand(Vector3 a) => extents += a * .5f; public Vector3 center, extents; public Bounds(Vector3 c, Vector3 size) { center = c; extents = size * .5f; } public Vector3 size { readonly get => extents * 2; set => extents = value * .5f; } public void SetMinMax(Vector3 a, Vector3 b) { extents = (b - a) * .5f; center = a + extents; } public void Encapsulate(Vector3 p) => SetMinMax(Vector3.Min(min, p), Vector3.Max(max, p)); public void Encapsulate(Bounds b) { Encapsulate(b.min); Encapsulate(b.max); } public readonly bool Contains(Vector3 p) { var a = min; var b = max; return p.x >= a.x && p.x <= b.x && p.y >= a.y && p.y <= b.y && p.z >= a.z && p.z <= b.z; } public readonly bool Intersects(Bounds o) { Vector3 a = min, b = max, c = o.min, d = o.max; return a.x <= d.x && b.x >= c.x && a.y <= d.y && b.y >= c.y && a.z <= d.z && b.z >= c.z; }
     public readonly bool IntersectRay(Ray r, out float t) { float t0 = 0, t1 = float.PositiveInfinity; t = 0; Vector3 a = min, b = max; for (int i = 0; i < 3; i++) { float d = r.direction[i], o = r.origin[i]; if (MathF.Abs(d) < 1E-9f) { if (o < a[i] || o > b[i]) return false; } else { float p = (a[i] - o) / d, q = (b[i] - o) / d; if (p > q) (p, q) = (q, p); t0 = MathF.Max(t0, p); t1 = MathF.Min(t1, q); if (t0 > t1) return false; } } t = t0; return true; }
     public readonly Bounds Transformed(in Matrix4x4 m) { var c = m.MultiplyPoint3x4(center); var e = extents; return new() { center = c, extents = new(MathF.Abs(m.m00) * e.x + MathF.Abs(m.m01) * e.y + MathF.Abs(m.m02) * e.z, MathF.Abs(m.m10) * e.x + MathF.Abs(m.m11) * e.y + MathF.Abs(m.m12) * e.z, MathF.Abs(m.m20) * e.x + MathF.Abs(m.m21) * e.y + MathF.Abs(m.m22) * e.z) }; } 
     public readonly Vector3 ClosestPoint(Vector3 p)
@@ -1058,7 +1058,7 @@ public static class Mathf {
     }
 }
 public struct Ray { public Vector3 origin, direction; public Ray(Vector3 o, Vector3 d) { origin = o; direction = d.normalized; } public readonly Vector3 GetPoint(float t) => origin + direction * t; }
-public struct Plane { public Vector3 normal; public float distance; public Plane(Vector3 n, Vector3 p) { normal = n.normalized; distance = -Vector3.Dot(normal, p); } public readonly bool Raycast(Ray r, out float t) { float d = Vector3.Dot(r.direction, normal); t = 0; if (MathF.Abs(d) < 1E-7f) return false; t = -(Vector3.Dot(r.origin, normal) + distance) / d; return t > 0; } public readonly float GetDistanceToPoint(Vector3 p) => Vector3.Dot(normal, p) + distance; 
+public partial struct Plane { public Vector3 normal; public float distance; public Plane(Vector3 n, Vector3 p) { normal = n.normalized; distance = -Vector3.Dot(normal, p); } public readonly bool Raycast(Ray r, out float t) { float d = Vector3.Dot(r.direction, normal); t = 0; if (MathF.Abs(d) < 1E-7f) return false; t = -(Vector3.Dot(r.origin, normal) + distance) / d; return t > 0; } public readonly float GetDistanceToPoint(Vector3 p) => Vector3.Dot(normal, p) + distance; 
     public readonly Plane flipped => new Plane
     {
         normal = -normal,
@@ -1113,7 +1113,7 @@ public struct Plane { public Vector3 normal; public float distance; public Plane
         distance += Vector3.Dot(normal, t);
     }
 }
-public static class Random {  public static void InitState(int seed)
+public static partial class Random {  public static void InitState(int seed)
 {
     st = Seeded(seed);
 } public static float value => (float)(Next() & 0x7FFFFF) / 8388607f; public static float Range(float a, float b)
@@ -1231,7 +1231,7 @@ public static class Random {  public static void InitState(int seed)
         return $"RGBA({r}, {g}, {b}, {a})";
     }
 }
-[Serializable] public struct BoundsInt { public Vector3Int position, size; public BoundsInt(Vector3Int p, Vector3Int s) { position = p; size = s; } public BoundsInt(int x, int y, int z, int w, int h, int d) { position = new(x, y, z); size = new(w, h, d); } public readonly int xMin => position.x; public readonly int yMin => position.y; public readonly int zMin => position.z; public readonly int xMax => position.x + size.x; public readonly int yMax => position.y + size.y; public readonly int zMax => position.z + size.z; public readonly Vector3Int min => position; public readonly Vector3Int max => new(xMax, yMax, zMax); public readonly Vector3 center => new(position.x + size.x / 2f, position.y + size.y / 2f, position.z + size.z / 2f); public readonly bool Contains(Vector3Int p) => p.x >= xMin && p.y >= yMin && p.z >= zMin && p.x < xMax && p.y < yMax && p.z < zMax; public readonly IEnumerable<Vector3Int> allPositionsWithin { get { for (int z = zMin; z < zMax; z++) for (int y = yMin; y < yMax; y++) for (int x = xMin; x < xMax; x++) yield return new(x, y, z); } } 
+[Serializable] public partial struct BoundsInt { public Vector3Int position, size; public BoundsInt(Vector3Int p, Vector3Int s) { position = p; size = s; } public BoundsInt(int x, int y, int z, int w, int h, int d) { position = new(x, y, z); size = new(w, h, d); } public readonly Vector3 center => new(position.x + size.x / 2f, position.y + size.y / 2f, position.z + size.z / 2f); public readonly bool Contains(Vector3Int p) => p.x >= xMin && p.y >= yMin && p.z >= zMin && p.x < xMax && p.y < yMax && p.z < zMax; public readonly IEnumerable<Vector3Int> allPositionsWithin { get { for (int z = zMin; z < zMax; z++) for (int y = yMin; y < yMax; y++) for (int x = xMin; x < xMax; x++) yield return new(x, y, z); } } 
     public void SetMinMax(Vector3Int a, Vector3Int b)
     {
         position = a;
@@ -1244,7 +1244,7 @@ public static class Random {  public static void InitState(int seed)
         size = Vector3Int.Min(b.max - position, size);
     }
 }
-[Serializable] public struct RectInt { public int x, y, width, height; public RectInt(int x, int y, int w, int h) { this.x = x; this.y = y; width = w; height = h; } public RectInt(Vector2Int p, Vector2Int s) : this(p.x, p.y, s.x, s.y) { } public int xMin
+[Serializable] public partial struct RectInt { public int x, y, width, height; public RectInt(int x, int y, int w, int h) { this.x = x; this.y = y; width = w; height = h; } public RectInt(Vector2Int p, Vector2Int s) : this(p.x, p.y, s.x, s.y) { } public int xMin
 {
     readonly get
     {

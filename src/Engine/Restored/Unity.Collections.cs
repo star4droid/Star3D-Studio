@@ -89,7 +89,7 @@ public sealed class DeallocateOnJobCompletionAttribute : Attribute
 {
 }
 
-public struct NativeArray<T> : IDisposable, IEnumerable<T>, IEnumerable where T : struct
+public partial struct NativeArray<T> : IDisposable, IEnumerable<T>, IEnumerable where T : struct
 {
     internal T[] a;
 

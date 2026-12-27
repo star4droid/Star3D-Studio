@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices; using System; using System.Collections.Generic; using System.Diagnostics; using System.Linq; using System.Runtime.CompilerServices; using System.Threading.Tasks; using Star3D.Rendering; using Star3D.Rendering.Universal; using Star3D.Tilemaps; using Star3D.U2D; using Star3D.UI; using Star3D.Video;
 namespace Star3D;
 /// Immediate-mode lines and meshes for the editor and for scripts' Gizmos.
-public static class Gizmos {
+public static partial class Gizmos {
     [StructLayout(LayoutKind.Sequential)] internal struct V { public Vector3 p; public Color c; } internal static readonly List<V> lines = new(), overlay = new(); internal static readonly List<(Mesh m, Matrix4x4 t, Color c, bool lit)> solids = new(); internal static readonly List<(Mesh m, Color c)> sheets = new(); /// A see-through surface that things in front of it hide.
     public static void DrawSheet(Mesh m, Color c) => sheets.Add((m, c)); public static Color color = Color.white; public static Matrix4x4 matrix = Matrix4x4.identity; public static bool onTop;
     public static void Reset()

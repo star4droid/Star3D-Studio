@@ -379,7 +379,7 @@ public static class ImageConversion
     }
 }
 
-public class CustomRenderTexture : RenderTexture
+public partial class CustomRenderTexture : RenderTexture
 {
     private static readonly List<WeakReference<CustomRenderTexture>> all = new List<WeakReference<CustomRenderTexture>>();
 
@@ -718,7 +718,7 @@ public sealed class ColorUsageAttribute(bool showAlpha, bool hdr = false) : Prop
     public readonly bool hdr = hdr;
 }
 
-public sealed class Projector : Behaviour
+public sealed partial class Projector : Behaviour
 {
     internal static readonly List<Projector> all = new List<Projector>();
 
@@ -1377,7 +1377,7 @@ public sealed class GUILayoutOption
     internal float v;
 }
 
-public static class Cursor
+public static partial class Cursor
 {
     private static CursorLockMode l;
 
@@ -3019,7 +3019,7 @@ public enum TextureWrapChoice
     PerAxis
 }
 
-public sealed class Texture3D : Texture
+public sealed partial class Texture3D : Texture
 {
     private readonly byte[] px;
 
@@ -3150,7 +3150,7 @@ public enum LightRenderMode
     ForceVertex
 }
 
-public sealed class BillboardRenderer : Renderer
+public sealed partial class BillboardRenderer : Renderer
 {
     private Material mat;
 
@@ -3410,7 +3410,7 @@ public sealed class LocationService
     }
 }
 
-public static class Graphics
+public static partial class Graphics
 {
     internal struct Shot
     {
@@ -4698,7 +4698,7 @@ public struct MatchTargetWeightMask(Vector3 p, float r)
     public float rotationWeight = r;
 }
 
-public static class DynamicGI
+public static partial class DynamicGI
 {
     public static float indirectScale { get; set; } = 1f;
 
@@ -4708,7 +4708,7 @@ public static class DynamicGI
     }
 }
 
-public class ComputeBuffer : IDisposable
+public partial class ComputeBuffer : IDisposable
 {
     private byte[] mine;
 
@@ -4815,7 +4815,7 @@ public enum ParticleSystemOverlapAction
     Callback
 }
 
-public sealed class Cubemap : Texture
+public sealed partial class Cubemap : Texture
 {
     internal readonly Texture2D[] face;
 
@@ -8354,7 +8354,7 @@ public static class GeometryUtility
     }
 }
 
-public sealed class MaterialPropertyBlock
+public sealed partial class MaterialPropertyBlock
 {
     internal readonly Dictionary<string, object> v = new Dictionary<string, object>();
 
@@ -9470,7 +9470,7 @@ public sealed class InspectorNameAttribute(string displayName) : PropertyAttribu
     public readonly string displayName = displayName;
 }
 
-public sealed class Texture2DArray : Texture
+public sealed partial class Texture2DArray : Texture
 {
     private readonly byte[][] px;
 
@@ -9574,7 +9574,7 @@ public enum CustomRenderTextureInitializationSource
     Material
 }
 
-public struct RenderParams
+public partial struct RenderParams
 {
     public Material material;
 
@@ -9825,7 +9825,7 @@ public enum ParticleSystemTriggerEventType
 
 [RequireComponent(typeof(Camera), null, null)]
 [DisallowMultipleComponent]
-public sealed class Skybox : Behaviour
+public sealed partial class Skybox : Behaviour
 {
     private readonly SceneRender rs = new SceneRender();
 
@@ -10642,7 +10642,7 @@ public enum WebCamKind
     UltraWideAngle
 }
 
-public sealed class GraphicsBuffer(GraphicsBuffer.Target t, int count, int stride) : ComputeBuffer(count, stride)
+public sealed partial class GraphicsBuffer(GraphicsBuffer.Target t, int count, int stride) : ComputeBuffer(count, stride)
 {
     [Flags]
     public enum Target
@@ -10709,7 +10709,7 @@ public enum ArticulationDriveAxis
     Z
 }
 
-public sealed class ComputeShader : Asset
+public sealed partial class ComputeShader : Asset
 {
     private sealed class Kernel
     {
@@ -12441,7 +12441,7 @@ public class Awaitable : IEnumerator
     }
 }
 
-public interface ILogger
+public partial interface ILogger
 {
     bool logEnabled { get; set; }
 

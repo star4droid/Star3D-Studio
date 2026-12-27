@@ -2,7 +2,7 @@ namespace Star3D;
 public enum SkyType { Gradient, Panorama, SixSided }
 public enum ReflectionProbeMode { Baked, Custom, Realtime } public enum ReflectionProbeRefreshMode { OnAwake, EveryFrame, ViaScripting }
 /// Takes a picture all around it; shiny things inside its box reflect that picture.
-public sealed class ReflectionProbe : Behaviour {
+public sealed partial class ReflectionProbe : Behaviour {
     [Show] public ReflectionProbeMode mode { get; set; } [Show] public ReflectionProbeRefreshMode refreshMode { get; set; } [Show] public int importance { get; set; } = 1; [Show, Min(0)] public float intensity { get; set; } = 1; [Show, Tooltip("Reflections line up with the walls of the box")] public bool boxProjection { get; set; } [Show] public Vector3 size { get; set; } = new(10, 10, 10); [Show] public Vector3 center { get; set; } [Show] public int resolution { get; set; } = 128; [Show] public LayerMask cullingMask { get; set; } = -1; [Show, Min(.01f)] public float nearClipPlane { get; set; } = .3f; [Show, Min(.1f)] public float farClipPlane { get; set; } = 1000;
     [Show, Tooltip("A panorama to reflect instead, for the Custom mode")] public Texture2D customTexture { get; set; }
     internal static readonly List<ReflectionProbe> all = new(); internal EnvMap map; internal bool stale = true; Vector3 at; internal override void Enter() { all.Add(this); stale = true; } internal override void Leave() { all.Remove(this); map?.Free(); map = null; }

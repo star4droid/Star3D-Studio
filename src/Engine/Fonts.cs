@@ -8,7 +8,7 @@ static unsafe class Tx {
 }
 [Flags] public enum FontStyle { Normal, Bold, Italic, BoldAndItalic }
 /// A font file. Letters are drawn once as distance fields and stay sharp at every size.
-public class Font : Asset, IDisposable {
+public partial class Font : Asset, IDisposable {
     byte[] data; nint h; int index; float asc = 1, desc = -.25f, gap; int upem = 1000; bool bad; readonly Dictionary<int, int> has = new(); readonly Dictionary<int, Glyph> glyphs = new();
     /// Fonts to look in for letters this one doesn't have.
     public List<Font> fallbacks = new(); public static List<Font> systemFonts = new(); static Font def; public static Font Default { get { if (def is null) { using var s = typeof(Font).Assembly.GetManifestResourceStream("default.ttf"); var b = new byte[s.Length]; s.ReadExactly(b); def = new TMPro.TMP_FontAsset { data = b, name = "Default Font", guid = "builtin/Default-Font" }; } return def; } }

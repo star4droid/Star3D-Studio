@@ -1,25 +1,24 @@
 using System.Collections; using System.Reflection; using System; using System.Collections.Generic; using System.Linq; using System.Threading; using Star3D.UI; using System.Diagnostics;
 namespace Star3D;
 public enum LogType { Error, Assert, Warning, Log, Exception }
-public static class Debug {
+public static partial class Debug {
     public static event Action<string, string, LogType> logReceived;
     private static void Send(object m, string s, LogType t)
 {
     if (!quiet)
     {
-        logReceived?.Invoke(m?.ToString() ?? "Null", s, t);
+        logReceived?.Invoke(m?.ToString() ?? "Null", Application.GetStackTraceLogType(t) == StackTraceLogType.None ? "" : s, t);
     }
 }
     static string Trace() => new System.Diagnostics.StackTrace(2, true).ToString();
-    public static void Log(object m, Object c = null) => Send(m, Trace(), LogType.Log); public static void LogWarning(object m, Object c = null) => Send(m, Trace(), LogType.Warning); public static void LogError(object m, Object c = null) => Send(m, Trace(), LogType.Error);
-    public static void LogFormat(string f, params object[] a) => Send(string.Format(f, a), Trace(), LogType.Log); public static void LogException(Exception e, Object c = null) { while (e is TargetInvocationException { InnerException: not null }) e = e.InnerException; Send(e.GetType().Name + ": " + e.Message, e.StackTrace ?? "", LogType.Exception); }
+    public static void Log(object m, Object c = null) { if (Taken) logger.Log(LogType.Log, m, c); else Send(m, Trace(), LogType.Log); } public static void LogWarning(object m, Object c = null) { if (Taken) logger.Log(LogType.Warning, m, c); else Send(m, Trace(), LogType.Warning); } public static void LogError(object m, Object c = null) { if (Taken) logger.Log(LogType.Error, m, c); else Send(m, Trace(), LogType.Error); }
+    public static void LogFormat(string f, params object[] a) => Send(string.Format(f, a), Trace(), LogType.Log); public static void LogException(Exception e, Object c = null) { if (Taken) logger.LogException(e, c); else Plain(e); } static void Plain(Exception e) { while (e is TargetInvocationException { InnerException: not null }) e = e.InnerException; Send(e.GetType().Name + ": " + e.Message, e.StackTrace ?? "", LogType.Exception); }
     public static void Assert(bool c, object m = null) { if (!c) Send(m ?? "Assertion failed", Trace(), LogType.Assert); }
     internal static readonly List<(Vector3 a, Vector3 b, Color c, float until)> lines = new();
     public static void DrawLine(Vector3 a, Vector3 b) => DrawLine(a, b, Color.white); public static void DrawLine(Vector3 a, Vector3 b, Color c, float duration = 0) { if (lines.Count < 20000) lines.Add((a, b, c, Time.time + duration)); } public static void DrawRay(Vector3 a, Vector3 d) => DrawLine(a, a + d); public static void DrawRay(Vector3 a, Vector3 d, Color c, float duration = 0) => DrawLine(a, a + d, c, duration);
 
     internal static bool quiet;
 
-    public static ILogger unityLogger { get; } = new Own();
 
     public static bool isDebugBuild => Application.isEditor;
 
@@ -67,57 +66,9 @@ public static class Debug {
         Send(string.Format(f, a), Trace(), LogType.Log);
     }
 
-    private sealed class Own : ILogger
-    {
-        public bool logEnabled
-        {
-            get
-            {
-                return !quiet;
-            }
-            set
-            {
-                quiet = !value;
-            }
-        }
 
-        public void Log(object m)
-        {
-            Debug.Log(m, (Object)null);
-        }
-
-        public void Log(string tag, object m)
-        {
-            Debug.Log((object)$"{tag}: {m}", (Object)null);
-        }
-
-        public void Log(LogType t, object m)
-        {
-            Send(m, Trace(), t);
-        }
-
-        public void LogWarning(string tag, object m)
-        {
-            Debug.LogWarning((object)$"{tag}: {m}", (Object)null);
-        }
-
-        public void LogError(string tag, object m)
-        {
-            Debug.LogError((object)$"{tag}: {m}", (Object)null);
-        }
-
-        public void LogException(Exception e)
-        {
-            Debug.LogException(e, (Object)null);
-        }
-
-        public void LogFormat(LogType t, string f, params object[] a)
-        {
-            Send(string.Format(f, a), Trace(), t);
-        }
-    }
 }
-public static class Time {
+public static partial class Time {
     public static float time { get; internal set; } public static float deltaTime => inFixedTimeStep ? fixedDeltaTime : frameDelta; public static float unscaledDeltaTime { get; internal set; } public static float unscaledTime { get; internal set; } public static float fixedTime { get; internal set; } public static float fixedDeltaTime { get; set; } = 0.02f; public static float timeScale { get; set; } = 1; public static float maximumDeltaTime { get; set; } = 1 / 3f; public static int frameCount { get; internal set; } public static bool inFixedTimeStep { get; internal set; } public static float realtimeSinceStartup => (float)clock.Elapsed.TotalSeconds; public static float timeSinceLevelLoad => time - levelStart; public static float smoothDeltaTime { get; internal set; }
     internal static float frameDelta, levelStart; static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
     internal static void Reset() { time = unscaledTime = fixedTime = frameDelta = unscaledDeltaTime = levelStart = smoothDeltaTime = 0; frameCount = 0; timeScale = 1; fixedDeltaTime = 0.02f; inFixedTimeStep = false; }
@@ -183,7 +134,7 @@ public static class Time {
         }
     }
 }
-public class Object {
+public partial class Object {
     static int next; int id = ++next; internal bool destroyed; /// Ids inside a scene or prefab file, and inside the prefab this came from.
     public long fileId, prefabId; string _name = "";
     public virtual string name { get => _name; set => _name = value ?? ""; }
@@ -212,8 +163,8 @@ public class Object {
 public enum FindObjectsSortMode { None, InstanceID }
 /// A thing stored in a project file: a mesh, material, texture, prefab or ScriptableObject.
 public class Asset : Object { public string guid; public string assetPath; }
-public class ScriptableObject : Asset { public static T CreateInstance<T>() where T : ScriptableObject, new() => new(); public static ScriptableObject CreateInstance(Type t) => (ScriptableObject)Activator.CreateInstance(t); }
-public class Component : Object {
+public partial class ScriptableObject : Asset { public static T CreateInstance<T>() where T : ScriptableObject, new() => new(); public static ScriptableObject CreateInstance(Type t) => (ScriptableObject)Activator.CreateInstance(t); }
+public partial class Component : Object {
     public GameObject gameObject { get; internal set; } public Transform transform => gameObject?.transform; public override string name { get => gameObject?.name ?? ""; set { if (gameObject is not null) gameObject.name = value; } } public string tag { get => gameObject.tag; set => gameObject.tag = value; } public bool CompareTag(string t) => gameObject.tag == t;
     public T GetComponent<T>() => gameObject.GetComponent<T>(); public Component GetComponent(Type t) => gameObject.GetComponent(t); public bool TryGetComponent<T>(out T c) => gameObject.TryGetComponent(out c); public T[] GetComponents<T>() => gameObject.GetComponents<T>(); public T GetComponentInChildren<T>(bool inactive = false) => gameObject.GetComponentInChildren<T>(inactive); public T[] GetComponentsInChildren<T>(bool inactive = false) => gameObject.GetComponentsInChildren<T>(inactive); public T GetComponentInParent<T>() => gameObject.GetComponentInParent<T>(); public void SendMessage(string m, object v = null, SendMessageOptions o = default) => gameObject.SendMessage(m, v, o); public void BroadcastMessage(string m, object v = null, SendMessageOptions o = default) => gameObject.BroadcastMessage(m, v, o);
     internal virtual void Enter() { } internal virtual void Leave() { } internal bool entered;
@@ -259,7 +210,7 @@ public class Component : Object {
 }
 public enum SendMessageOptions { RequireReceiver, DontRequireReceiver }
 public class Behaviour : Component { bool on = true; public bool enabled { get => on; set { if (on == value) return; on = value; gameObject?.Refresh(); } } public bool isActiveAndEnabled => on && gameObject != null && gameObject.activeInHierarchy; }
-public sealed class GameObject : Object {
+public sealed partial class GameObject : Object {
     internal readonly List<Component> parts = new(); bool active = true; internal bool persistent; internal Scene owner; public string tag { get; set; } = "Untagged"; public int layer { get; set; } public bool isStatic { get; set; }
     /// The prefab this object came from, and the id of the matching object inside it.
     public string prefabGuid; /// Set on the root object of a loaded prefab file.
@@ -373,7 +324,7 @@ public sealed class GameObject : Object {
 }
 public enum PrimitiveType { Sphere, Capsule, Cylinder, Cube, Plane, Quad }
 public enum Space { World, Self }
-public class Transform : Component, IEnumerable {
+public partial class Transform : Component, IEnumerable {
     internal Transform parentRaw; internal readonly List<Transform> kids = new(); Vector3 lp, ls = Vector3.one; Quaternion lr = Quaternion.identity; Vector3 euler; bool dirty = true; Matrix4x4 l2w; internal int version; public bool hasChanged { get; set; } = true;
     void Dirty() { hasChanged = true; version++; if (dirty) { return; } dirty = true; foreach (var k in kids) k.Dirty(); }
     [Show] public Vector3 localPosition { get => lp; set { lp = value; Dirty(); Moved(); } } /// The place was set directly, not through anchors.
@@ -523,9 +474,9 @@ public class Transform : Component, IEnumerable {
 }
 public interface ISerializationCallbackReceiver { void OnBeforeSerialize(); void OnAfterDeserialize(); }
 public class YieldInstruction { } public class CustomYieldInstruction : IEnumerator { public virtual bool keepWaiting => false; public object Current => null; public bool MoveNext() => keepWaiting; public void Reset() { } }
-public sealed class WaitForSeconds(float s) : YieldInstruction { internal readonly float s = s; } public sealed class WaitForSecondsRealtime : CustomYieldInstruction { readonly float s; float end = -1; public WaitForSecondsRealtime(float s) => this.s = s; public override bool keepWaiting { get { if (end < 0) end = Time.unscaledTime + s; return Time.unscaledTime < end; } } } public sealed class WaitForEndOfFrame : YieldInstruction { } public sealed class WaitForFixedUpdate : YieldInstruction { } public sealed class WaitUntil(Func<bool> f) : CustomYieldInstruction { public override bool keepWaiting => !f(); } public sealed class WaitWhile(Func<bool> f) : CustomYieldInstruction { public override bool keepWaiting => f(); }
+public sealed class WaitForSeconds(float s) : YieldInstruction { internal readonly float s = s; } public sealed partial class WaitForSecondsRealtime : CustomYieldInstruction { readonly float s; float end = -1; public WaitForSecondsRealtime(float s) => this.s = s; public override bool keepWaiting { get { if (end < 0) end = Time.unscaledTime + s; return Time.unscaledTime < end; } } } public sealed class WaitForEndOfFrame : YieldInstruction { } public sealed class WaitForFixedUpdate : YieldInstruction { } public sealed class WaitUntil(Func<bool> f) : CustomYieldInstruction { public override bool keepWaiting => !f(); } public sealed class WaitWhile(Func<bool> f) : CustomYieldInstruction { public override bool keepWaiting => f(); }
 public sealed class Coroutine : YieldInstruction { internal IEnumerator e; internal MonoBehaviour owner; internal string method; internal bool done; internal object wait; internal float until; internal Stack<IEnumerator> stack = new(); }
-public class MonoBehaviour : Behaviour {
+public partial class MonoBehaviour : Behaviour {
     internal bool awake, started; internal Action update, fixedUpdate, lateUpdate; internal ScriptInfo info; internal List<Coroutine> routines; internal List<(string m, float at, float every)> invokes;
     public Coroutine StartCoroutine(IEnumerator e) => Runtime.StartRoutine(this, e, null); public Coroutine StartCoroutine(string m, object v = null) { var mi = ScriptInfo.Find(GetType(), m); if (mi == null) { Debug.LogError($"Coroutine '{m}' couldn't be started"); return null; } return Runtime.StartRoutine(this, (IEnumerator)mi.Invoke(this, mi.GetParameters().Length == 0 ? null : [v]), m); } public void StopCoroutine(Coroutine c) { if (c != null) c.done = true; } public void StopCoroutine(string m) { if (routines != null) foreach (var c in routines) if (c.method == m) c.done = true; } public void StopCoroutine(IEnumerator e) { if (routines != null) foreach (var c in routines) if (ReferenceEquals(c.e, e)) c.done = true; } public void StopAllCoroutines() { if (routines != null) foreach (var c in routines) c.done = true; }
     public void Invoke(string m, float t) => (invokes ??= new()).Add((m, Time.time + t, 0)); public void InvokeRepeating(string m, float t, float every) => (invokes ??= new()).Add((m, Time.time + t, Mathf.Max(every, 0.00001f))); public void CancelInvoke() => invokes?.Clear(); public void CancelInvoke(string m) => invokes?.RemoveAll(i => i.m == m); public bool IsInvoking(string m) => invokes?.Any(i => i.m == m) ?? false; public static void print(object o) => Debug.Log(o);

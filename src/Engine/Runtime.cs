@@ -1,6 +1,6 @@
 using System.Collections; using System.Reflection; using System.Linq; using System.Collections.Generic; using System.Runtime.CompilerServices; using System; using System.Diagnostics; using System.IO; using System.Text.RegularExpressions; using System.Threading; using Star3D.AI; using Star3D.AddressableAssets; using Star3D.Animations; using Star3D.Animations.Rigging; using Star3D.Cinema; using Star3D.InputSystem; using Star3D.InputSystem.OnScreen; using Star3D.Localization.Settings; using Star3D.Playables; using Star3D.Splines; using Star3D.U2D.IK; using Star3D.UI; using Star3D.UIElements; using Star3D.Video;
 namespace Star3D;
-public sealed class Scene { public string name = "Untitled", path; internal readonly List<GameObject> roots = new(); public GameObject[] GetRootGameObjects() => roots.ToArray(); public int rootCount => roots.Count; public bool isLoaded => SceneManager.loaded.Contains(this); public SceneRender render = new SceneRender(); public int buildIndex => SceneManager.buildScenes.IndexOf(path); /// Turns on every active object after loading.
+public sealed partial class Scene { public string name = "Untitled", path; internal readonly List<GameObject> roots = new(); public GameObject[] GetRootGameObjects() => roots.ToArray(); public int rootCount => roots.Count; public bool isLoaded => SceneManager.loaded.Contains(this); public SceneRender render = new SceneRender(); public int buildIndex => SceneManager.buildScenes.IndexOf(path); /// Turns on every active object after loading.
     public void Wake() { foreach (var r in roots.ToArray()) r.RefreshTree(); } public IEnumerable<GameObject> Everything() { static IEnumerable<GameObject> Go(GameObject g) { yield return g; foreach (var k in g.transform.kids.ToArray()) foreach (var x in Go(k.gameObject)) yield return x; } foreach (var r in roots.ToArray()) foreach (var g in Go(r)) yield return g; } 
     public int handle => RuntimeHelpers.GetHashCode(this);
 
@@ -18,7 +18,7 @@ public sealed class Scene { public string name = "Untitled", path; internal read
     }
 }
 public enum LoadSceneMode { Single, Additive }
-public static class SceneManager {
+public static partial class SceneManager {
     internal static readonly List<Scene> loaded = new(); internal static Scene current; public static List<string> buildScenes = new(); public static event Action<Scene, LoadSceneMode> sceneLoaded; internal static (string p, LoadSceneMode m)? pending; public static Func<string, string> readScene = _ => null;
     public static event Action<Scene> sceneUnloaded; public static event Action<Scene, Scene> activeSceneChanged; static readonly List<Loading> loads = new(); sealed class Loading : AsyncOperation { public string path, json; public LoadSceneMode mode; public string[] need; public int at; public string drop; }
     internal static void Quiet() { pending = null; loads.Clear(); sceneLoaded = null; sceneUnloaded = null; activeSceneChanged = null; }
@@ -61,7 +61,7 @@ public static class SceneManager {
         loaded.Remove(from);
     }
 }
-public static class RenderSettings {
+public static partial class RenderSettings {
     private static SceneRender none;
 
     internal static Light own;
@@ -392,6 +392,7 @@ public static class Runtime {
     Later.Clear();
     Schedule.all.Clear();
     Notices.Forget();
+    Debug.Reset();
     TMPro.TMPro_EventManager.Forget();
     Star3D.Tilemaps.Tilemap.Forget();
     Addressables.Refresh();

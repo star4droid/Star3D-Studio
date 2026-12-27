@@ -93,7 +93,7 @@ public static class JobForExtensions
     }
 }
 
-public struct JobHandle
+public partial struct JobHandle
 {
     internal Task t;
 
