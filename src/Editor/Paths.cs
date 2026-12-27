@@ -1,4 +1,4 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Layout; using Avalonia.Media; using Star3D.Splines; using Star3D.Cinema;
+using Avalonia; using Avalonia.Controls; using Avalonia.Layout; using Avalonia.Media; using Star3D.Splines; using Star3D.Cinema; using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Linq; using System.Reflection; using System.Runtime.InteropServices; using System.Text; using System.Text.Json.Nodes; using System.Text.RegularExpressions; using Avalonia.Input; using Avalonia.Threading; using Avalonia.VisualTree; using Star3D.AI; using Star3D.AddressableAssets; using Star3D.Animations; using Star3D.Animations.Rigging; using Star3D.Audio; using Star3D.EventSystems; using Star3D.Events; using Star3D.InputSystem; using Star3D.InputSystem.OnScreen; using Star3D.Localization; using Star3D.Localization.Tables; using Star3D.Playables; using Star3D.ProBuilder; using Star3D.Rendering; using Star3D.Rendering.Universal; using Star3D.Tilemaps; using Star3D.Timeline; using Star3D.U2D; using Star3D.U2D.Animation; using Star3D.UI; using Star3D.UIElements; using Star3D.Video; using TMPro; using UnityEditor; using Spline = Star3D.Splines.Spline;
 namespace Star3D.Editor;
 using Color = Star3D.Color; using Grid = Avalonia.Controls.Grid;
 /// Shapes splines in the scene: drag knots and their handles, tap the curve for a new knot, tap past the end to go on.
@@ -20,15 +20,539 @@ sealed class SplineTool(Main main, SplineContainer c) : ISceneTool {
 static class CameraOps {
     public static void Mark(CinemachineCamera c, bool on, Color pick, float dist) { bool live = c.IsLive; Gizmos.color = on ? pick : live ? new(.35f, .9f, .5f) : new(.55f, .75f, .95f, .8f); var t = c.transform; float d = dist * .045f, h = MathF.Tan(c.Lens.FieldOfView * .5f * Mathf.Deg2Rad) * d, w = h * 1.6f; Gizmos.matrix = Matrix4x4.TRS(t.position, t.rotation, Vector3.one); var q = new[] { new Vector3(-w, -h, d), new(w, -h, d), new(w, h, d), new(-w, h, d) }; for (int i = 0; i < 4; i++) { Gizmos.DrawLine(q[i], q[(i + 1) % 4]); Gizmos.DrawLine(default, q[i]); } Gizmos.matrix = Matrix4x4.identity; if (!on) return; if (c.LookAtOrFollow is { } l) { Gizmos.color = new(1, .85f, .3f, .9f); Gizmos.onTop = true; Gizmos.DrawLine(t.position, l.position); Gizmos.onTop = false; } if (c.GetComponent<CinemachineOrbitalFollow>() is { } o && c.Follow != null) { Gizmos.color = new(.4f, .8f, 1, .7f); var p = c.Follow.position; if (o.OrbitStyle == CinemachineOrbitalFollow.OrbitStyles.Sphere) Gizmos.DrawCircle(p + o.TargetOffset, Vector3.up, o.Radius); else foreach (var r in new[] { o.Top, o.Middle, o.Bottom }) Gizmos.DrawCircle(p + Vector3.up * r.Height, Vector3.up, r.Radius); } }
     static void Brain() { var m = Camera.main ?? Star3D.Object.FindObjectOfType<Camera>(); if (m != null && m.GetComponent<CinemachineBrain>() == null) m.gameObject.AddComponent<CinemachineBrain>(); }
-    public static MenuItem2[] Menu(Main m, Transform parent, Action<string, Action<GameObject>> make) { Transform Who() { var a = EditorState.Active; return a == null || a.GetComponent<Camera>() != null || a.GetComponent<CinemachineCamera>() != null || a.GetComponent<Light>() != null ? null : a.transform; } MenuItem2 C_(string n, string icon, Type[] t, Action<CinemachineCamera> set = null) => new(L.T(n), () => { var w = Who(); make(n, g => { Brain(); g.transform.SetParent(null); var c = g.AddComponent<CinemachineCamera>(); foreach (var x in t) g.AddComponent(x); if (t.Length > 0) c.Follow = w; set?.Invoke(c); }); }, icon);
-        return [C_("Virtual camera", "video", []), C_("Follow camera", "video", [typeof(CinemachineFollow), typeof(CinemachineRotationComposer)]), C_("Orbit camera", "orbit", [typeof(CinemachineOrbitalFollow), typeof(CinemachineRotationComposer), typeof(CinemachineInputAxisController), typeof(CinemachineDeoccluder)]), C_("Third person camera", "person-standing", [typeof(CinemachineThirdPersonFollow)]), C_("First person camera", "eye", [typeof(CinemachineHardLockToTarget), typeof(CinemachinePanTilt), typeof(CinemachineInputAxisController)]), C_("2D camera", "square", [typeof(CinemachinePositionComposer)], c => { var p = c.GetComponent<CinemachinePositionComposer>(); p.DeadZone = new(.15f, .15f); c.transform.rotation = Quaternion.identity; }), C_("Rail camera", "spline", [typeof(CinemachineSplineDolly), typeof(CinemachineRotationComposer)], c => { var r = new GameObject(c.name + " Rail"); var s = r.AddComponent<SplineContainer>(); r.transform.position = c.transform.position; var d = c.GetComponent<CinemachineSplineDolly>(); d.Spline = s; d.AutomaticDolly = c.Follow != null; }), C_("Group camera", "users", [typeof(CinemachineFollow), typeof(CinemachineRotationComposer), typeof(CinemachineGroupFraming)], c => { var g = new GameObject("Target Group"); var t = g.AddComponent<CinemachineTargetGroup>(); foreach (var x in EditorState.Selection) if (x != c.gameObject && x.GetComponent<Camera>() == null) t.AddMember(x.transform, 1, 1); c.Follow = g.transform; })]; }
+    public static MenuItem2[] Menu(Main m, Transform parent, Action<string, Action<GameObject>> make)
+{
+    return new MenuItem2[12]
+    {
+        C_("Virtual camera", "video", Array.Empty<Type>()),
+        C_("Follow camera", "video", new Type[2]
+        {
+            typeof(CinemachineFollow),
+            typeof(CinemachineRotationComposer)
+        }),
+        C_("Orbit camera", "orbit", new Type[4]
+        {
+            typeof(CinemachineOrbitalFollow),
+            typeof(CinemachineRotationComposer),
+            typeof(CinemachineInputAxisController),
+            typeof(CinemachineDeoccluder)
+        }),
+        C_("Third person camera", "person-standing", new Type[1] { typeof(CinemachineThirdPersonFollow) }),
+        C_("First person camera", "eye", new Type[3]
+        {
+            typeof(CinemachineHardLockToTarget),
+            typeof(CinemachinePanTilt),
+            typeof(CinemachineInputAxisController)
+        }),
+        C_("2D camera", "square", new Type[1] { typeof(CinemachinePositionComposer) }, (CinemachineCamera c) =>
+        {
+            c.GetComponent<CinemachinePositionComposer>().DeadZone = new Vector2(0.15f, 0.15f);
+            c.transform.rotation = Quaternion.identity;
+        }),
+        C_("Rail camera", "spline", new Type[2]
+        {
+            typeof(CinemachineSplineDolly),
+            typeof(CinemachineRotationComposer)
+        }, (CinemachineCamera c) =>
+        {
+            GameObject gameObject = new GameObject(c.name + " Rail");
+            SplineContainer spline = gameObject.AddComponent<SplineContainer>();
+            gameObject.transform.position = c.transform.position;
+            CinemachineSplineDolly component = c.GetComponent<CinemachineSplineDolly>();
+            component.Spline = spline;
+            component.AutomaticDolly = c.Follow != null;
+        }),
+        C_("Group camera", "users", new Type[3]
+        {
+            typeof(CinemachineFollow),
+            typeof(CinemachineRotationComposer),
+            typeof(CinemachineGroupFraming)
+        }, (CinemachineCamera c) =>
+        {
+            GameObject gameObject = new GameObject("Target Group");
+            CinemachineTargetGroup cinemachineTargetGroup = gameObject.AddComponent<CinemachineTargetGroup>();
+            GameObject[] selection = EditorState.Selection;
+            foreach (GameObject gameObject2 in selection)
+            {
+                if (gameObject2 != c.gameObject && gameObject2.GetComponent<Camera>() == null)
+                {
+                    cinemachineTargetGroup.AddMember(gameObject2.transform, 1f, 1f);
+                }
+            }
+            c.Follow = gameObject.transform;
+        }),
+        Set<CinemachineClearShot>("Clear shot (picks the best view)", 2),
+        Set<CinemachineStateDrivenCamera>("State driven camera (Animator)", 2, (CinemachineStateDrivenCamera c) =>
+        {
+            c.AnimatedTarget = Who()?.GetComponentInParent<Animator>();
+            foreach (CinemachineCamera childCamera in c.ChildCameras)
+            {
+                c.Instructions.Add(new CinemachineStateDrivenCamera.Instruction
+                {
+                    Camera = childCamera
+                });
+            }
+        }),
+        Set<CinemachineSequencerCamera>("Sequence of cameras", 2, (CinemachineSequencerCamera c) =>
+        {
+            foreach (CinemachineCamera childCamera2 in c.ChildCameras)
+            {
+                c.Instructions.Add(new CinemachineSequencerCamera.Instruction
+                {
+                    Camera = childCamera2
+                });
+            }
+        }),
+        Set<CinemachineMixingCamera>("Mixing camera", 2)
+    };
+    MenuItem2 C_(string n, string icon, Type[] t, Action<CinemachineCamera> set = null)
+    {
+        return new MenuItem2(L.T(n), () =>
+        {
+            Transform w = Who();
+            make(n, (GameObject g) =>
+            {
+                Brain();
+                g.transform.SetParent(null);
+                CinemachineCamera cinemachineCamera = g.AddComponent<CinemachineCamera>();
+                Type[] array = t;
+                foreach (Type t2 in array)
+                {
+                    g.AddComponent(t2);
+                }
+                if (t.Length != 0)
+                {
+                    cinemachineCamera.Follow = w;
+                }
+                set?.Invoke(cinemachineCamera);
+            });
+        }, icon);
+    }
+    MenuItem2 Set<T>(string n, int kids, Action<T> then = null) where T : CinemachineCameraManagerBase
+    {
+        return new MenuItem2(L.T(n), () =>
+        {
+            Transform w = Who();
+            make(typeof(T).Name.Replace("Cinemachine", ""), (GameObject g) =>
+            {
+                Brain();
+                g.transform.SetParent(null);
+                T val = g.AddComponent<T>();
+                Transform follow = (val.LookAt = w);
+                val.Follow = follow;
+                for (int i = 0; i < kids; i++)
+                {
+                    GameObject gameObject = new GameObject("Camera " + (i + 1));
+                    gameObject.transform.SetParent(g.transform);
+                    gameObject.transform.position = g.transform.position + g.transform.right * (i * 3);
+                    gameObject.transform.rotation = g.transform.rotation;
+                    gameObject.AddComponent<CinemachineCamera>().Lens = val.Lens;
+                    if (w != null)
+                    {
+                        gameObject.AddComponent<CinemachineRotationComposer>();
+                    }
+                }
+                then?.Invoke(val);
+            });
+        }, "video");
+    }
+    static Transform Who()
+    {
+        GameObject active = EditorState.Active;
+        if (!(active == null) && !(active.GetComponent<Camera>() != null) && !(active.GetComponent<CinemachineCamera>() != null) && !(active.GetComponent<Light>() != null))
+        {
+            return active.transform;
+        }
+        return null;
+    }
+}
     public static MenuItem2[] Splines(Main m, Transform parent, Action<string, Action<GameObject>> make) { void Go(string n, Action<SplineContainer> set) => make(n, g => { var c = g.AddComponent<SplineContainer>(); set(c); }); return [new(L.T("Draw a spline"), () => { Go("Spline", c => c.Spline = new()); if (EditorState.Active?.GetComponent<SplineContainer>() is { } c) { main_(m, c); } }, "spline"), new(L.T("Circle"), () => Go("Circle", c => c.Spline = Round(2)), "circle"), new(L.T("Square"), () => Go("Square", c => c.Spline = new([new Vector3(-1, 0, -1), new(-1, 0, 1), new(1, 0, 1), new(1, 0, -1)], TangentMode.Linear, true)), "square"), new(L.T("Road"), () => Go("Road", c => { c.Spline = new([new Vector3(0, 0, -8), new(3, 0, 0), new(0, 0, 8)]); var g = c.gameObject; g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>(); var e = g.AddComponent<SplineExtrude>(); e.Container = c; e.Shape = SplineExtrude.ShapeKind.Road; e.SegmentsPerUnit = 2; g.AddComponent<MeshCollider>(); }), "map"), new(L.T("Tube"), () => Go("Tube", c => { var g = c.gameObject; g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>(); g.AddComponent<SplineExtrude>().Container = c; }), "cylinder")]; static void main_(Main m, SplineContainer c) { m.View.Look(null); m.View.Tool2 = new SplineTool(m, c) { Adding = true }; m.Insp.Build(); } static Spline Round(float r) { const float K = .5522847f; var s = new Spline(); foreach (var (p, t) in new[] { (new Vector3(r, 0, 0), new Vector3(0, 0, K * r)), (new Vector3(0, 0, r), new Vector3(-K * r, 0, 0)), (new Vector3(-r, 0, 0), new Vector3(0, 0, -K * r)), (new Vector3(0, 0, -r), new Vector3(K * r, 0, 0)) }) s.Add(new BezierKnot(p, -t, t), TangentMode.Mirrored); s.Closed = true; return s; } }
 }
 sealed partial class InspectorPanel {
-    void PathCard(Panel into, Component c, Component[] all) { void Tip(string s, IBrush b = null) { var t = Ui.Text(L.T(s), 13, b ?? C.Dim); t.Margin = new(12, 2); into.Children.Add(t); } if (all.Length != 1) return;
-        if (c is SplineContainer sc) { var tool = main.View.Tool2 is SplineTool t && t.For(c) ? t : null; var w = new WrapPanel { Margin = new(10, 4), ItemSpacing = 8, LineSpacing = 6 }; w.Children.Add(new Btn(tool != null ? "check" : "pencil", L.T(tool != null ? "Done" : "Edit spline"), () => { main.View.Tool2 = tool != null ? null : new SplineTool(main, sc); if (tool == null) { main.View.Look(null); main.View.Game = false; } Build(); main.View.Redraw(); }, tool == null, back: tool != null ? C.Raised : null)); if (tool != null) { tool.Fix(); w.Children.Add(new Btn("plus", L.T("Add knots"), () => { tool.Adding = !tool.Adding; Build(); }, back: C.Raised) { Selected = tool.Adding }); w.Children.Add(new Btn("arrow-up-down", L.T("Height"), () => { tool.Upright = !tool.Upright; Build(); }, back: C.Raised) { Selected = tool.Upright }); }
-            into.Children.Add(w); if (tool?.S_ is { } s) { Tip(tool.Adding ? "Tap the ground to add a knot at the end, or tap the curve to add one there" : "Drag the balls to move knots. Tap the curve to add one there."); var w2 = new WrapPanel { Margin = new(10, 4), ItemSpacing = 8, LineSpacing = 6 }; w2.Children.Add(new Btn(s.Closed ? "square-check" : "square", L.T("Closed"), () => Act(L.T("Closed"), () => s.Closed = !s.Closed), back: C.Raised)); if (tool.Knot >= 0) { Btn mb = null; string[] nm = ["Smooth", "Straight", "Mirrored handles", "Aligned handles", "Free handles"]; mb = new Btn("chevron-down", L.T(nm[(int)s.GetTangentMode(tool.Knot)]), () => Ui.Menu(mb, nm.Select((x, i) => new MenuItem2(L.T(x), () => Act(L.T("Edit spline"), () => s.SetTangentMode(tool.Knot, (TangentMode)i)), null, i == (int)s.GetTangentMode(tool.Knot))).ToArray(), L.T("Knot")), back: C.Raised); w2.Children.Add(mb); w2.Children.Add(new Btn("trash-2", L.T("Delete knot"), () => { Act(L.T("Delete knot"), () => s.RemoveAt(tool.Knot)); tool.Knot = Math.Min(tool.Knot, s.Count - 1); Build(); }, back: C.Raised)); } w2.Children.Add(new Btn("spline", L.T("New curve"), () => { Act(L.T("New curve"), () => { sc.AddSpline(); }); tool.Line = sc.splines.Count - 1; tool.Knot = -1; tool.Adding = true; Build(); }, back: C.Raised)); if (sc.splines.Count > 1) w2.Children.Add(new Btn("trash-2", L.T("Delete curve"), () => { Act(L.T("Delete curve"), () => sc.RemoveSplineAt(tool.Line)); tool.Line = 0; Build(); }, back: C.Raised)); into.Children.Add(w2); }
-            Tip(L.F("{0} m long", sc.CalculateLength().ToString("0.##"))); }
-        if (c is SplineInstantiate si) into.Children.Add(new Btn("shuffle", L.T("Mix again"), () => Act(L.T("Mix again"), si.Randomize), back: C.Raised) { Margin = new(10, 4), HorizontalAlignment = HorizontalAlignment.Left });
-        if (c is CinemachineCamera vc) { if (!EditorState.All().Any(g => g.GetComponent<CinemachineBrain>() != null)) { Tip("No camera in the scene has a Cinemachine Brain, so nothing shows this one.", C.Warn); into.Children.Add(new Btn("plus", L.T("Add a brain to the camera"), () => Act(L.T("Add a brain to the camera"), () => (Camera.main ?? EditorState.All().Select(g => g.GetComponent<Camera>()).FirstOrDefault(x => x != null))?.gameObject.AddComponent<CinemachineBrain>()), true) { Margin = new(10, 4), HorizontalAlignment = HorizontalAlignment.Left }); } if (vc.Follow == null && c.gameObject.GetComponents<CinemachineStage>().Any(x => x.Order == 0)) Tip("Choose what to follow", C.Warn); Btn add = null; add = new Btn("plus", L.T("Add a camera behaviour"), () => Ui.Menu(add, typeof(CinemachineStage).Assembly.GetTypes().Where(x => typeof(CinemachineStage).IsAssignableFrom(x) && !x.IsAbstract && c.gameObject.GetComponent(x) == null).OrderBy(x => ((CinemachineStage)Activator.CreateInstance(x)).Order).Select(x => new MenuItem2(Nice(x.Name[11..]) + "   " + L.T(((CinemachineStage)Activator.CreateInstance(x)).Order switch { 0 => "position", 1 => "aim", 2 => "limits", _ => "shake" }), () => Act(L.T("Add component"), () => c.gameObject.AddComponent(x)), "video")).Append(new("Input Axis Controller   " + L.T("control"), () => Act(L.T("Add component"), () => c.gameObject.AddComponent<CinemachineInputAxisController>()), "gamepad-2")).ToArray(), L.T("Add a camera behaviour")), back: C.Raised) { Margin = new(10, 4), HorizontalAlignment = HorizontalAlignment.Left }; into.Children.Add(add); } }
+    private void PathCard(Panel into, Component c, Component[] all)
+{
+    if (all.Length != 1)
+    {
+        return;
+    }
+    SplineContainer sc = c as SplineContainer;
+    if ((object)sc != null)
+    {
+        SplineTool tool = ((main.View.Tool2 is SplineTool splineTool && splineTool.For(c)) ? splineTool : null);
+        WrapPanel wrapPanel = new WrapPanel
+        {
+            Margin = new Thickness(10.0, 4.0),
+            ItemSpacing = 8.0,
+            LineSpacing = 6.0
+        };
+        wrapPanel.Children.Add(new Btn((tool != null) ? "check" : "pencil", L.T((tool != null) ? "Done" : "Edit spline"), () =>
+        {
+            main.View.Tool2 = ((tool != null) ? null : new SplineTool(main, sc));
+            if (tool == null)
+            {
+                main.View.Look(null);
+                main.View.Game = false;
+            }
+            Build();
+            main.View.Redraw();
+        }, tool == null, danger: false, null, (tool != null) ? C.Raised : null));
+        if (tool != null)
+        {
+            tool.Fix();
+            wrapPanel.Children.Add(new Btn("plus", L.T("Add knots"), () =>
+            {
+                tool.Adding = !tool.Adding;
+                Build();
+            }, primary: false, danger: false, null, C.Raised)
+            {
+                Selected = tool.Adding
+            });
+            wrapPanel.Children.Add(new Btn("arrow-up-down", L.T("Height"), () =>
+            {
+                tool.Upright = !tool.Upright;
+                Build();
+            }, primary: false, danger: false, null, C.Raised)
+            {
+                Selected = tool.Upright
+            });
+        }
+        into.Children.Add(wrapPanel);
+        Star3D.Splines.Spline s = tool?.S_;
+        if (s != null)
+        {
+            Tip(tool.Adding ? "Tap the ground to add a knot at the end, or tap the curve to add one there" : "Drag the balls to move knots. Tap the curve to add one there.");
+            WrapPanel wrapPanel2 = new WrapPanel
+            {
+                Margin = new Thickness(10.0, 4.0),
+                ItemSpacing = 8.0,
+                LineSpacing = 6.0
+            };
+            wrapPanel2.Children.Add(new Btn(s.Closed ? "square-check" : "square", L.T("Closed"), () =>
+            {
+                Act(L.T("Closed"), () =>
+                {
+                    s.Closed = !s.Closed;
+                });
+            }, primary: false, danger: false, null, C.Raised));
+            if (tool.Knot >= 0)
+            {
+                Btn mb = null;
+                string[] nm = new string[5] { "Smooth", "Straight", "Mirrored handles", "Aligned handles", "Free handles" };
+                mb = new Btn("chevron-down", L.T(nm[(int)s.GetTangentMode(tool.Knot)]), () =>
+                {
+                    Ui.Menu(mb, nm.Select((string x, int i) => new MenuItem2(L.T(x), () =>
+                    {
+                        Act(L.T("Edit spline"), () =>
+                        {
+                            s.SetTangentMode(tool.Knot, (TangentMode)i);
+                        });
+                    }, null, i == (int)s.GetTangentMode(tool.Knot))).ToArray(), L.T("Knot"));
+                }, primary: false, danger: false, null, C.Raised);
+                wrapPanel2.Children.Add(mb);
+                wrapPanel2.Children.Add(new Btn("trash-2", L.T("Delete knot"), () =>
+                {
+                    Act(L.T("Delete knot"), () =>
+                    {
+                        s.RemoveAt(tool.Knot);
+                    });
+                    tool.Knot = Math.Min(tool.Knot, s.Count - 1);
+                    Build();
+                }, primary: false, danger: false, null, C.Raised));
+            }
+            wrapPanel2.Children.Add(new Btn("spline", L.T("New curve"), () =>
+            {
+                Act(L.T("New curve"), () =>
+                {
+                    sc.AddSpline();
+                });
+                tool.Line = sc.splines.Count - 1;
+                tool.Knot = -1;
+                tool.Adding = true;
+                Build();
+            }, primary: false, danger: false, null, C.Raised));
+            if (sc.splines.Count > 1)
+            {
+                wrapPanel2.Children.Add(new Btn("trash-2", L.T("Delete curve"), () =>
+                {
+                    Act(L.T("Delete curve"), () =>
+                    {
+                        sc.RemoveSplineAt(tool.Line);
+                    });
+                    tool.Line = 0;
+                    Build();
+                }, primary: false, danger: false, null, C.Raised));
+            }
+            into.Children.Add(wrapPanel2);
+        }
+        Tip(L.F("{0} m long", sc.CalculateLength().ToString("0.##")));
+    }
+    SplineInstantiate si = c as SplineInstantiate;
+    if ((object)si != null)
+    {
+        into.Children.Add(new Btn("shuffle", L.T("Mix again"), () =>
+        {
+            Act(L.T("Mix again"), si.Randomize);
+        }, primary: false, danger: false, null, C.Raised)
+        {
+            Margin = new Thickness(10.0, 4.0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        });
+    }
+    if (!(c is CinemachineCamera cinemachineCamera))
+    {
+        return;
+    }
+    if (!EditorState.All().Any((GameObject g) => g.GetComponent<CinemachineBrain>() != null))
+    {
+        Tip("No camera in the scene has a Cinemachine Brain, so nothing shows this one.", C.Warn);
+        into.Children.Add(new Btn("plus", L.T("Add a brain to the camera"), () =>
+        {
+            Act(L.T("Add a brain to the camera"), () =>
+            {
+                (Camera.main ?? (from g in EditorState.All()
+                    select g.GetComponent<Camera>()).FirstOrDefault((Camera x) => x != null))?.gameObject.AddComponent<CinemachineBrain>();
+            });
+        }, primary: true)
+        {
+            Margin = new Thickness(10.0, 4.0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        });
+    }
+    if (cinemachineCamera.Follow == null && c.gameObject.GetComponents<CinemachineStage>().Any((CinemachineStage x) => x.Order == 0))
+    {
+        Tip("Choose what to follow", C.Warn);
+    }
+    Btn add = null;
+    add = new Btn("plus", L.T("Add a camera behaviour"), () =>
+    {
+        Ui.Menu(add, (from x in typeof(CinemachineStage).Assembly.GetTypes()
+            where typeof(CinemachineStage).IsAssignableFrom(x) && !x.IsAbstract && c.gameObject.GetComponent(x) == null
+            orderby ((CinemachineStage)Activator.CreateInstance(x)).Order
+            select x).Select((Type x) =>
+        {
+            string text = Nice(x.Name.Substring(11));
+            return new MenuItem2(text + "   " + L.T(((CinemachineStage)Activator.CreateInstance(x)).Order switch
+            {
+                0 => "position", 
+                1 => "aim", 
+                2 => "limits", 
+                _ => "shake", 
+            }), () =>
+            {
+                Act(L.T("Add component"), () =>
+                {
+                    c.gameObject.AddComponent(x);
+                });
+            }, "video");
+        }).Append(new MenuItem2("Input Axis Controller   " + L.T("control"), () =>
+        {
+            Act(L.T("Add component"), () =>
+            {
+                c.gameObject.AddComponent<CinemachineInputAxisController>();
+            });
+        }, "gamepad-2")).ToArray(), L.T("Add a camera behaviour"));
+    }, primary: false, danger: false, null, C.Raised)
+    {
+        Margin = new Thickness(10.0, 4.0),
+        HorizontalAlignment = HorizontalAlignment.Left
+    };
+    into.Children.Add(add);
+    void Tip(string k, IBrush b = null)
+    {
+        TextBlock textBlock = Ui.Text(L.T(k), 13.0, b ?? C.Dim);
+        textBlock.Margin = new Thickness(12.0, 2.0);
+        into.Children.Add(textBlock);
+    }
+}
+
+    internal AvatarPanel Hold;
+
+    internal string HoldFor;
+
+    private static string EnumName(Type t, object x)
+    {
+        object[] array = t.GetField(x.ToString())?.GetCustomAttributes(typeof(InspectorNameAttribute), inherit: false);
+        if (array == null || array.Length != 1 || !(array[0] is InspectorNameAttribute inspectorNameAttribute))
+        {
+            return L.T(Nice(x.ToString()));
+        }
+        return inspectorNameAttribute.displayName;
+    }
+
+    public static int ShapeOf(object o)
+    {
+        return Shape(o);
+    }
+
+    public Control Ranged(string label, Type t, Func<object> get, Action<object> set, float lo, float hi)
+    {
+        return Make(label, new Slot(() => new object[1] { get() }, (object v, bool _) =>
+        {
+            set(v);
+        }, t, null, "")
+        {
+            Span = (lo, hi)
+        });
+    }
+
+    public Control CheckOf(Func<bool?> get, Action<bool> set, string name)
+    {
+        return Check(get, set, name);
+    }
+
+    public void Plain(Panel into, Object[] o, string only = null)
+    {
+        Fields(into, o, o[0].GetType(), Nice(o[0].GetType().Name), (only == null) ? null : ((Func<string, bool>)((string n) => n == only)));
+    }
+
+    private Control WordRow(string label, Slot v)
+    {
+        Type t = v.Type;
+        StackPanel stackPanel = new StackPanel();
+        TextBlock textBlock = Ui.Text(label, 14.0, C.Text);
+        textBlock.Margin = new Thickness(12.0, 6.0, 12.0, 0.0);
+        stackPanel.Children.Add(textBlock);
+        FieldInfo ft = t.GetField("table");
+        FieldInfo fk = t.GetField("key");
+        stackPanel.Children.Add(Make(L.T("Table"), new Slot(() => new object[1] { Table() }, (object x, bool _) =>
+        {
+            v.Raw(With(x, ""));
+        }, ft.FieldType, null, "Edit")
+        {
+            Saved = () =>
+            {
+                v.Saved?.Invoke();
+                Build();
+            }
+        }));
+        Btn btn = null;
+        string text = Key();
+        btn = new Btn("chevron-down", (text != null && text.Length > 0) ? text : L.T("None"), () =>
+        {
+            LocalizationTableCollection tb = Table();
+            if ((object)tb == null)
+            {
+                Ui.Toast(L.T("Choose the table first"));
+            }
+            else
+            {
+                Picker.List(L.T("Choose a row"), (from i in Enumerable.Range(0, tb.Count)
+                    select ((string, string, string, Action))(tb.KeyAt(i), (tb is StringTableCollection stringTableCollection) ? string.Join("  |  ", stringTableCollection.entries[i].texts.Where((string x) => !string.IsNullOrEmpty(x)).Take(3)) : "", "text-cursor-input", () =>
+                    {
+                        v.Set(With(Table(), tb.KeyAt(i)));
+                        Build();
+                    })).ToList());
+            }
+        }, primary: false, danger: false, null, C.Raised)
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        stackPanel.Children.Add(new Row(Ui.Text(L.T("Key"), 14.0, C.Dim), btn, 170.0));
+        return stackPanel;
+        string Key()
+        {
+            if (v.Get != null)
+            {
+                return (string)fk.GetValue(v.Get);
+            }
+            return "";
+        }
+        LocalizationTableCollection Table()
+        {
+            if (v.Get != null)
+            {
+                return ft.GetValue(v.Get) as LocalizationTableCollection;
+            }
+            return null;
+        }
+        object With(object table, string key)
+        {
+            object obj = Activator.CreateInstance(t);
+            ft.SetValue(obj, table);
+            fk.SetValue(obj, key ?? "");
+            return obj;
+        }
+    }
+
+    private Control RefRow(string label, Slot v)
+    {
+        StackPanel stackPanel = new StackPanel();
+        Type[] k = (from t in (from t in Types.Every.Concat(v.Type.Assembly.GetTypes())
+                where !t.IsAbstract && !t.IsInterface && v.Type.IsAssignableFrom(t) && !typeof(Object).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) != null
+                select t).Distinct()
+            orderby t.Name
+            select t).ToArray();
+        stackPanel.Children.Add(new Row(Ui.Text(label, 14.0, C.Dim), Pick(() => (v.Get != null) ? Nice(v.Get.GetType().Name) : L.T("None"), (Btn b) =>
+        {
+            Ui.Menu(b, new MenuItem2[1]
+            {
+                new MenuItem2(L.T("None"), () =>
+                {
+                    v.Set(null);
+                    Build();
+                }, null, v.Get == null)
+            }.Concat(k.Select((Type t) => new MenuItem2(Nice(t.Name), () =>
+            {
+                v.Set(Activator.CreateInstance(t));
+                Build();
+            }, null, v.Get?.GetType() == t))).ToArray(), label);
+        }), 120.0));
+        object o = v.Get;
+        if (o != null)
+        {
+            StackPanel stackPanel2 = new StackPanel
+            {
+                Margin = new Thickness(10.0, 0.0, 0.0, 0.0)
+            };
+            Field[] array = Field.Of(o.GetType());
+            foreach (Field f in array)
+            {
+                if (!f.Hidden)
+                {
+                    stackPanel2.Children.Add(Make(Label(f.Name), new Slot(() => new object[1] { f.Read(o) }, (object x, bool _) =>
+                    {
+                        f.Write(o, x);
+                        v.Set(o);
+                    }, f.Type, f, label)));
+                }
+            }
+            stackPanel.Children.Add(stackPanel2);
+        }
+        return stackPanel;
+    }
+
+    private Control Named(string rel)
+    {
+        string full = Project.Current.Full(rel);
+        StackPanel p = new StackPanel();
+        TextBlock textBlock = Ui.Text(L.T("Loading by address"), 13.0, C.Dim, wrap: true, FontWeight.DemiBold);
+        textBlock.Margin = new Thickness(12.0, 14.0, 12.0, 2.0);
+        p.Children.Add(textBlock);
+        One("address", L.T("Address"), L.T("None"));
+        One("labels", L.T("Labels"), "a, b");
+        return p;
+        void One(string key, string title, string hint)
+        {
+            TextBox textBox = Ui.Input(((string?)Project.Meta(full)?[key]) ?? "", (string s) =>
+            {
+                JsonObject jsonObject = Project.Meta(full) ?? new JsonObject();
+                s = s.Trim();
+                if (!((((string?)jsonObject[key]) ?? "") == s))
+                {
+                    if (s == "")
+                    {
+                        jsonObject.Remove(key);
+                    }
+                    else
+                    {
+                        jsonObject[key] = s;
+                    }
+                    Project.Write(full + ".meta", jsonObject.ToJsonString());
+                    Addressables.Refresh();
+                }
+            }, hint);
+            textBox.FlowDirection = FlowDirection.LeftToRight;
+            p.Children.Add(new Row(Ui.Text(title, 14.0, C.Dim), textBox, 170.0));
+        }
+    }
 }

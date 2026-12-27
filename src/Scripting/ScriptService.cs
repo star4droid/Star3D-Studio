@@ -1,12 +1,15 @@
-using System.Collections.Immutable; using System.Reflection; using System.Runtime.Loader; using System.Text; using Microsoft.CodeAnalysis; using Microsoft.CodeAnalysis.CSharp; using Microsoft.CodeAnalysis.CSharp.Syntax; using Microsoft.CodeAnalysis.Emit; using Microsoft.CodeAnalysis.Text;
+using System.Collections.Immutable; using System.Reflection; using System.Runtime.Loader; using System.Text; using Microsoft.CodeAnalysis; using Microsoft.CodeAnalysis.CSharp; using Microsoft.CodeAnalysis.CSharp.Syntax; using Microsoft.CodeAnalysis.Emit; using Microsoft.CodeAnalysis.Text; using System; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Linq; using System.Text.RegularExpressions;
 namespace Star3D.Scripting;
 public record Problem(string File, int Line, int Column, string Message, bool IsError); public record Suggestion(string Name, string Detail, string Kind, int Order);
 /// Compiles, checks and completes the project's C# scripts on the device.
 public sealed class ScriptService {
     static readonly Lazy<ImmutableArray<MetadataReference>> refs = new(() => { var a = typeof(ScriptService).Assembly; return a.GetManifestResourceNames().Where(n => n.StartsWith("ref/")).Select(n => { using var s = a.GetManifestResourceStream(n); using var m = new MemoryStream(); s.CopyTo(m); return (MetadataReference)MetadataReference.CreateFromImage(m.ToArray()); }).ToImmutableArray(); });
-    static readonly CSharpParseOptions parse = new(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular, ["UNITY_ANDROID", "STAR3D"]); readonly object gate = new(); CSharpCompilation comp = CSharpCompilation.Create("Game", null, refs.Value, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, allowUnsafe: false, nullableContextOptions: NullableContextOptions.Disable, specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic> { ["CS0105"] = ReportDiagnostic.Suppress, ["CS0649"] = ReportDiagnostic.Suppress, ["CS0169"] = ReportDiagnostic.Suppress, ["CS0414"] = ReportDiagnostic.Suppress, ["CS1701"] = ReportDiagnostic.Suppress, ["CS1702"] = ReportDiagnostic.Suppress })); readonly Dictionary<string, SyntaxTree> trees = new(); int build;
+    private readonly CSharpParseOptions parse; readonly object gate = new(); CSharpCompilation comp = CSharpCompilation.Create("Game", null, refs.Value, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, allowUnsafe: false, nullableContextOptions: NullableContextOptions.Disable, specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic> { ["CS0105"] = ReportDiagnostic.Suppress, ["CS0649"] = ReportDiagnostic.Suppress, ["CS0169"] = ReportDiagnostic.Suppress, ["CS0414"] = ReportDiagnostic.Suppress, ["CS1701"] = ReportDiagnostic.Suppress, ["CS1702"] = ReportDiagnostic.Suppress })); readonly Dictionary<string, SyntaxTree> trees = new(); int build;
     /// Ported scripts name UnityEngine; the engine's own namespace is read instead. Same width, so every column stays right.
-    static string Port(string s) => System.Text.RegularExpressions.Regex.Replace(PortMore(PortEngine(s)), @"\bUnity\.AI\.Navigation\b", "Star3D.AI          "); static string PortMore(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\bUnity\.Cinemachine\b", "Star3D.Cinema    "); static string PortEngine(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\bUnityEngine\b(?=\s*[;.])", "Star3D     "); static SyntaxTree Tree(string f, string s) => CSharpSyntaxTree.ParseText(SourceText.From(Port(s), Encoding.UTF8), parse, f);
+    static string Port(string s) => System.Text.RegularExpressions.Regex.Replace(PortMore(PortEngine(s)), @"\bUnity\.AI\.Navigation\b", "Star3D.AI          "); static string PortMore(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\bUnity\.Cinemachine\b", "Star3D.Cinema    "); static string PortEngine(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\bUnityEngine\b(?=\s*[;.])", "Star3D     "); private SyntaxTree Tree(string f, string s)
+{
+    return CSharpSyntaxTree.ParseText(SourceText.From(Port(s), Encoding.UTF8), parse, f);
+}
     public void Update(string file, string text) { lock (gate) { var t = Tree(file, text); comp = trees.TryGetValue(file, out var o) ? comp.ReplaceSyntaxTree(o, t) : comp.AddSyntaxTrees(t); trees[file] = t; } } public void Remove(string file) { lock (gate) if (trees.Remove(file, out var o)) comp = comp.RemoveSyntaxTrees(o); } public void Clear() { lock (gate) { comp = comp.RemoveAllSyntaxTrees(); trees.Clear(); } } public bool HasScripts { get { lock (gate) return trees.Count > 0; } }
     static Problem P(Diagnostic d) { var p = d.Location.GetLineSpan(); return new(p.Path ?? "", p.StartLinePosition.Line + 1, p.StartLinePosition.Character + 1, d.GetMessage(System.Globalization.CultureInfo.InvariantCulture), d.Severity == DiagnosticSeverity.Error); }
     public List<Problem> Check(string file) { CSharpCompilation c; SyntaxTree t; lock (gate) { c = comp; if (!trees.TryGetValue(file, out t)) return []; } return c.GetSemanticModel(t).GetDiagnostics().Concat(t.GetDiagnostics()).Where(d => d.Severity >= DiagnosticSeverity.Warning && !d.IsSuppressed).Select(P).Distinct().OrderBy(p => p.Line).ToList(); }
@@ -17,7 +20,12 @@ public sealed class ScriptService {
     static AssemblyLoadContext loaded; public static Assembly Load(byte[] dll, byte[] pdb) { var old = loaded; loaded = new AssemblyLoadContext("Game", true); var a = loaded.LoadFromStream(new MemoryStream(dll), pdb == null ? null : new MemoryStream(pdb)); Types.SetUser(a.GetTypes()); old?.Unload(); return a; }
     static ITypeSymbol TypeOf(ISymbol s) => s switch { ILocalSymbol l => l.Type, IFieldSymbol f => f.Type, IPropertySymbol p => p.Type, IParameterSymbol p => p.Type, IMethodSymbol m => m.ReturnType, IRangeVariableSymbol => null, _ => null };
     static readonly SymbolDisplayFormat brief = new(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameOnly, genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters, memberOptions: SymbolDisplayMemberOptions.IncludeParameters | SymbolDisplayMemberOptions.IncludeType, parameterOptions: SymbolDisplayParameterOptions.IncludeType | SymbolDisplayParameterOptions.IncludeName, miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
-    static readonly string[] messages = ["Awake", "OnEnable", "Start", "FixedUpdate", "Update", "LateUpdate", "OnDisable", "OnDestroy", "OnValidate", "Reset", "OnApplicationPause", "OnApplicationFocus", "OnApplicationQuit", "OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "OnTriggerEnter", "OnTriggerStay", "OnTriggerExit", "OnDrawGizmos", "OnDrawGizmosSelected", "OnMouseDown", "OnMouseUp", "OnBecameVisible", "OnBecameInvisible"]; static readonly string[] words = ["public", "private", "protected", "static", "void", "int", "float", "bool", "string", "var", "new", "return", "if", "else", "for", "foreach", "while", "switch", "case", "break", "continue", "class", "struct", "enum", "using", "this", "base", "null", "true", "false", "yield", "in", "out", "ref", "try", "catch", "finally", "throw", "override", "virtual", "abstract", "readonly", "const", "namespace", "interface", "typeof", "is", "as", "default", "async", "await", "lock", "get", "set", "do"];
+    private static readonly string[] messages = new string[28]
+{
+    "Awake", "OnEnable", "Start", "FixedUpdate", "Update", "LateUpdate", "OnDisable", "OnDestroy", "OnValidate", "Reset",
+    "OnApplicationPause", "OnApplicationFocus", "OnApplicationQuit", "OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "OnTriggerEnter", "OnTriggerStay", "OnTriggerExit", "OnDrawGizmos",
+    "OnDrawGizmosSelected", "OnInspectorGUI", "OnSceneGUI", "OnGUI", "OnMouseDown", "OnMouseUp", "OnBecameVisible", "OnBecameInvisible"
+}; static readonly string[] words = ["public", "private", "protected", "static", "void", "int", "float", "bool", "string", "var", "new", "return", "if", "else", "for", "foreach", "while", "switch", "case", "break", "continue", "class", "struct", "enum", "using", "this", "base", "null", "true", "false", "yield", "in", "out", "ref", "try", "catch", "finally", "throw", "override", "virtual", "abstract", "readonly", "const", "namespace", "interface", "typeof", "is", "as", "default", "async", "await", "lock", "get", "set", "do"];
     public List<Suggestion> Complete(string file, string text, int caret, out int start) {
         caret = Math.Clamp(caret, 0, text.Length); int s = caret; while (s > 0 && (char.IsLetterOrDigit(text[s - 1]) || text[s - 1] == '_')) s--; start = s; var word = text[s..caret]; if (word.Length > 0 && char.IsDigit(word[0])) return []; int q = s - 1; while (q >= 0 && char.IsWhiteSpace(text[q])) q--; bool dot = q >= 0 && text[q] == '.';
         var tree = Tree(file, text); CSharpCompilation c; lock (gate) c = trees.TryGetValue(file, out var o) ? comp.ReplaceSyntaxTree(o, tree) : comp.AddSyntaxTrees(tree); var root = tree.GetRoot(); var tok = root.FindToken(Math.Max(0, q >= 0 ? q : 0)); if (root.FindTrivia(Math.Max(0, caret - 1)) is var tv && (tv.IsKind(SyntaxKind.SingleLineCommentTrivia) || tv.IsKind(SyntaxKind.MultiLineCommentTrivia))) return []; var at = root.FindToken(Math.Max(0, caret - 1)); if (at.IsKind(SyntaxKind.StringLiteralToken) && at.SpanStart < caret && (at.Span.End > caret || at.ContainsDiagnostics) || at.IsKind(SyntaxKind.CharacterLiteralToken) && at.SpanStart < caret && at.Span.End > caret) return []; var m = c.GetSemanticModel(tree); var res = new List<Suggestion>(); IEnumerable<ISymbol> found = [];
@@ -26,4 +34,33 @@ public sealed class ScriptService {
         foreach (var g in found.Where(x => x.CanBeReferencedByName && x.DeclaredAccessibility != Accessibility.Private | SymbolEqualityComparer.Default.Equals(x.ContainingAssembly, c.Assembly) && !x.Name.StartsWith("<") && x.GetAttributes().All(a => a.AttributeClass?.Name is not "ObsoleteAttribute" and not "EditorBrowsableAttribute")).GroupBy(x => x.Name)) { int k = word.Length == 0 ? 1 : Match(g.Key, word); if (k == 0) continue; var x = g.First(); bool ours = x.ContainingAssembly?.Name is { } an && (an == "Star3D.Engine" || an.StartsWith("Game")); k += x.Kind is SymbolKind.Local or SymbolKind.Parameter ? 6 : ours ? 4 : 0; if (x.ContainingType?.SpecialType is SpecialType.System_Object or SpecialType.System_ValueType) k -= 3; int more = g.Count() - 1; res.Add(new(g.Key, x.ToDisplayString(brief) + (more > 0 ? $" (+{more})" : ""), x.Kind switch { SymbolKind.Method => "method", SymbolKind.Property => "property", SymbolKind.Field => "field", SymbolKind.NamedType => "type", SymbolKind.Namespace => "namespace", SymbolKind.Event => "event", _ => "local" }, k)); }
         return res.GroupBy(r => r.Name).Select(g => g.MaxBy(r => r.Order)).OrderByDescending(r => r.Order).ThenBy(r => r.Name.Length > 24).ThenBy(r => r.Name, StringComparer.Ordinal).Take(80).ToList(); }
     static int Match(string n, string w) { if (n.StartsWith(w, StringComparison.Ordinal)) return n.Length == w.Length ? 40 : 30; if (n.StartsWith(w, StringComparison.OrdinalIgnoreCase)) return 25; int i = 0; foreach (var ch in n) if (i < w.Length && char.ToLowerInvariant(ch) == char.ToLowerInvariant(w[i]) && (i > 0 || true)) { if (i == 0 && !char.IsUpper(ch) && n[0] != ch) continue; i++; } return i == w.Length && w.Length > 1 ? n.Contains(w, StringComparison.OrdinalIgnoreCase) ? 15 : 8 : 0; }
+
+    private static readonly string[] words_ = new string[14]
+    {
+        "UNITY_ANDROID", "STAR3D", "ENABLE_INPUT_SYSTEM", "UNITY_5_3_OR_NEWER", "UNITY_2017_1_OR_NEWER", "UNITY_2018_1_OR_NEWER", "UNITY_2019_1_OR_NEWER", "UNITY_2020_1_OR_NEWER", "UNITY_2021_1_OR_NEWER", "UNITY_2021_3_OR_NEWER",
+        "UNITY_2022_1_OR_NEWER", "UNITY_2022_3_OR_NEWER", "UNITY_2023_1_OR_NEWER", "UNITY_6000_0_OR_NEWER"
+    };
+
+    public ScriptService(bool editor = true)
+    {
+        string[] preprocessorSymbols;
+        if (!editor)
+        {
+            preprocessorSymbols = words_;
+        }
+        else
+        {
+            string[] array = words_;
+            int num = 0;
+            string[] array2 = new string[2 + array.Length];
+            ReadOnlySpan<string> readOnlySpan = new ReadOnlySpan<string>(array);
+            readOnlySpan.CopyTo(new Span<string>(array2).Slice(num, readOnlySpan.Length));
+            num += readOnlySpan.Length;
+            array2[num] = "UNITY_EDITOR";
+            num++;
+            array2[num] = "UNITY_EDITOR_WIN";
+            preprocessorSymbols = array2;
+        }
+        parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular, preprocessorSymbols);
+    }
 }

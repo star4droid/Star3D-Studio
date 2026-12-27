@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes; using System.Text.RegularExpressions; using Avalonia; using Avalonia.Controls; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Platform.Storage; using Avalonia.Threading; using SkiaSharp; using Star3D.Packing; using Star3D.Scripting;
+using System.Text.Json.Nodes; using System.Text.RegularExpressions; using Avalonia; using Avalonia.Controls; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Platform.Storage; using Avalonia.Threading; using SkiaSharp; using Star3D.Packing; using Star3D.Scripting; using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Threading; using System.Threading.Tasks; using Avalonia.Input;
 namespace Star3D.Editor;
 using Color = Star3D.Color; using Grid = Avalonia.Controls.Grid; using Path = System.IO.Path;
 /// Makes a finished app out of the open project: an APK to install, or an AAB for Google Play.
@@ -12,13 +12,131 @@ static class Publish {
     public static string Wrong(string p) => !Regex.IsMatch(p ?? "", @"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$") ? "The package name needs at least two parts with a dot between them, such as com.company.game, in English letters" : p.Split('.').Any(words.Contains) ? "A part of the package name is a word that Android keeps for itself" : p.Length > 200 ? "The package name is too long" : p.StartsWith("com.example") ? "Google Play refuses names that start with com.example" : null;
     /// Everything that stops the game from being made, in plain words.
     static List<(string text, bool stops)> Checks(bool store) { var l = new List<(string, bool)>(); if (Wrong(P.packageName) is { } w) l.Add((L.T(w), true)); if (string.IsNullOrWhiteSpace(P.productName)) l.Add((L.T("The game needs a name"), true)); if (string.IsNullOrWhiteSpace(P.version)) l.Add((L.T("The game needs a version"), true)); var s = SceneManager.buildScenes; if (s.Count == 0) l.Add((L.T("Add at least one scene to the game"), true)); foreach (var x in s) if (!Project.Current.Has(x)) l.Add((L.F("The scene {0} is gone", Path.GetFileNameWithoutExtension(x)), true)); if (P.icon == null) l.Add((L.T("There is no icon, so a plain one is used"), false)); if (store) { if (KeyName() == "") l.Add((L.T("Choose or make your own signing key first. Google Play refuses the test key."), true)); if ((int?)Project.Current.Settings["published"] is { } was && P.versionCode <= was) l.Add((L.F("The version code has to be higher than {0}, which you have made already", was), true)); if (P.development) l.Add((L.T("This is a test build. Turn off Development before publishing."), true)); } if (Kit == null) l.Add((L.T("This copy of the app has no player inside"), true)); return l; }
-    public static void Open(Main m) { if (EditorState.Playing) { Ui.Toast(L.T("Stop the game first")); return; } if (P.packageName == "") P.packageName = Suggest(); if (busy) { Ui.Toast(L.T("A game is being made already")); return; } var p = new StackPanel { Margin = new(6, 4, 6, 16) }; var body = new StackPanel(); p.Children.Add(body); Control top = null; StackPanel notes = null;
-        void Save() { Project.Current.SaveSettings(); Application.productName = P.productName; }
-        void Fill() { body.Children.Clear(); void H(string s) { var t = Ui.Text(L.T(s), 15, w: FontWeight.SemiBold); t.Margin = new(12, 14, 12, 4); body.Children.Add(t); } void Rows(object o, params string[] n) => body.Children.Add(m.Insp.Rows(o, () => { Save(); Dispatcher.UIThread.Post(Notes); }, n.Contains)); void Txt(string s, IBrush b = null) { var t = Ui.Text(s, 13.5, b ?? C.Dim); t.Margin = new(12, 4); body.Children.Add(t); } Btn B(string ic, string n, Action a) { var b = new Btn(ic, n, a, back: C.Raised) { Margin = new(8, 4), HorizontalAlignment = HorizontalAlignment.Left }; body.Children.Add(b); return b; }
-            H("The game"); Rows(P, "productName", "companyName", "packageName"); Txt(L.T("The package name is the app's address in Google Play. It can't be changed after publishing.")); Rows(P, "version", "versionCode", "icon", "iconBackground"); B("layers", L.F("Scenes in the game: {0}", SceneManager.buildScenes.Count), () => Settings.Scenes(m));
-            H("Screen"); Rows(P, "turning", "fullScreen", "useCutout", "keepScreenOn"); B("gauge", L.T("Quality levels"), () => Quality(m)); H("When it opens"); Rows(P, "splashColor", "splashPicture", "splashSeconds", "madeWith"); H("Android"); Rows(P, "minAndroid", "internet", "vibration", "microphone", "development", "everyFile"); H("Signing key"); var kn = KeyName(); Txt(kn == "" ? L.T("The test key signs games for trying on your phone. To publish, make your own key and keep a copy of it.") : L.T("Every update has to be signed with this same key. If it is lost, updates become impossible, so keep a copy.")); B("lock", kn == "" ? L.T("Test key") : kn, () => Keys(Fill)); body.Children.Add(notes = new StackPanel { Margin = new(0, 6) }); Notes(); }
-        void Notes() { if (notes == null) return; notes.Children.Clear(); foreach (var (t, s) in Checks(false)) { var x = Ui.Text((s ? "● " : "") + t, 13.5, s ? C.X : C.Warn); x.Margin = new(12, 3); notes.Children.Add(x); } } Fill();
-        top = Ui.Sheet(L.T("Publish the game"), Ui.Scroll(p), [new Btn("package", L.T("AAB for Google Play"), () => Go(m, true, false), back: C.Raised), new Btn("download", L.T("Save APK"), () => Go(m, false, false), back: C.Raised), new Btn("play", L.T(Install != null ? "Build and install" : "Build APK"), () => Go(m, false, true), true)], tall: true, closed: Save, width: 560); }
+    public static void Open(Main m)
+{
+    if (EditorState.Playing)
+    {
+        Ui.Toast(L.T("Stop the game first"));
+        return;
+    }
+    if (P.packageName == "")
+    {
+        P.packageName = Suggest();
+    }
+    if (busy)
+    {
+        Ui.Toast(L.T("A game is being made already"));
+        return;
+    }
+    StackPanel stackPanel = new StackPanel
+    {
+        Margin = new Thickness(6.0, 4.0, 6.0, 16.0)
+    };
+    StackPanel body = new StackPanel();
+    stackPanel.Children.Add(body);
+    StackPanel notes = null;
+    Fill();
+    Ui.Sheet(L.T("Publish the game"), Ui.Scroll(stackPanel), new Btn[3]
+    {
+        new Btn("package", L.T("AAB for Google Play"), () =>
+        {
+            Go(m, store: true, install: false);
+        }, primary: false, danger: false, null, C.Raised),
+        new Btn("download", L.T("Save APK"), () =>
+        {
+            Go(m, store: false, install: false);
+        }, primary: false, danger: false, null, C.Raised),
+        new Btn("play", L.T((Install != null) ? "Build and install" : "Build APK"), () =>
+        {
+            Go(m, store: false, install: true);
+        }, primary: true)
+    }, tall: true, Save, canClose: true, 560.0);
+    Btn B(string ic, string n, Action a)
+    {
+        Btn btn = new Btn(ic, n, a, primary: false, danger: false, null, C.Raised)
+        {
+            Margin = new Thickness(8.0, 4.0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        body.Children.Add(btn);
+        return btn;
+    }
+    void Fill()
+    {
+        body.Children.Clear();
+        H("The game");
+        Rows(P, new string[3] { "productName", "companyName", "packageName" });
+        Txt(L.T("The package name is the app's address in Google Play. It can't be changed after publishing."));
+        Rows(P, new string[4] { "version", "versionCode", "icon", "iconBackground" });
+        B("layers", L.F("Scenes in the game: {0}", SceneManager.buildScenes.Count), () =>
+        {
+            Settings.Scenes(m);
+        });
+        H("Screen");
+        Rows(P, new string[4] { "turning", "fullScreen", "useCutout", "keepScreenOn" });
+        B("gauge", L.T("Quality levels"), () =>
+        {
+            Quality(m);
+        });
+        H("When it opens");
+        Rows(P, new string[4] { "splashColor", "splashPicture", "splashSeconds", "madeWith" });
+        H("Android");
+        Rows(P, new string[8] { "minAndroid", "internet", "vibration", "microphone", "camera", "location", "development", "everyFile" });
+        H("Signing key");
+        string text = KeyName();
+        Txt((text == "") ? L.T("The test key signs games for trying on your phone. To publish, make your own key and keep a copy of it.") : L.T("Every update has to be signed with this same key. If it is lost, updates become impossible, so keep a copy."));
+        B("lock", (text == "") ? L.T("Test key") : text, () =>
+        {
+            Keys(Fill);
+        });
+        body.Children.Add(notes = new StackPanel
+        {
+            Margin = new Thickness(0.0, 6.0)
+        });
+        Notes();
+    }
+    void H(string s)
+    {
+        TextBlock textBlock = Ui.Text(L.T(s), 15.0, null, wrap: true, FontWeight.DemiBold);
+        textBlock.Margin = new Thickness(12.0, 14.0, 12.0, 4.0);
+        body.Children.Add(textBlock);
+    }
+    void Notes()
+    {
+        if (notes == null)
+        {
+            return;
+        }
+        notes.Children.Clear();
+        foreach (var item3 in Checks(store: false))
+        {
+            string item = item3.text;
+            bool item2 = item3.stops;
+            TextBlock textBlock = Ui.Text((item2 ? "● " : "") + item, 13.5, item2 ? C.X : C.Warn);
+            textBlock.Margin = new Thickness(12.0, 3.0);
+            notes.Children.Add(textBlock);
+        }
+    }
+    void Rows(object o, params string[] n)
+    {
+        body.Children.Add(m.Insp.Rows(o, () =>
+        {
+            Save();
+            Dispatcher.UIThread.Post(Notes);
+        }, ((IEnumerable<string>)n).Contains));
+    }
+    static void Save()
+    {
+        Project.Current.SaveSettings();
+        Application.productName = P.productName;
+    }
+    void Txt(string s, IBrush b = null)
+    {
+        TextBlock textBlock = Ui.Text(s, 13.5, b ?? C.Dim);
+        textBlock.Margin = new Thickness(12.0, 4.0);
+        body.Children.Add(textBlock);
+    }
+}
     // --- making it
     static async void Go(Main m, bool store, bool install) { if (busy) return; var wrong = Checks(store).Where(x => x.stops).ToList(); if (wrong.Count > 0) { await Ui.Confirm(L.T("Something is missing"), string.Join("\n\n", wrong.Select(x => x.text)), L.T("OK")); return; } busy = true; stop = new(); Control top = null; bool shut = false; var t = Ui.Text("", 14.5); t.Margin = new(16, 10, 16, 6); var bar = new ProgressLine { Margin = new(16, 4, 16, 14) }; void Say(string s, double k) => Dispatcher.UIThread.Post(() => { t.Text = L.T(s); bar.Value = k; });
         top = Ui.Sheet(L.T("Making the game"), new StackPanel { Children = { t, bar } }, [new Btn("x", L.T("Cancel"), () => stop.Cancel(), back: C.Raised)], canClose: false); void Shut() { if (!shut) { shut = true; Ui.Close(top); } }
@@ -28,12 +146,159 @@ static class Publish {
     static void Report(List<(string p, long n)> big, string size, string file, Main m, bool store) { var p = new StackPanel { Margin = new(8, 4, 8, 12) }; void T(string s, IBrush b = null) { var t = Ui.Text(s, 14, b ?? C.Text); t.Margin = new(8, 4); p.Children.Add(t); } T(L.F("Whole size: {0}", Ui.Ltr(size))); T(L.F("Files of the game: {0}", big.Count), C.Dim); foreach (var (q, n) in big.OrderByDescending(x => x.n).Take(12)) { var g = new Grid { ColumnDefinitions = new("*,Auto"), Margin = new(8, 2) }; var a = Ui.Text(Path.GetFileName(q), 13.5, C.Dim, false); a.FlowDirection = FlowDirection.LeftToRight; g.Children.Add(a); var b = Ui.Text(Ui.Ltr(Size(n)), 13.5, wrap: false); Grid.SetColumn(b, 1); g.Children.Add(b); p.Children.Add(g); } Ui.Sheet(L.T(store ? "The AAB is ready" : "The APK is ready"), Ui.Scroll(p), [new Btn("download", L.T("Save a copy"), async () => await SaveAs(m, file), back: C.Raised)]); }
     static async Task SaveAs(Visual v, string file) { var top = TopLevel.GetTopLevel(v); if (top == null) return; var ext = Path.GetExtension(file)[1..]; var f = await top.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = Path.GetFileName(file), DefaultExtension = ext }); if (f == null) return; await using var o = await f.OpenWriteAsync(); await using var i = File.OpenRead(file); await i.CopyToAsync(o); Ui.Toast(L.T("Saved")); }
     /// Does the whole job and gives the file with the sizes of what went in.
-    public static async Task<(string file, List<(string, long)> parts)> Make(bool store, Action<string, double> say, CancellationToken c) { var pj = Project.Current; if (EditorState.Dirty) EditorState.Save(); pj.SaveSettings(); var set = (JsonObject)pj.Settings.DeepClone(); var icons = Icon(); var info = Info(); var kn = KeyName(); SignKey key = kn == "" ? TestKey() : await Open(kn) ?? throw new OperationCanceledException(); var sc = SceneManager.buildScenes.ToList(); var texts = new List<(string, string)>(); foreach (var f in pj.AllFiles.ToArray()) if (f.EndsWith(".cs")) texts.Add((f, pj.Text(f))); else if (f.EndsWith(".vgraph")) { var g = VisualGraph.FromJson(pj.Text(f), Path.GetFileNameWithoutExtension(f)); g.path = f; foreach (var n in g.nodes) n.stop = false; texts.Add((f, g.ToCode(false, 0))); }
-        return await Task.Run(() => { Directory.CreateDirectory(Work); foreach (var old in Directory.GetFiles(Work)) if (!old.EndsWith(".kit")) File.Delete(old); say("Building the scripts", .04); byte[] code = null; if (texts.Count > 0) { var ss = new ScriptService(); foreach (var (f, t) in texts) ss.Update(f, t); var (dll, _, pr) = ss.Build(true, false); if (dll == null) { var e = pr.First(x => x.IsError); throw new BuildError($"{Path.GetFileName(e.File)}:{e.Line}\n{e.Message}", e.File, e.Line); } code = dll; } c.ThrowIfCancellationRequested();
-            say("Choosing the files", .12); var use = GameContents.Of(pj, sc, set, P.everyFile); var pack = Path.Combine(Work, "game.s3d"); var parts = new List<(string, long)>(); say("Packing the files", .18); using (var o = File.Create(pack)) GamePack.Write(o, set, code, use.Select(u => (u, pj.GuidOf(u), pj.Info(u), (Func<byte[]>)(() => { c.ThrowIfCancellationRequested(); var b = pj.Read(u); lock (parts) parts.Add((u, b.Length)); return b; }))).ToList(), k => say("Packing the files", .18 + .55 * k)); c.ThrowIfCancellationRequested();
-            say(store ? "Making the AAB" : "Making the APK", .78); var name = string.Concat(info.Label.Select(x => char.IsLetterOrDigit(x) || x is ' ' or '-' or '_' ? x : '_')).Trim(); var file = Path.Combine(Work, $"{(name == "" ? "Game" : name)} {string.Concat(info.VersionName.Select(x => char.IsAsciiLetterOrDigit(x) || x is '.' or '-' ? x : '_'))}.{(store ? "aab" : "apk")}"); using (key) { var b = new Builder(Seek(Kit, "player.kit"), Own?.Invoke()); if (store) b.Aab(file, info, pack, icons, key); else b.Apk(file, info, pack, icons, key); } File.Delete(pack); say("Ready", 1); return (file, parts); }, c); }
+    public static async Task<(string file, List<(string, long)> parts)> Make(bool store, Action<string, double> say, CancellationToken c)
+{
+    Project pj = Project.Current;
+    if (EditorState.Dirty)
+    {
+        EditorState.Save();
+    }
+    pj.SaveSettings();
+    JsonObject set = (JsonObject)pj.Settings.DeepClone();
+    Icons icons = Icon();
+    AppInfo info = Info();
+    string text = KeyName();
+    SignKey signKey = ((!(text == "")) ? ((await Open(text)) ?? throw new OperationCanceledException()) : TestKey());
+    SignKey key = signKey;
+    List<string> sc = SceneManager.buildScenes.ToList();
+    List<(string, string)> texts = new List<(string, string)>();
+    string[] array = pj.AllFiles.ToArray();
+    foreach (string text2 in array)
+    {
+        if (text2.Contains("/Editor/"))
+        {
+            continue;
+        }
+        if (text2.EndsWith(".cs"))
+        {
+            texts.Add((text2, pj.Text(text2)));
+        }
+        else
+        {
+            if (!text2.EndsWith(".vgraph"))
+            {
+                continue;
+            }
+            VisualGraph visualGraph = VisualGraph.FromJson(pj.Text(text2), Path.GetFileNameWithoutExtension(text2));
+            visualGraph.path = text2;
+            foreach (VNode node in visualGraph.nodes)
+            {
+                node.stop = false;
+            }
+            texts.Add((text2, visualGraph.ToCode()));
+        }
+    }
+    return await Task.Run(() =>
+    {
+        Directory.CreateDirectory(Work);
+        string[] files = Directory.GetFiles(Work);
+        foreach (string text3 in files)
+        {
+            if (!text3.EndsWith(".kit"))
+            {
+                File.Delete(text3);
+            }
+        }
+        say("Building the scripts", 0.04);
+        byte[] code = null;
+        if (texts.Count > 0)
+        {
+            ScriptService scriptService = new ScriptService(editor: false);
+            foreach (var (file, text4) in texts)
+            {
+                scriptService.Update(file, text4);
+            }
+            var (array2, _, source) = scriptService.Build();
+            if (array2 == null)
+            {
+                Problem problem = source.First((Problem x) => x.IsError);
+                throw new BuildError($"{Path.GetFileName(problem.File)}:{problem.Line}\n{problem.Message}", problem.File, problem.Line);
+            }
+            code = array2;
+        }
+        c.ThrowIfCancellationRequested();
+        say("Choosing the files", 0.12);
+        List<string> source2 = GameContents.Of(pj, sc, set, P.everyFile);
+        string text5 = Path.Combine(Work, "game.s3d");
+        List<(string, long)> parts = new List<(string, long)>();
+        say("Packing the files", 0.18);
+        using (FileStream o = File.Create(text5))
+        {
+            GamePack.Write(o, set, code, source2.Select((string u) => ((string u, string, JsonObject, Func<byte[]>))(u: u, pj.GuidOf(u), pj.Info(u), () =>
+            {
+                c.ThrowIfCancellationRequested();
+                byte[] array3 = pj.Read(u);
+                lock (parts)
+                {
+                    parts.Add((u, array3.Length));
+                    return array3;
+                }
+            })).ToList(), (float k) =>
+            {
+                say("Packing the files", 0.18 + 0.55 * (double)k);
+            });
+        }
+        c.ThrowIfCancellationRequested();
+        say(store ? "Making the AAB" : "Making the APK", 0.78);
+        string text6 = string.Concat(info.Label.Select((char x) => (!char.IsLetterOrDigit(x) && x != ' ' && x != '-' && x != '_') ? '_' : x)).Trim();
+        string text7 = Path.Combine(Work, $"{((text6 == "") ? "Game" : text6)} {string.Concat(info.VersionName.Select((char x) => (!char.IsAsciiLetterOrDigit(x) && x != '-' && x != '.') ? '_' : x))}.{(store ? "aab" : "apk")}");
+        using (key)
+        {
+            Builder builder = new Builder(Seek(Kit, "player.kit"), Own?.Invoke());
+            if (store)
+            {
+                builder.Aab(text7, info, text5, icons, key);
+            }
+            else
+            {
+                builder.Apk(text7, info, text5, icons, key);
+            }
+        }
+        File.Delete(text5);
+        say("Ready", 1.0);
+        return (file: text7, parts: parts);
+    }, c);
+}
     static Stream Seek(Func<Stream> f, string name) { var s = f(); if (s.CanSeek) return s; var to = Path.Combine(Work, name); using (s) using (var o = File.Create(to)) s.CopyTo(o); return File.OpenRead(to); }
-    static AppInfo Info() { var l = new List<string>(); if (P.internet) { l.Add("android.permission.INTERNET"); l.Add("android.permission.ACCESS_NETWORK_STATE"); } if (P.vibration) l.Add("android.permission.VIBRATE"); if (P.microphone) l.Add("android.permission.RECORD_AUDIO"); return new(P.packageName, P.productName, P.version, Math.Max(1, P.versionCode), Math.Clamp(P.minAndroid, 26, 37), P.turning switch { GameTurn.Portrait => 7, GameTurn.Landscape => 6, GameTurn.PortraitOnly => 1, GameTurn.LandscapeOnly => 0, _ => 13 }, l.ToArray()); }
+    private static AppInfo Info()
+{
+    List<string> list = new List<string>();
+    if (P.internet)
+    {
+        list.Add("android.permission.INTERNET");
+        list.Add("android.permission.ACCESS_NETWORK_STATE");
+    }
+    if (P.vibration)
+    {
+        list.Add("android.permission.VIBRATE");
+    }
+    if (P.microphone)
+    {
+        list.Add("android.permission.RECORD_AUDIO");
+    }
+    if (P.camera)
+    {
+        list.Add("android.permission.CAMERA");
+    }
+    if (P.location)
+    {
+        list.Add("android.permission.ACCESS_FINE_LOCATION");
+        list.Add("android.permission.ACCESS_COARSE_LOCATION");
+    }
+    string packageName = P.packageName;
+    string productName = P.productName;
+    string version = P.version;
+    int versionCode = Math.Max(1, P.versionCode);
+    int minSdk = Math.Clamp(P.minAndroid, 26, 37);
+    return new AppInfo(packageName, productName, version, versionCode, minSdk, P.turning switch
+    {
+        GameTurn.Portrait => 7, 
+        GameTurn.Landscape => 6, 
+        GameTurn.PortraitOnly => 1, 
+        GameTurn.LandscapeOnly => 0, 
+        _ => 13, 
+    }, list.ToArray());
+}
     /// The icon in the three forms that phones ask for.
     static Icons Icon() { SKBitmap pic = null; if (P.icon?.guid is { } g && Project.Current.PathOf(g) is { } rel) pic = SKBitmap.Decode(Project.Current.Read(rel)); var bc = P.iconBackground; var back = new SKColor((byte)(Mathf.Clamp01(bc.r) * 255), (byte)(Mathf.Clamp01(bc.g) * 255), (byte)(Mathf.Clamp01(bc.b) * 255)); byte[] Draw(int n, Action<SKCanvas> d) { using var s = SKSurface.Create(new SKImageInfo(n, n, SKColorType.Rgba8888, SKAlphaType.Premul)); s.Canvas.Clear(SKColors.Transparent); d(s.Canvas); using var i = s.Snapshot(); using var e = i.Encode(SKEncodedImageFormat.Png, 100); return e.ToArray(); }
         void Face(SKCanvas c, SKRect r) { if (pic != null) { using var im = SKImage.FromBitmap(pic); float k = Math.Min(r.Width / pic.Width, r.Height / pic.Height); float w = pic.Width * k, h = pic.Height * k; c.DrawImage(im, new SKRect(r.MidX - w / 2, r.MidY - h / 2, r.MidX + w / 2, r.MidY + h / 2), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)); return; } using var pt = new SKPaint { Color = back.Red + back.Green + back.Blue > 420 ? new SKColor(40, 45, 52) : SKColors.White, Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, IsAntialias = true }; using var ph = SKPath.ParseSvgPathData(IconData.Paths["gamepad-2"]); c.Save(); float z = r.Width * .56f / 24; c.Translate(r.MidX - 12 * z, r.MidY - 12 * z); c.Scale(z); if (ph != null) c.DrawPath(ph, pt); c.Restore(); }

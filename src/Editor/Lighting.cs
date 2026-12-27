@@ -1,4 +1,4 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading;
+using Avalonia; using Avalonia.Controls; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using System; using System.Collections.Generic; using System.IO; using System.Linq; using Star3D.AI; using Star3D.UI;
 namespace Star3D.Editor;
 using Grid = Avalonia.Controls.Grid; using Rect = Avalonia.Rect; using Color = Star3D.Color; using Path = System.IO.Path;
 /// The lighting window: what is baked, how finely, and the baking itself, which goes on while the window is closed.
@@ -9,14 +9,191 @@ static class Lighting {
     public static void Start(Main m) { if (now != null) return; if (EditorState.Playing) { Ui.Toast(L.T("Stop the game first")); return; } var s = EditorState.Scene; if (EditorState.ScenePath == null) { Ui.Toast(L.T("Save the scene first")); return; } Baker b; try { b = new Baker(s); } catch (Exception e) { Ui.Toast(e.Message); Debug.LogException(e); return; } if (b.objects == 0 && LightProbeGroup.Count == 0) { Ui.Toast(L.T("Nothing is marked static yet")); return; } now = b; sceneOf = EditorState.ScenePath; b.Start(); watch ??= new(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => Tick(m)); watch.Start(); fill?.Invoke(); m.Refresh(); }
     static void Tick(Main m) { if (now == null) { watch.Stop(); return; } if (!now.work.IsCompleted) { progress?.Invoke(); return; } watch.Stop(); var b = now; now = null; if (b.error != null) Ui.Toast(b.error); else if (b.result is { } d && !b.cancelled) { if (EditorState.ScenePath != sceneOf || Project.Current == null) { Ui.Toast(L.T("The scene changed, so the baked light was left out")); } else try { var pj = Project.Current; string rel = Path.ChangeExtension(sceneOf, null) + " Lighting.lighting"; Project.WriteBytes(pj.Full(rel), d.Save()); pj.Scan(); var g = pj.GuidOf(rel); Assets.Forget(g); EditorState.Do(L.T("Bake light"), () => { EditorState.Scene.render.lightingData = Assets.Get(g) as LightingData; }, false); RenderPipeline.ForgetBaked(); Ui.Toast(L.T("The light is baked")); } catch (Exception e) { Ui.Toast(e.Message); Debug.LogException(e); } } fill?.Invoke(); m.View.Redraw(); m.Refresh(); }
     static Action progress;
-    public static void Open(Main m) { var p = new StackPanel { Margin = new(8, 4, 8, 16) }; void Fill() { p.Children.Clear(); var rs = EditorState.Scene.render; void Txt(string s, IBrush b = null) { var t = Ui.Text(s, 13.5, b ?? C.Dim); t.Margin = new(10, 4); p.Children.Add(t); } void H(string s) { var t = Ui.Text(L.T(s), 15, w: FontWeight.SemiBold); t.Margin = new(10, 12, 10, 2); p.Children.Add(t); }
-            void Facts(params string[] l) { var w = new WrapPanel { Margin = new(10, 4) }; foreach (var s in l) { var t = Ui.Text(s, 13.5, C.Dim, false); t.Margin = new(0, 0, 18, 2); w.Children.Add(t); } p.Children.Add(w); }
-            int st = Still.Count(), all = EditorState.All().Where(g => g.activeInHierarchy).SelectMany(g => g.GetComponents<MeshRenderer>()).Count(), lampsB = Light.Lamps.Count(l => l.lightmapBakeType != LightmapBakeType.Realtime), pts = LightProbeGroup.Points;
-            if (now is { } b) { var t = Ui.Text("", 14); t.Margin = new(10, 6); var back = new Border { Height = 10, CornerRadius = new(5), Background = C.Field, Margin = new(10, 2), ClipToBounds = true }; var f = new Border { Background = C.Accent, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(5) }; back.Child = f; progress = () => { t.Text = L.T(b.step) + "   " + Ui.Ltr($"{(int)(b.progress * 100)}%"); f.Width = back.Bounds.Width * b.progress; }; progress(); p.Children.Add(t); p.Children.Add(back); Txt(L.T("You can close this window. Baking goes on while you work.")); p.Children.Add(new Btn("x", L.T("Stop baking"), () => { b.Cancel(); }, back: C.Raised) { Margin = new(8, 6), HorizontalAlignment = HorizontalAlignment.Left }); }
-            else { progress = null; Facts($"{L.T("Static objects")}: {Ui.Ltr($"{st} / {all}")}", $"{L.T("Lamps to bake")}: {lampsB}", $"{L.T("Light probes")}: {pts}"); if (st == 0) Txt(L.T("Only objects marked static keep baked light. Moving ones are lit by light probes."), C.Warn); var row = new WrapPanel(); p.Children.Add(row); Btn A(string ic, string n, Action a, bool main = false) { var x = new Btn(ic, L.T(n), a, main, back: main ? null : C.Raised) { Margin = new(4) }; row.Children.Add(x); return x; } A("lightbulb", "Bake light", () => Start(m), true).Off = st == 0 && pts == 0; if (st < all) A("check", "Mark still objects static", () => { EditorState.Do(L.T("Static"), () => { foreach (var r in EditorState.All().Where(g => g.activeInHierarchy).SelectMany(g => g.GetComponents<MeshRenderer>())) if (!Moves(r.gameObject)) r.gameObject.isStatic = true; }); Fill(); }); if (rs.lightingData != null) A("trash-2", "Take the baked light off", () => { EditorState.Do(L.T("Take the baked light off"), () => rs.lightingData = null); RenderPipeline.ForgetBaked(); m.View.Redraw(); Fill(); }); if (pts == 0) A("plus", "Add light probes", () => { Ops.New("Light Probes", null, m, g => g.AddComponent<LightProbeGroup>()); Fill(); }); }
-            if (rs.lightingData is { } d && d != null) { H("Baked now"); Facts($"{L.T("Pictures")}: {d.pictureCount}   {Ui.Ltr(d.Dimensions)}", $"{L.T("Memory")}: {Ui.Ltr($"{d.bytes / 1048576f:0.0} MB")}", $"{L.T("Objects")}: {d.renderers}", $"{L.T("Light probes")}: {d.probeCount}", $"{L.T("Baked at")}: {Ui.Ltr(d.bakedAt)}"); if (d.probeCount != pts || d.renderers != st) Txt(L.T("The scene changed since. Bake again to include the changes."), C.Warn); }
-            H("Settings"); p.Children.Add(m.Insp.Rows(rs.bake, () => { Dispatcher.UIThread.Post(Fill); }, n => n != "occlusionDistance" || rs.bake.ambientOcclusion)); }
-        fill = Fill; Fill(); Ui.Sheet(L.T("Lighting"), Ui.Scroll(p), closed: () => { fill = null; progress = null; m.Insp.Build(); }); }
+    public static void Open(Main m)
+{
+    StackPanel p = new StackPanel
+    {
+        Margin = new Thickness(8.0, 4.0, 8.0, 16.0)
+    };
+    fill = Fill;
+    Fill();
+    Ui.Sheet(L.T("Lighting"), Ui.Scroll(p), null, tall: false, () =>
+    {
+        fill = null;
+        progress = null;
+        m.Insp.Build();
+    });
+    void Facts(params string[] l)
+    {
+        WrapPanel wrapPanel = new WrapPanel
+        {
+            Margin = new Thickness(10.0, 4.0)
+        };
+        for (int i = 0; i < l.Length; i++)
+        {
+            TextBlock textBlock = Ui.Text(l[i], 13.5, C.Dim, wrap: false);
+            textBlock.Margin = new Thickness(0.0, 0.0, 18.0, 2.0);
+            wrapPanel.Children.Add(textBlock);
+        }
+        p.Children.Add(wrapPanel);
+    }
+    void Fill()
+    {
+        p.Children.Clear();
+        SceneRender rs = EditorState.Scene.render;
+        int num = Still.Count();
+        int num2 = (from g in EditorState.All()
+            where g.activeInHierarchy
+            select g).SelectMany((GameObject g) => g.GetComponents<MeshRenderer>()).Count();
+        int value = Enumerable.Count(Light.Lamps, (Light l) => l.lightmapBakeType != LightmapBakeType.Realtime);
+        int points = LightProbeGroup.Points;
+        Baker b = now;
+        WrapPanel row;
+        if (b != null)
+        {
+            TextBlock t = Ui.Text("");
+            t.Margin = new Thickness(10.0, 6.0);
+            Border back = new Border
+            {
+                Height = 10.0,
+                CornerRadius = new CornerRadius(5.0),
+                Background = C.Field,
+                Margin = new Thickness(10.0, 2.0),
+                ClipToBounds = true
+            };
+            Border f = new Border
+            {
+                Background = C.Accent,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                CornerRadius = new CornerRadius(5.0)
+            };
+            back.Child = f;
+            progress = () =>
+            {
+                t.Text = L.T(b.step) + "   " + Ui.Ltr($"{(int)(b.progress * 100f)}%");
+                f.Width = back.Bounds.Width * (double)b.progress;
+            };
+            progress();
+            p.Children.Add(t);
+            p.Children.Add(back);
+            Txt(L.T("You can close this window. Baking goes on while you work."));
+            p.Children.Add(new Btn("x", L.T("Stop baking"), () =>
+            {
+                b.Cancel();
+            }, primary: false, danger: false, null, C.Raised)
+            {
+                Margin = new Thickness(8.0, 6.0),
+                HorizontalAlignment = HorizontalAlignment.Left
+            });
+        }
+        else
+        {
+            progress = null;
+            Facts(new string[3]
+            {
+                L.T("Static objects") + ": " + Ui.Ltr($"{num} / {num2}"),
+                $"{L.T("Lamps to bake")}: {value}",
+                $"{L.T("Light probes")}: {points}"
+            });
+            if (num == 0)
+            {
+                Txt(L.T("Only objects marked static keep baked light. Moving ones are lit by light probes."), C.Warn);
+            }
+            row = new WrapPanel();
+            p.Children.Add(row);
+            A("lightbulb", "Bake light", () =>
+            {
+                Start(m);
+            }, main: true).Off = num == 0 && points == 0;
+            if (num < num2)
+            {
+                A("check", "Mark still objects static", () =>
+                {
+                    EditorState.Do(L.T("Static"), () =>
+                    {
+                        foreach (MeshRenderer item in (from g in EditorState.All()
+                            where g.activeInHierarchy
+                            select g).SelectMany((GameObject g) => g.GetComponents<MeshRenderer>()))
+                        {
+                            if (!Moves(item.gameObject))
+                            {
+                                item.gameObject.isStatic = true;
+                            }
+                        }
+                    });
+                    Fill();
+                });
+            }
+            if (rs.lightingData != null)
+            {
+                A("trash-2", "Take the baked light off", () =>
+                {
+                    EditorState.Do(L.T("Take the baked light off"), () =>
+                    {
+                        rs.lightingData = null;
+                    });
+                    RenderPipeline.ForgetBaked();
+                    m.View.Redraw();
+                    Fill();
+                });
+            }
+            if (points == 0)
+            {
+                A("plus", "Add light probes", () =>
+                {
+                    Ops.New("Light Probes", null, m, (GameObject g) =>
+                    {
+                        g.AddComponent<LightProbeGroup>();
+                    });
+                    Fill();
+                });
+            }
+        }
+        LightingData lightingData = rs.lightingData;
+        if ((object)lightingData != null && lightingData != null)
+        {
+            H("Baked now");
+            Facts(new string[5]
+            {
+                $"{L.T("Pictures")}: {lightingData.pictureCount}   {Ui.Ltr(lightingData.Dimensions)}",
+                L.T("Memory") + ": " + Ui.Ltr($"{(float)lightingData.bytes / 1048576f:0.0} MB"),
+                $"{L.T("Objects")}: {lightingData.renderers}",
+                $"{L.T("Light probes")}: {lightingData.probeCount}",
+                L.T("Baked at") + ": " + Ui.Ltr(lightingData.bakedAt)
+            });
+            if (lightingData.probeCount != points || lightingData.renderers != num)
+            {
+                Txt(L.T("The scene changed since. Bake again to include the changes."), C.Warn);
+            }
+        }
+        H("Settings");
+        p.Children.Add(m.Insp.Rows(rs.bake, () =>
+        {
+            Dispatcher.UIThread.Post(Fill);
+        }, (string n) => n != "occlusionDistance" || rs.bake.ambientOcclusion));
+        Btn A(string ic, string n, Action a, bool main = false)
+        {
+            Btn btn = new Btn(ic, L.T(n), a, main, danger: false, null, main ? null : C.Raised)
+            {
+                Margin = new Thickness(4.0)
+            };
+            row.Children.Add(btn);
+            return btn;
+        }
+    }
+    void H(string s)
+    {
+        TextBlock textBlock = Ui.Text(L.T(s), 15.0, null, wrap: true, FontWeight.DemiBold);
+        textBlock.Margin = new Thickness(10.0, 12.0, 10.0, 2.0);
+        p.Children.Add(textBlock);
+    }
+    void Txt(string s, IBrush b = null)
+    {
+        TextBlock textBlock = Ui.Text(s, 13.5, b ?? C.Dim);
+        textBlock.Margin = new Thickness(10.0, 4.0);
+        p.Children.Add(textBlock);
+    }
+}
     /// Balls where the light is measured, coloured by what was baked there.
     public static void Mark(LightProbeGroup g, bool on, Color pick, SceneView v) { if (!on) { Gizmos.color = new(1, .95f, .6f, .8f); Gizmos.onTop = true; Gizmos.DrawWireCube(g.transform.position, Vector3.one * v.Unit(g.transform.position) * 14); Gizmos.onTop = false; return; } var ps = g.positions; int step = Math.Max(1, ps.Count / 600); var d = EditorState.Scene.render.lightingData; for (int i = 0; i < ps.Count; i += step) { var w = g.transform.TransformPoint(ps[i]); Gizmos.color = d != null && d.probeCount > 0 ? d.Colour(w) : new(1, .92f, .5f); Gizmos.DrawMesh(Mesh.Builtin(PrimitiveType.Sphere), w, Quaternion.identity, Vector3.one * (v.Unit(w) * 11)); } }
 }

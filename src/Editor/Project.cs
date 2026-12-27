@@ -1,11 +1,46 @@
-using System.Text.Json; using System.Text.Json.Nodes; using Star3D.Scripting;
+using System.Text.Json; using System.Text.Json.Nodes; using Star3D.Scripting; using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Runtime.CompilerServices; using System.Threading.Tasks; using Avalonia.Threading; using Star3D.Audio; using Star3D.InputSystem; using Star3D.Timeline; using System.IO.Compression; using System.Reflection; using System.Text;
 namespace Star3D.Editor;
 using Grid = Avalonia.Controls.Grid;
 /// A project folder: Assets with a .meta file beside each item, and ProjectSettings.json. Ids live in .meta files, so moving or renaming keeps every reference.
 public sealed class Project : GameFiles {
     public new static Project Current { get; private set; } public string Root { get; } public string Name { get; set; } public string AssetsDir => Path.Combine(Root, "Assets"); string SettingsFile => Path.Combine(Root, "ProjectSettings.json"); public JsonObject Settings { get; private set; } = new(); public ScriptService Scripts { get; } = new(); readonly Dictionary<string, string> byGuid = new(), byPath = new(); public event Action FilesChanged; public List<Problem> Problems { get; private set; } = new(); public event Action Compiled; public bool ScriptsBroken { get; private set; }
     Project(string root) { Root = root; Name = Path.GetFileName(root); }
-    public static Project Open(string root) { var p = new Project(root); Directory.CreateDirectory(p.AssetsDir); try { p.Settings = JsonNode.Parse(File.ReadAllText(p.SettingsFile)).AsObject(); } catch (Exception e) when (e is IOException or JsonException or InvalidOperationException) { } p.Name = (string)p.Settings["name"] ?? p.Name; Current = p; Application.dataPath = p.AssetsDir; Application.persistentDataPath = Path.Combine(root, "UserData"); Directory.CreateDirectory(Application.persistentDataPath); p.Use(p.Settings); p.Scan(); return p; }
+    public static Project Open(string root)
+{
+    Project project = new Project(root);
+    Directory.CreateDirectory(project.AssetsDir);
+    try
+    {
+        project.Settings = JsonNode.Parse(File.ReadAllText(project.SettingsFile)).AsObject();
+    }
+    catch (Exception ex) when (ex is IOException || ex is JsonException || ex is InvalidOperationException)
+    {
+    }
+    project.Name = ((string?)project.Settings["name"]) ?? project.Name;
+    Current = project;
+    if (!hooked)
+    {
+        hooked = true;
+        Debug.broke += () =>
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (EditorState.Playing)
+                {
+                    EditorState.Paused = true;
+                    EditorState.RaisePlay();
+                }
+            });
+        };
+    }
+    Application.dataPath = project.AssetsDir;
+    Texture2D.packs = Path.Combine(root, "Library", "Pictures");
+    Application.persistentDataPath = Path.Combine(root, "UserData");
+    Directory.CreateDirectory(Application.persistentDataPath);
+    project.Use(project.Settings);
+    project.Scan();
+    return project;
+}
     public override byte[] Read(string rel) => File.ReadAllBytes(Full(rel)); public override bool Has(string rel) => File.Exists(Full(rel)); public override JsonObject Info(string rel) => Meta(Full(rel)); public override string RealFile(string rel) => Full(rel); public override IEnumerable<string> All => byPath.Keys; public override long Stamp(string rel) => File.GetLastWriteTimeUtc(Full(rel)).Ticks;
     public void StorePhysics() { Settings["sortingLayers"] = new JsonArray(SortingLayer.names.Select(x => (JsonNode)x).ToArray()); var g = Physics.gravity; var m = new JsonArray(); for (int a = 0; a < 32; a++) { long v = 0; for (int b = 0; b < 32; b++) if (!Physics.GetIgnoreLayerCollision(a, b)) v |= 1L << b; m.Add(v); } Settings["physics"] = new JsonObject { ["gravity"] = new JsonArray(g.x, g.y, g.z), ["gravity2D"] = new JsonArray(Physics2D.gravity.x, Physics2D.gravity.y), ["queriesHitTriggers2D"] = Physics2D.queriesHitTriggers, ["bounceThreshold"] = Physics.bounceThreshold, ["sleepThreshold"] = Physics.sleepThreshold, ["contactOffset"] = Physics.defaultContactOffset, ["iterations"] = Physics.defaultSolverIterations, ["queriesHitTriggers"] = Physics.queriesHitTriggers, ["fixedStep"] = Time.fixedDeltaTime, ["layers"] = m }; Settings["layerNames"] = new JsonArray(LayerMask.names.Select(x => (JsonNode)x).ToArray()); SaveSettings(); }
     public static string Create(string dir, string name) { var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == '/' ? '_' : c)).Trim(); if (safe == "") safe = "Game"; var root = Path.Combine(dir, safe); for (int i = 2; Directory.Exists(root); i++) root = Path.Combine(dir, safe + " " + i); foreach (var d in new[] { "Scenes", "Scripts", "Materials", "Prefabs", "Textures" }) Directory.CreateDirectory(Path.Combine(root, "Assets", d)); File.WriteAllText(Path.Combine(root, "ProjectSettings.json"), new JsonObject { ["name"] = Path.GetFileName(root), ["engine"] = 1, ["scenes"] = new JsonArray("Assets/Scenes/Main.scene"), ["last"] = "Assets/Scenes/Main.scene" }.ToJsonString(Json.Pretty)); File.WriteAllText(Path.Combine(root, "Assets", "Scenes", "Main.scene"), SceneFile.Write(DefaultScene())); return root; }
@@ -42,6 +77,8 @@ public sealed class Project : GameFiles {
     int run; public bool Compiling { get; private set; } public event Action CompileStarted;
     /// Compiles in the background and swaps the new code in on the calling thread. Keeps the last good code when there are errors.
     public async Task<bool> Compile(Func<Action, Task> onUi) { int my = ++run; Compiling = true; CompileStarted?.Invoke(); var r = await Task.Run(() => Scripts.HasScripts ? Scripts.Build(true, Dbg.Wanted) : (null, null, new List<Problem>())); if (my != run) return false; bool ok = !Scripts.HasScripts || r.Item1 != null; await onUi(() => { if (my != run) return; Problems = r.Item3; ScriptsBroken = !ok; Compiling = false; if (ok) { if (r.Item1 != null) { var pts = Scripts.Points; EditorState.SwapCode(() => ScriptService.Load(r.Item1, r.Item2)); Dbg.Load(pts); } else EditorState.SwapCode(() => Types.SetUser([])); } Compiled?.Invoke(); }); return ok; }
+
+    private static bool hooked;
 }
 /// What is open and selected, undo history, and the switch between editing and playing.
 public static class EditorState {
@@ -68,4 +105,9 @@ public static class EditorState {
     public static void SwapCode(Action load) { LeavePreview(); if (Playing) Stop(); End(); var s = Scene; if (s == null) { load(); return; } var json = SceneFile.Write(s); Close(s); foreach (var a in Assets.Loaded.ToArray()) if (a is Prefab or ScriptableObject) Assets.Forget(a.guid); load(); Replace(json); SelectionChanged?.Invoke(); }
     /// Reloads the open scene from memory so it picks up changed files.
     public static void SwapAssets() { LeavePreview(); if (Playing || Scene == null) return; End(); Replace(SceneFile.Write(Scene)); SelectionChanged?.Invoke(); } public static void RaiseHierarchy() => HierarchyChanged?.Invoke(); public static void RaiseSelection() => SelectionChanged?.Invoke();
+
+    public static void RaisePlay()
+    {
+        PlayChanged?.Invoke();
+    }
 }

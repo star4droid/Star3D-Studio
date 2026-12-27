@@ -1,8 +1,24 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading;
+using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using System;
 namespace Star3D.Editor;
 using Grid = Avalonia.Controls.Grid; using Rect = Avalonia.Rect; using Color = Star3D.Color; using Gradient = Star3D.Gradient; using GradientMode = Star3D.GradientMode; using CM = Star3D.ParticleSystemCurveMode; using GM = Star3D.ParticleSystemGradientMode;
 /// A strip of a gradient over a chequered ground; pressing it opens the editor.
-sealed class GradientBox : Control { Gradient g; public GradientBox(Gradient start, Action<Gradient> set) { g = start ?? new(); MinHeight = S.Hit - 8; FlowDirection = FlowDirection.LeftToRight; Cursor = new Cursor(StandardCursorType.Hand); Tapped += (_, _) => GradientEditor.Open(g, x => { g = x; set(x); InvalidateVisual(); }); } public override void Render(DrawingContext d) { var r = new Rect(Bounds.Size).Deflate(1); Draw(d, g, r); d.DrawRectangle(null, new Pen(C.Line), new RoundedRect(r, 6)); }
+sealed class GradientBox : Control { Gradient g; public GradientBox(Gradient start, Action<Gradient> set)
+{
+    GradientBox gradientBox = this;
+    g = start ?? new Gradient();
+    MinHeight = 40.0;
+    FlowDirection = FlowDirection.LeftToRight;
+    Cursor = new Avalonia.Input.Cursor(StandardCursorType.Hand);
+    Tapped += (object? _, TappedEventArgs _) =>
+    {
+        GradientEditor.Open(gradientBox.g, (Gradient x) =>
+        {
+            gradientBox.g = x;
+            set(x);
+            gradientBox.InvalidateVisual();
+        });
+    };
+} public override void Render(DrawingContext d) { var r = new Rect(Bounds.Size).Deflate(1); Draw(d, g, r); d.DrawRectangle(null, new Pen(C.Line), new RoundedRect(r, 6)); }
     public static void Draw(DrawingContext d, Gradient g, Rect r) { using (d.PushClip(new RoundedRect(r, 6))) { d.FillRectangle(Brushes.White, r); for (int y = 0; y * 8 < r.Height; y++) for (int x = y & 1; x * 8 < r.Width; x += 2) d.FillRectangle(Brushes.LightGray, new Rect(r.X + x * 8, r.Y + y * 8, 8, 8)); int n = (int)Math.Clamp(r.Width / 3, 8, 160); for (int i = 0; i < n; i++) d.FillRectangle(Picker.Brush(g.Evaluate((i + .5f) / n)), new Rect(Math.Round(r.X + r.Width * i / n), r.Y, Math.Round(r.X + r.Width * (i + 1) / n) - Math.Round(r.X + r.Width * i / n), r.Height)); } } }
 /// Marks above the strip are opacity, marks below are colour, as in Unity.
 sealed class GradientEditor : Control { readonly Gradient g; bool alpha; int sel = 0; bool drag; public Action Changed; GradientEditor(Gradient g) { this.g = g; Height = 132; FlowDirection = FlowDirection.LeftToRight; }

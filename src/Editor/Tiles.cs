@@ -1,4 +1,4 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Media.Imaging; using Avalonia.Threading; using Star3D; using Star3D.Tilemaps;
+using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Media.Imaging; using Avalonia.Threading; using Star3D; using Star3D.Tilemaps; using System; using System.Collections.Generic; using System.Linq; using System.Runtime.InteropServices; using Star3D.Rendering.Universal; using Star3D.U2D;
 namespace Star3D.Editor;
 using Grid = Avalonia.Controls.Grid; using Rect = Avalonia.Rect;
 /// Something that takes the finger over the scene instead of selecting, such as a tile brush or the points of a collider.
@@ -45,7 +45,32 @@ sealed class PaletteView : GraphView {
     const double Z = 48; readonly TilePanel p; readonly Dictionary<string, Bitmap> pics = new(); (int x, int y) a, b; bool chose, fitted; protected override double Most => 3; protected override double Least => .1; public PaletteView(TilePanel p) { this.p = p; RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None); SizeChanged += (_, _) => { if (!fitted) Fresh(); }; }
     internal (int, int, int, int) Chosen => (Math.Min(a.x, b.x), Math.Min(a.y, b.y), Math.Max(a.x, b.x), Math.Max(a.y, b.y)); internal void Choose(int x0, int y0, int x1, int y1) { a = (x0, y0); b = (x1, y1); chose = true; InvalidateVisual(); } internal void Fresh() { fitted = Bounds.Width > 20; pics.Clear(); var c = p.Palette?.cells; if (c == null || c.Count == 0) return; int x0 = c.Min(k => k.x), x1 = c.Max(k => k.x), y0 = c.Min(k => k.y), y1 = c.Max(k => k.y); Fit(new(x0 * Z, -(y1 + 1) * Z, (x1 - x0 + 1) * Z, (y1 - y0 + 1) * Z)); }
     record Spot; static (int, int) At(Point g) => ((int)Math.Floor(g.X / Z), (int)Math.Floor(-g.Y / Z)); protected override object Hit(Point g, double reach) => new Spot(); protected override void Tap(object o, Point g) { var (x, y) = At(g); Choose(x, y, x, y); p.Take(); } protected override bool CanDrag(object o) => true; protected override void DragStart(object o) { a = b = At(Held); d = default; } Vector d; protected override void DragBy(object o, Vector v) { d += v; b = At(Held + d); InvalidateVisual(); } protected override void DragEnd(object o) { chose = true; p.Take(); } protected override void Long(object o, Point g) { var (x, y) = At(g); if (p.Palette?.At(x, y) is not { } t) return; Ui.Menu(null, [new(L.T("Remove from the palette"), () => p.Remove(x, y), "trash-2", Danger: true)], t.name); }
-    internal static void DrawSprite(DrawingContext c, Sprite s, Rect r, Dictionary<string, Bitmap> pics) { var f = Project.Current.PathOf(s.texture.guid); if (f == null) return; if (!pics.TryGetValue(f, out var bmp)) { try { bmp = new Bitmap(Project.Current.Full(f)); } catch (Exception) { } pics[f] = bmp; } if (bmp == null) return; double k = Math.Min(r.Width / s.rect.width, r.Height / s.rect.height), w = s.rect.width * k, h = s.rect.height * k; c.DrawImage(bmp, new(s.rect.x, s.texture.height - s.rect.yMax, s.rect.width, s.rect.height), new(r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h)); }
+    internal static void DrawSprite(DrawingContext c, Sprite s, Avalonia.Rect r, Dictionary<string, Bitmap> pics)
+{
+    string text = Project.Current.PathOf(s.texture.guid);
+    if (text == null)
+    {
+        return;
+    }
+    if (!pics.TryGetValue(text, out var value))
+    {
+        try
+        {
+            value = Thumbs.Whole(text);
+        }
+        catch (Exception)
+        {
+        }
+        pics[text] = value;
+    }
+    if (value != null)
+    {
+        double num = Math.Min(r.Width / (double)s.rect.width, r.Height / (double)s.rect.height);
+        double num2 = (double)s.rect.width * num;
+        double num3 = (double)s.rect.height * num;
+        c.DrawImage(value, new Avalonia.Rect(s.rect.x, (float)s.texture.height - s.rect.yMax, s.rect.width, s.rect.height), new Avalonia.Rect(r.X + (r.Width - num2) / 2.0, r.Y + (r.Height - num3) / 2.0, num2, num3));
+    }
+}
     protected override void Draw(DrawingContext c, Rect vw) { if (p.Palette == null) return; double u = 1 / Zoom; foreach (var k in p.Palette.cells) { var r = new Rect(k.x * Z, -(k.y + 1) * Z, Z, Z); if (!r.Intersects(vw)) continue; if (k.tile?.Face is { } s) DrawSprite(c, s, r.Deflate(1), pics); else c.DrawRectangle(new Pen(C.Dim, u), r.Deflate(3)); if (k.tile is RuleTile or AnimatedTile) c.FillRectangle(C.Accent, new(r.Right - 9, r.Y + 2, 7, 7)); } if (!chose) return; var (x0, y0, x1, y1) = Chosen; c.DrawRectangle(new Pen(Brushes.Black, 4 * u), new Rect(x0 * Z, -(y1 + 1) * Z, (x1 - x0 + 1) * Z, (y1 - y0 + 1) * Z)); c.DrawRectangle(new Pen(C.Accent, 2.5 * u), new Rect(x0 * Z, -(y1 + 1) * Z, (x1 - x0 + 1) * Z, (y1 - y0 + 1) * Z)); }
 }
 /// Rules of a rule tile as small pictures of its neighbours: tap a square to ask for the same tile, for another one, or for either.
@@ -59,10 +84,434 @@ sealed class RuleInspector : StackPanel {
 }
 /// Moves, adds and removes the corners of a polygon or edge collider on the scene.
 sealed class PointsTool : ISceneTool {
-    readonly long id; readonly Main main; int path = -1, point = -1; bool fresh; Vector3 start; public PointsTool(Main m, Collider2D c) { main = m; id = c.gameObject.fileId; edge = c is EdgeCollider2D; } readonly bool edge; Collider2D C2 => EditorState.All().FirstOrDefault(g => g.fileId == id)?.GetComponents<Collider2D>().FirstOrDefault(c => edge ? c is EdgeCollider2D : c is PolygonCollider2D); public bool For(Collider2D c) => ReferenceEquals(C2, c);
-    static List<Vector2[]> Get(Collider2D c) => c is EdgeCollider2D e ? [e.points] : ((PolygonCollider2D)c).paths; static void Set(Collider2D c, int i, Vector2[] p) { if (c is EdgeCollider2D e) e.points = p; else ((PolygonCollider2D)c).SetPath(i, p); } bool On(Ray r, Collider2D c, out Vector2 l) { l = default; var t = c.transform; if (!new Plane(t.forward, t.position).Raycast(r, out var d)) return false; var q = t.InverseTransformPoint(r.GetPoint(d)); l = new(q.x - c.offset.x, q.y - c.offset.y); return true; }
-    bool ISceneTool.Down(Ray r, float reach) { var c = C2; if (c == null || !On(r, c, out var q)) return false; float s = Mathf.Max(1e-5f, c.Grow()); reach /= s; var ps = Get(c); float best = reach; path = point = -1; fresh = false; for (int i = 0; i < ps.Count; i++) for (int k = 0; k < ps[i].Length; k++) { float d = (ps[i][k] - q).magnitude; if (d < best) { best = d; path = i; point = k; } } if (point < 0) { best = reach; int at = -1; for (int i = 0; i < ps.Count; i++) for (int k = 0; k < ps[i].Length - (edge ? 1 : 0); k++) { var a = ps[i][k]; var e = ps[i][(k + 1) % ps[i].Length] - a; float u = Mathf.Clamp01(Vector2.Dot(q - a, e) / Mathf.Max(e.sqrMagnitude, 1e-9f)), d = (a + e * u - q).magnitude; if (d < best) { best = d; path = i; at = k; } } if (at < 0) return false; EditorState.Begin(L.T("Edit points")); var l = ps[path].ToList(); l.Insert(at + 1, q); Set(C2, path, l.ToArray()); point = at + 1; fresh = true; } else EditorState.Begin(L.T("Edit points")); main.View.Redraw(); return true; }
-    void ISceneTool.Move(Ray r) { var c = C2; if (c == null || point < 0 || !On(r, c, out var q)) return; var p = (Vector2[])Get(c)[path].Clone(); p[point] = main.View.Snap ? new(MathF.Round(q.x * 4) / 4, MathF.Round(q.y * 4) / 4) : q; Set(c, path, p); main.View.Redraw(); } void ISceneTool.Up(bool lost) { EditorState.End(); main.Insp.Refresh(); }
-    public void Delete() { var c = C2; if (c == null || point < 0) return; var p = Get(c)[path]; if (point >= p.Length || p.Length <= (edge ? 2 : 3)) return; EditorState.Do(L.T("Delete"), () => Set(C2, path, p.Where((_, i) => i != point).ToArray())); point = -1; main.View.Redraw(); }
-    void ISceneTool.Draw() { var c = C2; if (c == null) { main.View.Tool2 = null; return; } var ps = Get(c); Gizmos.onTop = true; float z = c.transform.position.z; for (int i = 0; i < ps.Count; i++) for (int k = 0; k < ps[i].Length; k++) { var w = c.World(ps[i][k]); float s = main.View.Unit(new(w.x, w.y, z)) * 7; Gizmos.color = i == path && k == point ? new(1, .85f, .25f) : Color.white; var o = new Vector3(w.x, w.y, z); Gizmos.DrawLine(o + new Vector3(-s, -s, 0), o + new Vector3(s, -s, 0)); Gizmos.DrawLine(o + new Vector3(s, -s, 0), o + new Vector3(s, s, 0)); Gizmos.DrawLine(o + new Vector3(s, s, 0), o + new Vector3(-s, s, 0)); Gizmos.DrawLine(o + new Vector3(-s, s, 0), o + new Vector3(-s, -s, 0)); } Gizmos.onTop = false; }
+    readonly long id; readonly Main main; int path = -1, point = -1;     private Component C2 => EditorState.All().FirstOrDefault((GameObject g) => g.fileId == id)?.GetComponent(kind); 
+      
+    bool ISceneTool.Down(Ray r, float reach)
+{
+    Component c = C2;
+    if (c == null || !On(r, c, out var l))
+    {
+        return false;
+    }
+    reach /= Grow(c);
+    hand = 0;
+    SplineControlPoint sp = Sp;
+    if (sp != null && sp.mode != ShapeTangentMode.Linear)
+    {
+        if ((sp.position + sp.leftTangent - l).magnitude < reach)
+        {
+            hand = 1;
+        }
+        else if ((sp.position + sp.rightTangent - l).magnitude < reach)
+        {
+            hand = 2;
+        }
+        if (hand > 0)
+        {
+            EditorState.Begin(L.T("Edit points"));
+            return true;
+        }
+    }
+    bool flag = Open(c);
+    List<Vector2[]> list = Get(c);
+    float num = reach;
+    path = (point = -1);
+    for (int i = 0; i < list.Count; i++)
+    {
+        for (int j = 0; j < list[i].Length; j++)
+        {
+            float magnitude = (list[i][j] - l).magnitude;
+            if (magnitude < num)
+            {
+                num = magnitude;
+                path = i;
+                point = j;
+            }
+        }
+    }
+    if (point < 0)
+    {
+        num = reach;
+        int num2 = -1;
+        for (int k = 0; k < list.Count; k++)
+        {
+            for (int m = 0; m < list[k].Length - (flag ? 1 : 0); m++)
+            {
+                Vector2 vector = list[k][m];
+                Vector2 vector2 = list[k][(m + 1) % list[k].Length] - vector;
+                float num3 = Mathf.Clamp01(Vector2.Dot(l - vector, vector2) / Mathf.Max(vector2.sqrMagnitude, 1E-09f));
+                float magnitude2 = (vector + vector2 * num3 - l).magnitude;
+                if (magnitude2 < num)
+                {
+                    num = magnitude2;
+                    path = k;
+                    num2 = m;
+                }
+            }
+        }
+        if (num2 < 0)
+        {
+            return false;
+        }
+        EditorState.Begin(L.T("Edit points"));
+        List<Vector2> list2 = list[path].ToList();
+        list2.Insert(num2 + 1, l);
+        Set(C2, path, list2.ToArray());
+        point = num2 + 1;
+    }
+    else
+    {
+        EditorState.Begin(L.T("Edit points"));
+    }
+    main.View.Redraw();
+    return true;
+}
+    void ISceneTool.Move(Ray r)
+{
+    Component c = C2;
+    if (c == null || point < 0 || !On(r, c, out var l))
+    {
+        return;
+    }
+    if (main.View.Snap)
+    {
+        l = new Vector2(MathF.Round(l.x * 4f) / 4f, MathF.Round(l.y * 4f) / 4f);
+    }
+    if (hand > 0)
+    {
+        SplineControlPoint sp = Sp;
+        if (sp != null)
+        {
+            Vector2 vector = l - sp.position;
+            if (hand == 1)
+            {
+                sp.leftTangent = vector;
+                if (sp.mode == ShapeTangentMode.Continuous)
+                {
+                    sp.rightTangent = -vector.normalized * sp.rightTangent.magnitude;
+                }
+            }
+            else
+            {
+                sp.rightTangent = vector;
+                if (sp.mode == ShapeTangentMode.Continuous)
+                {
+                    sp.leftTangent = -vector.normalized * sp.leftTangent.magnitude;
+                }
+            }
+            ((SpriteShapeController)c).RefreshSpriteShape();
+            goto IL_0148;
+        }
+    }
+    Vector2[] array = (Vector2[])Get(c)[path].Clone();
+    array[point] = l;
+    Set(c, path, array);
+    goto IL_0148;
+    IL_0148:
+    main.View.Redraw();
+} void ISceneTool.Up(bool lost) { EditorState.End(); main.Insp.Refresh(); }
+    public void Delete()
+{
+    Component c = C2;
+    if (c == null || point < 0)
+    {
+        return;
+    }
+    Vector2[] p = Get(c)[path];
+    if (point >= p.Length || p.Length <= (Open(c) ? 2 : 3))
+    {
+        return;
+    }
+    EditorState.Do(L.T("Delete"), () =>
+    {
+        Set(C2, path, p.Where((Vector2 _, int i) => i != point).ToArray());
+    });
+    point = -1;
+    main.View.Redraw();
+}
+    void ISceneTool.Draw()
+{
+    Component c = C2;
+    if (c == null)
+    {
+        main.View.Tool2 = null;
+        return;
+    }
+    List<Vector2[]> list = Get(c);
+    Gizmos.onTop = true;
+    Transform t = c.transform;
+    bool flag = !(c is Collider2D);
+    for (int i = 0; i < list.Count; i++)
+    {
+        for (int j = 0; j < list[i].Length; j++)
+        {
+            Vector3 vector = World(c, list[i][j]);
+            if (flag && (j + 1 < list[i].Length || !Open(c)))
+            {
+                Gizmos.color = new Color(1f, 0.85f, 0.25f, 0.7f);
+                Gizmos.DrawLine(vector, World(c, list[i][(j + 1) % list[i].Length]));
+            }
+            Gizmos.color = ((i == path && j == point) ? new Color(1f, 0.85f, 0.25f) : Color.white);
+            Box(vector, 7f);
+        }
+    }
+    SplineControlPoint sp = Sp;
+    if (sp != null && sp.mode != ShapeTangentMode.Linear)
+    {
+        Gizmos.color = new Color(0.4f, 0.8f, 1f);
+        Vector3 a = World(c, sp.position);
+        Vector2[] array = new Vector2[2] { sp.leftTangent, sp.rightTangent };
+        foreach (Vector2 vector2 in array)
+        {
+            Vector3 vector3 = World(c, sp.position + vector2);
+            Gizmos.DrawLine(a, vector3);
+            Box(vector3, 5f);
+        }
+    }
+    Gizmos.onTop = false;
+    void Box(Vector3 o, float n)
+    {
+        float num = main.View.Unit(o) * n;
+        Vector3 vector4 = t.right * num;
+        Vector3 vector5 = t.up * num;
+        Gizmos.DrawLine(o - vector4 - vector5, o + vector4 - vector5);
+        Gizmos.DrawLine(o + vector4 - vector5, o + vector4 + vector5);
+        Gizmos.DrawLine(o + vector4 + vector5, o - vector4 + vector5);
+        Gizmos.DrawLine(o - vector4 + vector5, o - vector4 - vector5);
+    }
+}
+
+    private readonly Type kind;
+
+    private int hand;
+
+    private SplineControlPoint Sp
+    {
+        get
+        {
+            if (!(C2 is SpriteShapeController spriteShapeController) || point < 0 || point >= spriteShapeController.spline.points.Count)
+            {
+                return null;
+            }
+            return spriteShapeController.spline.points[point];
+        }
+    }
+
+    public PointsTool(Main m, Component c)
+    {
+        main = m;
+        id = c.gameObject.fileId;
+        kind = c.GetType();
+    }
+
+    public bool For(Component c)
+    {
+        return (object)C2 == c;
+    }
+
+    public static bool Fits(Component c)
+    {
+        if ((!(c is PolygonCollider2D) && !(c is EdgeCollider2D) && !(c is ShadowCaster2D) && !(c is SpriteShapeController)) || 1 == 0)
+        {
+            if (c is Light2D light2D)
+            {
+                return light2D.lightType == Light2D.LightType.Freeform;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    private static bool Open(Component c)
+    {
+        if (!(c is EdgeCollider2D))
+        {
+            if (c is SpriteShapeController { spline: { } spline })
+            {
+                return spline.isOpenEnded;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    private static Vector2 Off(Component c)
+    {
+        if (!(c is Collider2D collider2D))
+        {
+            return default;
+        }
+        return collider2D.offset;
+    }
+
+    private static float Grow(Component c)
+    {
+        Vector3 lossyScale = c.transform.lossyScale;
+        return Mathf.Max(MathF.Abs(lossyScale.x), MathF.Abs(lossyScale.y), 1E-05f);
+    }
+
+    private static Vector3 World(Component c, Vector2 p)
+    {
+        p += Off(c);
+        return c.transform.TransformPoint(new Vector3(p.x, p.y, 0f));
+    }
+
+    private static List<Vector2[]> Get(Component c)
+    {
+        int num;
+        if (!(c is EdgeCollider2D edgeCollider2D))
+        {
+            if (!(c is PolygonCollider2D { paths: var paths }))
+            {
+                if (!(c is Light2D light2D))
+                {
+                    if (!(c is ShadowCaster2D shadowCaster2D))
+                    {
+                        if (c is SpriteShapeController spriteShapeController)
+                        {
+                            num = 1;
+                            List<Vector2[]> list = new List<Vector2[]>(num);
+                            CollectionsMarshal.SetCount(list, num);
+                            CollectionsMarshal.AsSpan(list)[0] = spriteShapeController.spline.points.Select((SplineControlPoint q) => q.position).ToArray();
+                            return list;
+                        }
+                        return new List<Vector2[]>();
+                    }
+                    num = 1;
+                    List<Vector2[]> list2 = new List<Vector2[]>(num);
+                    CollectionsMarshal.SetCount(list2, num);
+                    CollectionsMarshal.AsSpan(list2)[0] = shadowCaster2D.shapePath;
+                    return list2;
+                }
+                num = 1;
+                List<Vector2[]> list3 = new List<Vector2[]>(num);
+                CollectionsMarshal.SetCount(list3, num);
+                CollectionsMarshal.AsSpan(list3)[0] = light2D.shapePath;
+                return list3;
+            }
+            return paths;
+        }
+        num = 1;
+        List<Vector2[]> list4 = new List<Vector2[]>(num);
+        CollectionsMarshal.SetCount(list4, num);
+        CollectionsMarshal.AsSpan(list4)[0] = edgeCollider2D.points;
+        return list4;
+    }
+
+    private static void Set(Component c, int i, Vector2[] p)
+    {
+        if (!(c is EdgeCollider2D edgeCollider2D))
+        {
+            if (!(c is PolygonCollider2D polygonCollider2D))
+            {
+                if (!(c is Light2D light2D))
+                {
+                    if (!(c is ShadowCaster2D shadowCaster2D))
+                    {
+                        if (!(c is SpriteShapeController spriteShapeController))
+                        {
+                            return;
+                        }
+                        List<SplineControlPoint> points = spriteShapeController.spline.points;
+                        if (p.Length == points.Count + 1)
+                        {
+                            int j;
+                            for (j = 0; j < points.Count && points[j].position == p[j]; j++)
+                            {
+                            }
+                            points.Insert(j, new SplineControlPoint
+                            {
+                                position = p[j],
+                                mode = ShapeTangentMode.Linear
+                            });
+                        }
+                        else if (p.Length == points.Count - 1)
+                        {
+                            int k;
+                            for (k = 0; k < p.Length && points[k].position == p[k]; k++)
+                            {
+                            }
+                            points.RemoveAt(k);
+                        }
+                        else
+                        {
+                            for (int l = 0; l < p.Length; l++)
+                            {
+                                points[l].position = p[l];
+                            }
+                        }
+                        spriteShapeController.RefreshSpriteShape();
+                    }
+                    else
+                    {
+                        shadowCaster2D.shapePath = p;
+                    }
+                }
+                else
+                {
+                    light2D.shapePath = p;
+                }
+            }
+            else
+            {
+                polygonCollider2D.SetPath(i, p);
+            }
+        }
+        else
+        {
+            edgeCollider2D.points = p;
+        }
+    }
+
+    public static void Seed(Component c)
+    {
+        if (c is ShadowCaster2D { shapePath: { } shapePath } shadowCaster2D && shapePath.Length == 0)
+        {
+            shadowCaster2D.shapePath = shadowCaster2D.Outlines().FirstOrDefault() ?? new Vector2[4]
+            {
+                new Vector2(-0.5f, -0.5f),
+                new Vector2(0.5f, -0.5f),
+                new Vector2(0.5f, 0.5f),
+                new Vector2(-0.5f, 0.5f)
+            };
+        }
+    }
+
+    private bool On(Ray r, Component c, out Vector2 l)
+    {
+        l = default;
+        Transform transform = c.transform;
+        if (!new Plane(transform.forward, transform.position).Raycast(r, out var t))
+        {
+            return false;
+        }
+        Vector3 vector = transform.InverseTransformPoint(r.GetPoint(t));
+        l = new Vector2(vector.x, vector.y) - Off(c);
+        return true;
+    }
+
+    public void Bend(ShapeTangentMode m)
+    {
+        if (Sp == null)
+        {
+            Ui.Toast(L.T("Tap a point first"));
+            return;
+        }
+        EditorState.Do(L.T("Edit points"), () =>
+        {
+            SpriteShapeController spriteShapeController = (SpriteShapeController)C2;
+            List<SplineControlPoint> points = spriteShapeController.spline.points;
+            SplineControlPoint splineControlPoint = points[point];
+            if (splineControlPoint.mode == ShapeTangentMode.Linear && m != ShapeTangentMode.Linear)
+            {
+                Vector2 position = points[(point + points.Count - 1) % points.Count].position;
+                Vector2 vector = (points[(point + 1) % points.Count].position - position) / 5f;
+                splineControlPoint.leftTangent = -vector;
+                splineControlPoint.rightTangent = vector;
+            }
+            splineControlPoint.mode = m;
+            spriteShapeController.RefreshSpriteShape();
+        });
+        main.View.Redraw();
+    }
 }

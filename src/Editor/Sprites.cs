@@ -1,4 +1,4 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Media.Imaging; using Avalonia.Threading; using Star3D;
+using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Media.Imaging; using Avalonia.Threading; using Star3D; using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Text.Json.Nodes; using System.Text.RegularExpressions; using System.Threading.Tasks;
 namespace Star3D.Editor; using Grid = Avalonia.Controls.Grid;
 using Rect = Avalonia.Rect; using V2 = Star3D.Vector2;
 /// A page with a bar on top, a canvas to work on and settings beside it or below it, whichever fits the screen.
@@ -15,9 +15,87 @@ abstract class SplitPage : UserControl {
 sealed class SpritePage : SplitPage {
     readonly string rel; readonly Texture2D tex; SpriteSheet sheet; readonly SheetView view; readonly List<string> undo = new(), redo = new(); string state; readonly Btn undoB, redoB, applyB, cutB, drawB, trimB, modeB; internal int Selected = -1; internal int Mode; internal bool Drawing; internal Texture2D Tex => tex; internal SpriteSheet Sheet => sheet; internal SpriteRect Sel => Selected >= 0 && Selected < sheet.sprites.Count ? sheet.sprites[Selected] : null; internal (int shape, int point) Point = (-1, -1); float detail = .5f;
     static readonly string[] modes = ["Sprites", "Outline", "Physics shape"]; internal List<V2[]> Shapes => Sel == null ? null : Mode == 1 ? Sel.outline : Sel.physicsShape;
-    public SpritePage(Main m, string rel) : base(m) { this.rel = rel; tex = (Texture2D)Assets.Get(Project.Current.GuidOf(rel)); sheet = tex.sheet?.Clone() ?? new(); if (sheet.mode == SpriteImportMode.Single) { if (sheet.sprites.Count == 0) sheet.sprites.Add(new() { id = "0" }); sheet.sprites = [sheet.sprites[0]]; sheet.sprites[0].name = tex.name; sheet.sprites[0].rect = new(0, 0, tex.width, tex.height); Selected = 0; } state = Str(); view = new(this, rel);
-        undoB = new Btn("undo-2", null, () => Step(undo, redo), tip: L.T("Undo")); redoB = new Btn("redo-2", null, () => Step(redo, undo), tip: L.T("Redo")); applyB = new Btn("check", L.T("Apply"), Apply, true); cutB = new Btn("scissors", null, SliceSheet, tip: L.T("Slice")); drawB = new Btn("square-dashed", null, () => { Drawing = !Drawing; Paint(); }, tip: L.T("Draw a sprite")); trimB = new Btn("crop", null, () => { if (Sel is { } s) Do(() => s.rect = SpriteTools.Trim(tex, s.rect)); }, tip: L.T("Trim")); modeB = null; modeB = new Btn("chevron-down", L.T(modes[0]), () => Ui.Menu(modeB, modes.Select((n, i) => new MenuItem2(L.T(n), () => { Mode = i; Drawing = false; Point = (-1, -1); Fill(); Fit(); }, null, Mode == i)).ToArray(), L.T("Edit")), back: C.Raised, tip: L.T("Edit"));
-        Start(new Bar().Pin(new Btn("arrow-left", null, () => main.ClosePage(), tip: L.T("Back")), applyB, modeB).With(cutB, drawB, trimB, undoB, redoB, new Btn("focus", null, Fit, tip: L.T("Focus"))), view); Fill(); }
+    public SpritePage(Main m, string rel)
+    : base(m)
+{
+    this.rel = rel;
+    tex = (Texture2D)Assets.Get(Project.Current.GuidOf(rel));
+    if (tex.importScale != 1f)
+    {
+        TextureImport textureImport = TextureImport.Of(Project.Current.Info(rel));
+        textureImport.maxSize = 8192;
+        textureImport.compression = TextureCompression.None;
+        Texture2D texture2D = (Texture2D)textureImport.Make(Project.Current.Read(rel), Project.Current.Info(rel));
+        texture2D.name = tex.name;
+        texture2D.guid = tex.guid;
+        tex = texture2D;
+    }
+    sheet = tex.sheet?.Clone() ?? new SpriteSheet();
+    if (sheet.mode == SpriteImportMode.Single)
+    {
+        if (sheet.sprites.Count == 0)
+        {
+            sheet.sprites.Add(new SpriteRect
+            {
+                id = "0"
+            });
+        }
+        SpriteSheet spriteSheet = sheet;
+        int num = 1;
+        List<SpriteRect> list = new List<SpriteRect>(num);
+        CollectionsMarshal.SetCount(list, num);
+        CollectionsMarshal.AsSpan(list)[0] = sheet.sprites[0];
+        spriteSheet.sprites = list;
+        sheet.sprites[0].name = tex.name;
+        sheet.sprites[0].rect = new Star3D.Rect(0f, 0f, tex.width, tex.height);
+        Selected = 0;
+    }
+    state = Str();
+    view = new SheetView(this, rel);
+    undoB = new Btn("undo-2", null, () =>
+    {
+        Step(undo, redo);
+    }, primary: false, danger: false, L.T("Undo"));
+    redoB = new Btn("redo-2", null, () =>
+    {
+        Step(redo, undo);
+    }, primary: false, danger: false, L.T("Redo"));
+    applyB = new Btn("check", L.T("Apply"), Apply, primary: true);
+    cutB = new Btn("scissors", null, SliceSheet, primary: false, danger: false, L.T("Slice"));
+    drawB = new Btn("square-dashed", null, () =>
+    {
+        Drawing = !Drawing;
+        Paint();
+    }, primary: false, danger: false, L.T("Draw a sprite"));
+    trimB = new Btn("crop", null, () =>
+    {
+        SpriteRect s = Sel;
+        if (s != null)
+        {
+            Do(() =>
+            {
+                s.rect = SpriteTools.Trim(tex, s.rect, 8);
+            });
+        }
+    }, primary: false, danger: false, L.T("Trim"));
+    modeB = null;
+    modeB = new Btn("chevron-down", L.T(modes[0]), () =>
+    {
+        Ui.Menu(modeB, modes.Select((string n, int i) => new MenuItem2(L.T(n), () =>
+        {
+            Mode = i;
+            Drawing = false;
+            Point = (shape: -1, point: -1);
+            Fill();
+            Fit();
+        }, null, Mode == i)).ToArray(), L.T("Edit"));
+    }, primary: false, danger: false, back: C.Raised, tip: L.T("Edit"));
+    Start(new Bar().Pin(new Btn("arrow-left", null, () =>
+    {
+        main.ClosePage();
+    }, primary: false, danger: false, L.T("Back")), applyB, modeB).With(cutB, drawB, trimB, undoB, redoB, new Btn("focus", null, Fit, primary: false, danger: false, L.T("Focus"))), view);
+    Fill();
+}
     void Fit() { if (Mode > 0 && Sel is { } s) view.Fit(new(s.rect.x, tex.height - s.rect.yMax, s.rect.width, s.rect.height)); else view.Fit(new(0, 0, tex.width, tex.height)); } protected override void Fitted() => Fit(); string Str() => Json.Block(sheet, _ => null).ToJsonString();
     internal void Do(Action a) { a(); Keep(); Fill(); } internal void Keep() { var n = Str(); if (n == state) return; undo.Add(state); if (undo.Count > 80) undo.RemoveAt(0); redo.Clear(); state = n; Changed = true; Paint(); } void Step(List<string> a, List<string> b) { if (a.Count == 0) return; b.Add(state); state = a[^1]; a.RemoveAt(a.Count - 1); sheet = new(); Json.Read(System.Text.Json.Nodes.JsonNode.Parse(state), sheet, (_, _) => null); if (Selected >= sheet.sprites.Count) Selected = -1; Point = (-1, -1); Changed = true; Fill(); }
     internal void Paint() { undoB.Off = undo.Count == 0; redoB.Off = redo.Count == 0; applyB.Off = !Changed; bool multi = sheet.mode == SpriteImportMode.Multiple; cutB.Off = drawB.Off = !multi || Mode != 0; trimB.Off = Sel == null || !multi || Mode != 0; drawB.Selected = Drawing; modeB.Label.Text = L.T(modes[Mode]); bar.InvalidateMeasure(); view.InvalidateVisual(); }
@@ -47,7 +125,20 @@ sealed class SpritePage : SplitPage {
 /// The picture with the sprites marked on it. Heights are flipped, because pictures count from the top here and from the bottom in the engine.
 sealed class SheetView : GraphView {
     readonly SpritePage p; readonly Bitmap pic; readonly int W, H; protected override double Most => 48; protected override double Least => .02; V2? from; Star3D.Rect fresh; Star3D.Rect start; Vector4 b0; V2 pv0; V2 acc;
-    public SheetView(SpritePage p, string rel) { this.p = p; W = p.Tex.width; H = p.Tex.height; try { pic = new Bitmap(Project.Current.Full(rel)); } catch (Exception) { } RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None); }
+    public SheetView(SpritePage p, string rel)
+{
+    this.p = p;
+    W = p.Tex.width;
+    H = p.Tex.height;
+    try
+    {
+        pic = Thumbs.Whole(rel);
+    }
+    catch (Exception)
+    {
+    }
+    RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
+}
     Rect R(Star3D.Rect r) => new(r.x, H - r.y - r.height, r.width, r.height); record Grip(string kind, int i); Point Piv(SpriteRect s) { var v = s.Pivot; return new(s.rect.x + v.x * s.rect.width, H - s.rect.y - v.y * s.rect.height); } Point Px(SpriteRect s, V2 v) => new(s.rect.x + v.x, H - s.rect.y - v.y);
     IEnumerable<(Grip g, Point at)> Grips() { if (p.Sel is not { } s) yield break; if (p.Mode == 0) { var r = R(s.rect); if (s.border != Vector4.zero) { yield return (new("border", 0), new(r.X + s.border.x, r.Center.Y)); yield return (new("border", 1), new(r.Center.X, r.Bottom - s.border.y)); yield return (new("border", 2), new(r.Right - s.border.z, r.Center.Y)); yield return (new("border", 3), new(r.Center.X, r.Y + s.border.w)); } yield return (new("pivot", 0), Piv(s)); if (p.Sheet.mode == SpriteImportMode.Multiple) for (int i = 0; i < 9; i++) if (i != 4) yield return (new("size", i), new(r.X + r.Width * (i % 3) / 2, r.Y + r.Height * (i / 3) / 2)); } else for (int k = 0; k < p.Shapes.Count; k++) for (int i = 0; i < p.Shapes[k].Length; i++) yield return (new("point", k * 100000 + i), Px(s, p.Shapes[k][i])); }
     protected override object Hit(Point g, double reach) { if (p.Drawing) return "new"; reach = Math.Max(reach, 10 / zoom); Grip best = null; double bd = reach; foreach (var (k, at) in Grips()) { double d = ((Vector)(at - g)).Length; if (d < bd) { bd = d; best = k; } } if (best != null) return best; if (p.Mode == 0) { int n = -1; double a = double.MaxValue; for (int i = 0; i < p.Sheet.sprites.Count; i++) { var r = R(p.Sheet.sprites[i].rect); if (r.Contains(g) && r.Width * r.Height < a) { a = r.Width * r.Height; n = i; } } return n < 0 ? null : n == p.Selected && p.Sheet.mode == SpriteImportMode.Multiple ? new Grip("move", n) : n; }

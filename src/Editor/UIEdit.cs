@@ -1,5 +1,5 @@
-using System.Reflection; using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using Star3D.Events; using Star3D.EventSystems; using Star3D.UI; using TMPro;
-namespace Star3D.Editor;
+using System.Reflection; using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using Star3D.Events; using Star3D.EventSystems; using Star3D.UI; using TMPro; using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Text; using System.Text.Json.Nodes; using System.Text.RegularExpressions; using Avalonia.VisualTree; using Star3D.AI; using Star3D.AddressableAssets; using Star3D.Animations; using Star3D.Animations.Rigging; using Star3D.Audio; using Star3D.Cinema; using Star3D.InputSystem; using Star3D.InputSystem.OnScreen; using Star3D.Localization; using Star3D.Localization.Tables; using Star3D.Playables; using Star3D.ProBuilder; using Star3D.Rendering; using Star3D.Rendering.Universal; using Star3D.Splines; using Star3D.Tilemaps; using Star3D.Timeline; using Star3D.U2D; using Star3D.U2D.Animation; using Star3D.UIElements; using Star3D.Video; using UnityEditor; using System.Collections.Concurrent; using System.Diagnostics; using Avalonia.OpenGL; using Avalonia.OpenGL.Controls; using Avalonia.Rendering;
+namespace Star3D.Editor; using Key = Avalonia.Input.Key;
 using Grid = Avalonia.Controls.Grid; using Color = Star3D.Color; using Rect = Avalonia.Rect; using PA = Avalonia.Point; using Canvas = Star3D.Canvas; using Image = Star3D.UI.Image; using Object = Star3D.Object; using Navigation = Star3D.UI.Navigation; using Transform = Star3D.Transform;
 /// Makes canvas objects with everything they need around them.
 static class UiOps {
@@ -22,7 +22,90 @@ sealed partial class SceneView {
     public bool Holds; bool Rects => Tool == Tool.Rect && Preview == null && Chosen != null; static readonly Color anchorC = new(1, .78f, .25f), guideC = new(1, .3f, .75f); readonly List<(Vector3, Vector3)> guides = new();
     static Vector3 Lerp4(Vector3[] c, float x, float y) => Vector3.Lerp(Vector3.Lerp(c[0], c[3], x), Vector3.Lerp(c[1], c[2], x), y);
     Vector3 HandleSpot(RectTransform r, int i) { r.GetWorldCorners(w4); switch (i) { case < 4: return w4[i]; case < 8: return (w4[i - 4] + w4[(i - 3) % 4]) / 2; case 8: return Lerp4(w4, .5f, .5f); case 9: return r.position; default: { if (r.parent is not RectTransform p) return default; var mn = r.anchorMin; var mx = r.anchorMax; p.GetWorldCorners(w4); if (i == 14) return Lerp4(w4, (mn.x + mx.x) / 2, (mn.y + mx.y) / 2); int k = i - 10; float x = k is 0 or 1 ? mn.x : mx.x, y = k is 0 or 3 ? mn.y : mx.y; var q = Lerp4(w4, x, y); float o = Unit(q) * 11; return q + p.rotation * new Vector3(k is 0 or 1 ? -o : o, k is 0 or 3 ? -o : o, 0); } } }
-    int RectAt(PA at, bool touch) { var r = Chosen; double reach = touch ? 26 : 11; r.GetWorldCorners(w4); var s = w4.Select(p => Screen(p)).ToArray(); if (s.Any(p => p == null)) return -1; double wide = Math.Min(Len(s[0].Value, s[3].Value), Len(s[0].Value, s[1].Value)); bool inside = RayAt(at) is var ray && new Plane(r.forward, r.position).Raycast(ray, out var d) && r.rect.Contains((Vector2)r.InverseTransformPoint(ray.GetPoint(d))); double near = inside ? Math.Min(reach, wide / 3.2) : reach; int best = -1; double bd = near; for (int i = 0; i < 4; i++) { double l = Len(at, s[i].Value); if (l < bd) { bd = l; best = i; } } if (best >= 0) return best; if (Holds && r.parent is RectTransform) { bd = Math.Min(reach, 18); for (int i = 10; i < 15; i++) if (Screen(HandleSpot(r, i)) is { } q && Len(at, q) is var l && l < bd) { bd = l; best = i; } if (best >= 0 && !(inside && wide < 90)) return best; best = -1; } if (Holds && Screen(r.position) is { } pv && Len(at, pv) < Math.Min(reach * .6, wide / 5)) return 9; bd = near; for (int i = 0; i < 4; i++) { double l = SegDist(at, s[i].Value, s[(i + 1) % 4].Value); if (l < bd) { bd = l; best = 4 + i; } } return best >= 0 ? best : inside ? 8 : -1; }
+    private int RectAt(Point at, bool touch)
+{
+    RectTransform chosen = Chosen;
+    double num = (touch ? 26 : 11);
+    chosen.GetWorldCorners(w4);
+    Point?[] array = w4.Select((Vector3 p) => Screen(p)).ToArray();
+    if (array.Any((Point? p) => !p.HasValue))
+    {
+        return -1;
+    }
+    double num2 = Math.Min(Len(array[0].Value, array[3].Value), Len(array[0].Value, array[1].Value));
+    Ray r = RayAt(at);
+    bool flag = new Plane(chosen.forward, chosen.position).Raycast(r, out var t) && chosen.rect.Contains((Vector2)chosen.InverseTransformPoint(r.GetPoint(t)));
+    double num3 = (flag ? Math.Min(num, num2 / 3.2) : num);
+    int num4 = -1;
+    double num5 = num3;
+    for (int num6 = 0; num6 < 4; num6++)
+    {
+        double num7 = Len(at, array[num6].Value);
+        if (num7 < num5)
+        {
+            num5 = num7;
+            num4 = num6;
+        }
+    }
+    if (num4 >= 0)
+    {
+        return num4;
+    }
+    if (Holds && chosen.parent is RectTransform)
+    {
+        num5 = Math.Min(num, 18.0);
+        for (int num8 = 10; num8 < 15; num8++)
+        {
+            Point? point = Screen(HandleSpot(chosen, num8));
+            if (point.HasValue)
+            {
+                Point valueOrDefault = point.GetValueOrDefault();
+                double num9 = Len(at, valueOrDefault);
+                if (num9 < num5)
+                {
+                    num5 = num9;
+                    num4 = num8;
+                }
+            }
+        }
+        if (num4 >= 0 && (!flag || !(num2 < 90.0)))
+        {
+            return num4;
+        }
+        num4 = -1;
+    }
+    if (Holds)
+    {
+        Point? point = Screen(chosen.position);
+        if (point.HasValue)
+        {
+            Point valueOrDefault2 = point.GetValueOrDefault();
+            if (Len(at, valueOrDefault2) < Math.Min(num * 0.6, num2 / 5.0))
+            {
+                return 9;
+            }
+        }
+    }
+    num5 = num3;
+    for (int num10 = 0; num10 < 4; num10++)
+    {
+        double num11 = SegDist(at, array[num10].Value, array[(num10 + 1) % 4].Value);
+        if (num11 < num5)
+        {
+            num5 = num11;
+            num4 = 4 + num10;
+        }
+    }
+    if (num4 < 0)
+    {
+        if (!flag)
+        {
+            return -1;
+        }
+        return 8;
+    }
+    return num4;
+}
     void RectMarks() { foreach (var c in Canvas.all) if (c.isRootCanvas && !c.gameObject.editorHidden) { ((RectTransform)c.transform).GetWorldCorners(w4); Edge([w4[0], w4[3], w4[2], w4[1]], new(.45f, .75f, 1, .95f), false); } foreach (var g in EditorState.TopSelection) if (g.transform is RectTransform r) { r.GetWorldCorners(w4); Gizmos.onTop = true; Gizmos.color = pick; for (int i = 0; i < 4; i++) Gizmos.DrawLine(w4[i], w4[(i + 1) % 4]); Gizmos.onTop = false; }
         if (!Rects || tool2 != null) return; var t = Chosen; Gizmos.onTop = true; t.GetWorldCorners(w4); float fit = Math.Min((w4[3] - w4[0]).magnitude, (w4[1] - w4[0]).magnitude) / Unit(t.position) * .3f; void Dot(int i, float px, Color c, bool round = false) { px = Mathf.Clamp(fit, 4, px); var p = HandleSpot(t, i); Gizmos.color = grab == 100 + i ? hot : c; Gizmos.DrawMesh(Mesh.Builtin(round ? PrimitiveType.Sphere : PrimitiveType.Cube), p, t.rotation, Vector3.one * (Unit(p) * px)); } if (t.parent is RectTransform pr) { pr.GetWorldCorners(w4); Gizmos.color = new(.6f, .65f, .72f, .7f); for (int i = 0; i < 4; i++) Gizmos.DrawLine(w4[i], w4[(i + 1) % 4]); if (Holds) for (int i = 10; i < 14; i++) { var tip = i - 10; var mn = t.anchorMin; var mx = t.anchorMax; pr.GetWorldCorners(w4); var q = Lerp4(w4, tip is 0 or 1 ? mn.x : mx.x, tip is 0 or 3 ? mn.y : mx.y); var o = HandleSpot(t, i); var side = pr.rotation * new Vector3((o - q).y, -(o - q).x) * .5f; Gizmos.color = grab == 100 + i || grab == 114 ? hot : anchorC; Gizmos.DrawLine(q, o + side); Gizmos.DrawLine(q, o - side); Gizmos.DrawLine(o + side, o - side); } } for (int i = 0; i < 4; i++) Dot(i, 11, Color.white); for (int i = 4; i < 8; i++) Dot(i, 7, Color.white); Dot(9, Holds ? 13 : 6, new(.35f, .6f, 1), true); Gizmos.color = guideC; foreach (var (a, b) in guides) Gizmos.DrawLine(a, b); Gizmos.onTop = false; }
     (RectTransform r, Vector2 ap, Vector2 sd, Vector2 size, Vector2 mn, Vector2 mx, Vector2 pv, Vector3 lp)[] rects; Vector2 from; Vector2 OnParent(PA at, RectTransform r) { var ray = RayAt(at); if (!new Plane(r.forward, r.position).Raycast(ray, out var d)) return from; var w = ray.GetPoint(d); return r.parent == null ? w : r.parent.InverseTransformPoint(w); }
@@ -56,7 +139,476 @@ sealed partial class InspectorPanel {
         Line(sx ? Num("Right", r => -r.offsetMax.x, (r, v) => r.offsetMax = r.offsetMax with { x = -v }, DrivenTransformProperties.SizeDeltaX) : Num("Width", r => r.sizeDelta.x, (r, v) => r.sizeDelta = r.sizeDelta with { x = v }, DrivenTransformProperties.SizeDeltaX), sy ? Num("Bottom", r => r.offsetMin.y, (r, v) => r.offsetMin = r.offsetMin with { y = v }, DrivenTransformProperties.SizeDeltaY) : Num("Height", r => r.sizeDelta.y, (r, v) => r.sizeDelta = r.sizeDelta with { y = v }, DrivenTransformProperties.SizeDeltaY));
         Slot V(string n, Func<RectTransform, Vector2> get, Action<RectTransform, Vector2> put) => new(() => all.Select(r => (object)get(r)), (v, _) => { bool b0 = a.anchorMin.x != a.anchorMax.x, b1 = a.anchorMin.y != a.anchorMax.y; foreach (var r in all) put(r, (Vector2)v); EditorState.Touch(); main.View.Redraw(); if (b0 != (a.anchorMin.x != a.anchorMax.x) || b1 != (a.anchorMin.y != a.anchorMax.y)) Dispatcher.UIThread.Post(Build); }, typeof(Vector2), null, n); static Vector2 C01(Vector2 v) => new(Mathf.Clamp01(v.x), Mathf.Clamp01(v.y)); if ((a.driven & DrivenTransformProperties.Anchors) == 0) { into.Children.Add(Make(L.T("Anchor min"), V("Anchors", r => r.anchorMin, (r, v) => { v = C01(v); r.SetAnchorsInPlace(v, new(Math.Max(v.x, r.anchorMax.x), Math.Max(v.y, r.anchorMax.y))); }))); into.Children.Add(Make(L.T("Anchor max"), V("Anchors", r => r.anchorMax, (r, v) => { v = C01(v); r.SetAnchorsInPlace(new(Math.Min(v.x, r.anchorMin.x), Math.Min(v.y, r.anchorMin.y)), v); }))); } if ((a.driven & DrivenTransformProperties.Pivot) == 0) into.Children.Add(Make(L.T("Pivot"), V("Pivot", r => r.pivot, (r, v) => r.SetPivotInPlace(v)))); Fields(into, all, typeof(Transform), "Rect Transform", n => n != "localPosition"); }
     /// Rows that mean nothing with the other values as they are.
-    static bool Idle(object o, string f) { switch (o) { case Light l: return f == "range" && l.type == LightType.Directional || f is "spotAngle" or "innerSpotAngle" && l.type != LightType.Spot || f == "cookie" && l.type == LightType.Point || f == "cookieSize" && (l.type != LightType.Directional || l.cookie == null) || f == "drawHalo" && l.type == LightType.Directional || f == "haloSize" && (!l.drawHalo || l.type == LightType.Directional) || f == "shadowStrength" && l.shadows == LightShadows.None || f == "bakedShadowRadius" && l.lightmapBakeType == LightmapBakeType.Realtime; case VisualEffect v: return f is "groundHeight" or "bounce" && !v.ground || f is "turbulenceSize" or "turbulenceSpeed" && v.turbulence == 0 || f == "attraction" && v.attractor == null || f == "ground" && v.localSpace || f == "shapeSize" && v.shape == VfxShape.Point || f is "materialsList" or "shadowCastingMode" or "receiveShadows"; case FlareElement e: return f == "picture" && e.shape != FlareShape.Picture; case Cloth c: return f == "groundHeight" && !c.ground; case Canvas c: return f == "planeDistance" && c.renderMode != RenderMode.ScreenSpaceCamera || f == "worldCamera" && c.renderMode == RenderMode.ScreenSpaceOverlay || f == "pixelPerfect" && c.renderMode == RenderMode.WorldSpace || f == "overrideSorting" && c.isRootCanvas; case CanvasScaler s: return f switch { "scaleFactor" => s.uiScaleMode != CanvasScaler.ScaleMode.ConstantPixelSize, "referenceResolution" or "screenMatchMode" => s.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize, "matchWidthOrHeight" => s.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize || s.screenMatchMode != 0, "physicalUnit" or "fallbackScreenDPI" or "defaultSpriteDPI" => s.uiScaleMode != CanvasScaler.ScaleMode.ConstantPhysicalSize, _ => false }; case Image i: return f switch { "fillMethod" or "fillAmount" => i.type != Image.Type.Filled, "fillOrigin" => i.type != Image.Type.Filled, "fillClockwise" => i.type != Image.Type.Filled || i.fillMethod < Image.FillMethod.Radial90, "fillCenter" or "pixelsPerUnitMultiplier" => i.type is not (Image.Type.Sliced or Image.Type.Tiled), "preserveAspect" => i.type is Image.Type.Sliced or Image.Type.Tiled, "useSpriteMesh" => i.type != Image.Type.Simple, _ => false }; case TMP_Text t: return f is "fontSizeMin" or "fontSizeMax" && !t.enableAutoSizing || f == "colorGradient" && !t.enableVertexGradient || f == "fontSize" && t.enableAutoSizing; case Text t: return f is "resizeTextMinSize" or "resizeTextMaxSize" && !t.resizeTextForBestFit; case Selectable s: return f == "colors" && s.transition != Selectable.Transition.ColorTint || f == "spriteState" && s.transition != Selectable.Transition.SpriteSwap || f == "animationTriggers" && s.transition != Selectable.Transition.Animation || o is InputFieldBase n && (f is "inputType" or "keyboardType" or "characterValidation" && n.contentType != InputFieldBase.ContentType.Custom || f == "caretColor" && !n.customCaretColor || f == "asteriskChar" && n.contentType is not (InputFieldBase.ContentType.Password or InputFieldBase.ContentType.Pin or InputFieldBase.ContentType.Custom)); case GridLayoutGroup g: return f == "constraintCount" && g.constraint == GridLayoutGroup.Constraint.Flexible; case ScrollRect s: return f == "elasticity" && s.movementType != ScrollRect.MovementType.Elastic || f == "decelerationRate" && !s.inertia || f.StartsWith("horizontalScrollbar") && f != "horizontalScrollbar" && s.horizontalScrollbar == null || f.StartsWith("verticalScrollbar") && f != "verticalScrollbar" && s.verticalScrollbar == null; case Star3D.AI.NavMeshObstacle b: return f == (b.shape == Star3D.AI.NavMeshObstacleShape.Box ? "radius" : "size") || f == "height" && b.shape == Star3D.AI.NavMeshObstacleShape.Box || f is "carvingMoveThreshold" or "carvingTimeToStationary" or "carveOnlyStationary" && !b.carving; case Star3D.AI.NavMeshSurface b: return f is "size" or "center" && b.collectObjects != Star3D.AI.CollectObjects.Volume || f == "voxelSize" && !b.overrideVoxelSize || f == "tileSize" && !b.overrideTileSize; case Star3D.Video.VideoPlayer b: return f == "url" && b.source != Star3D.Video.VideoSource.Url || f == "clip" && b.source == Star3D.Video.VideoSource.Url || f == "targetTexture" && b.renderMode != Star3D.Video.VideoRenderMode.RenderTexture || f is "targetCamera" or "targetCameraAlpha" && b.renderMode is not (Star3D.Video.VideoRenderMode.CameraFarPlane or Star3D.Video.VideoRenderMode.CameraNearPlane) || f is "targetMaterialRenderer" or "targetMaterialProperty" && b.renderMode != Star3D.Video.VideoRenderMode.MaterialOverride; case ProBuilder.ProBuilderShape b: return !ProBuilder.ProBuilderShape.Uses(b.shape, f); case ParticleSystem.ShapeModule b: { var k = b.shapeType; bool round = k is ParticleSystemShapeType.Cone or ParticleSystemShapeType.Sphere or ParticleSystemShapeType.SphereShell or ParticleSystemShapeType.Hemisphere or ParticleSystemShapeType.Circle; return f is "mesh" or "meshRenderer" or "useMeshColors" && !k.ToString().Contains("Mesh") || f == "angle" && !k.ToString().Contains("Cone") || f == "length" && !k.ToString().Contains("Cone"); } case Navigation nv: return f.StartsWith("selectOn") && nv.mode != Navigation.Mode.Explicit || f == "wrapAround" && nv.mode is Navigation.Mode.None or Navigation.Mode.Explicit; } return false; }
+    private static bool Idle(object o, string f)
+{
+    if (!(o is Material material))
+    {
+        bool flag;
+        if (!(o is Camera camera))
+        {
+            if (!(o is Light2D light2D))
+            {
+                if (!(o is ArticulationBody articulationBody))
+                {
+                    if (!(o is PanelSettings panelSettings))
+                    {
+                        if (!(o is PlayerInputManager playerInputManager))
+                        {
+                            if (!(o is Light light))
+                            {
+                                if (!(o is VisualEffect visualEffect))
+                                {
+                                    if (!(o is FlareElement flareElement))
+                                    {
+                                        if (!(o is Cloth cloth))
+                                        {
+                                            if (!(o is Canvas canvas))
+                                            {
+                                                if (!(o is CanvasScaler canvasScaler))
+                                                {
+                                                    if (!(o is Star3D.UI.Image image))
+                                                    {
+                                                        if (!(o is TMP_Text tMP_Text))
+                                                        {
+                                                            if (!(o is Text text))
+                                                            {
+                                                                if (!(o is Selectable selectable))
+                                                                {
+                                                                    if (!(o is GridLayoutGroup gridLayoutGroup))
+                                                                    {
+                                                                        if (!(o is ScrollRect scrollRect))
+                                                                        {
+                                                                            if (!(o is NavMeshObstacle navMeshObstacle))
+                                                                            {
+                                                                                if (!(o is NavMeshSurface navMeshSurface))
+                                                                                {
+                                                                                    if (!(o is VideoPlayer videoPlayer))
+                                                                                    {
+                                                                                        if (!(o is ProBuilderShape proBuilderShape))
+                                                                                        {
+                                                                                            if (!(o is ParticleSystem.ShapeModule { shapeType: var shapeType }))
+                                                                                            {
+                                                                                                if (o is Navigation navigation)
+                                                                                                {
+                                                                                                    if (!f.StartsWith("selectOn") || navigation.mode == Navigation.Mode.Explicit)
+                                                                                                    {
+                                                                                                        if (f == "wrapAround")
+                                                                                                        {
+                                                                                                            Navigation.Mode mode = navigation.mode;
+                                                                                                            return mode == Navigation.Mode.None || mode == Navigation.Mode.Explicit;
+                                                                                                        }
+                                                                                                        return false;
+                                                                                                    }
+                                                                                                    return true;
+                                                                                                }
+                                                                                                return false;
+                                                                                            }
+                                                                                            switch (shapeType)
+                                                                                            {
+                                                                                            case ParticleSystemShapeType.Cone:
+                                                                                            case ParticleSystemShapeType.Sphere:
+                                                                                            case ParticleSystemShapeType.SphereShell:
+                                                                                            case ParticleSystemShapeType.Hemisphere:
+                                                                                            case ParticleSystemShapeType.Circle:
+                                                                                                flag = true;
+                                                                                                break;
+                                                                                            default:
+                                                                                                flag = false;
+                                                                                                break;
+                                                                                            }
+                                                                                            switch (f)
+                                                                                            {
+                                                                                            case "mesh":
+                                                                                            case "meshRenderer":
+                                                                                            case "useMeshColors":
+                                                                                                if (!shapeType.ToString().Contains("Mesh"))
+                                                                                                {
+                                                                                                    break;
+                                                                                                }
+                                                                                                goto default;
+                                                                                            default:
+                                                                                                if (!(f == "angle") || shapeType.ToString().Contains("Cone"))
+                                                                                                {
+                                                                                                    if (f == "length")
+                                                                                                    {
+                                                                                                        return !shapeType.ToString().Contains("Cone");
+                                                                                                    }
+                                                                                                    return false;
+                                                                                                }
+                                                                                                break;
+                                                                                            }
+                                                                                            return true;
+                                                                                        }
+                                                                                        return !ProBuilderShape.Uses(proBuilderShape.shape, f);
+                                                                                    }
+                                                                                    if ((!(f == "url") || videoPlayer.source == VideoSource.Url) && (!(f == "clip") || videoPlayer.source != VideoSource.Url) && (!(f == "targetTexture") || videoPlayer.renderMode == VideoRenderMode.RenderTexture))
+                                                                                    {
+                                                                                        if (f == "targetCamera" || f == "targetCameraAlpha")
+                                                                                        {
+                                                                                            VideoRenderMode renderMode = videoPlayer.renderMode;
+                                                                                            if (renderMode != VideoRenderMode.CameraFarPlane && renderMode != VideoRenderMode.CameraNearPlane)
+                                                                                            {
+                                                                                                goto IL_1324;
+                                                                                            }
+                                                                                        }
+                                                                                        if (f == "targetMaterialRenderer" || f == "targetMaterialProperty")
+                                                                                        {
+                                                                                            return videoPlayer.renderMode != VideoRenderMode.MaterialOverride;
+                                                                                        }
+                                                                                        return false;
+                                                                                    }
+                                                                                    goto IL_1324;
+                                                                                }
+                                                                                if (((!(f == "size") && !(f == "center")) || navMeshSurface.collectObjects == CollectObjects.Volume) && (!(f == "voxelSize") || navMeshSurface.overrideVoxelSize))
+                                                                                {
+                                                                                    if (f == "tileSize")
+                                                                                    {
+                                                                                        return !navMeshSurface.overrideTileSize;
+                                                                                    }
+                                                                                    return false;
+                                                                                }
+                                                                                return true;
+                                                                            }
+                                                                            if (!(f == ((navMeshObstacle.shape == NavMeshObstacleShape.Box) ? "radius" : "size")) && (!(f == "height") || navMeshObstacle.shape != NavMeshObstacleShape.Box))
+                                                                            {
+                                                                                switch (f)
+                                                                                {
+                                                                                case "carvingMoveThreshold":
+                                                                                case "carvingTimeToStationary":
+                                                                                case "carveOnlyStationary":
+                                                                                    return !navMeshObstacle.carving;
+                                                                                default:
+                                                                                    return false;
+                                                                                }
+                                                                            }
+                                                                            return true;
+                                                                        }
+                                                                        if ((!(f == "elasticity") || scrollRect.movementType == ScrollRect.MovementType.Elastic) && (!(f == "decelerationRate") || scrollRect.inertia) && (!f.StartsWith("horizontalScrollbar") || !(f != "horizontalScrollbar") || !(scrollRect.horizontalScrollbar == null)))
+                                                                        {
+                                                                            if (f.StartsWith("verticalScrollbar") && f != "verticalScrollbar")
+                                                                            {
+                                                                                return scrollRect.verticalScrollbar == null;
+                                                                            }
+                                                                            return false;
+                                                                        }
+                                                                        return true;
+                                                                    }
+                                                                    if (f == "constraintCount")
+                                                                    {
+                                                                        return gridLayoutGroup.constraint == GridLayoutGroup.Constraint.Flexible;
+                                                                    }
+                                                                    return false;
+                                                                }
+                                                                if ((!(f == "colors") || selectable.transition == Selectable.Transition.ColorTint) && (!(f == "spriteState") || selectable.transition == Selectable.Transition.SpriteSwap) && (!(f == "animationTriggers") || selectable.transition == Selectable.Transition.Animation))
+                                                                {
+                                                                    if (o is InputFieldBase inputFieldBase)
+                                                                    {
+                                                                        switch (f)
+                                                                        {
+                                                                        case "inputType":
+                                                                        case "keyboardType":
+                                                                        case "characterValidation":
+                                                                            if (inputFieldBase.contentType != InputFieldBase.ContentType.Custom)
+                                                                            {
+                                                                                break;
+                                                                            }
+                                                                            goto default;
+                                                                        default:
+                                                                            if (f == "caretColor" && !inputFieldBase.customCaretColor)
+                                                                            {
+                                                                                break;
+                                                                            }
+                                                                            if (f == "asteriskChar")
+                                                                            {
+                                                                                InputFieldBase.ContentType contentType = inputFieldBase.contentType;
+                                                                                if (contentType != InputFieldBase.ContentType.Password && contentType != InputFieldBase.ContentType.Pin)
+                                                                                {
+                                                                                    return contentType != InputFieldBase.ContentType.Custom;
+                                                                                }
+                                                                                return false;
+                                                                            }
+                                                                            return false;
+                                                                        }
+                                                                        return true;
+                                                                    }
+                                                                    return false;
+                                                                }
+                                                                return true;
+                                                            }
+                                                            if (f == "resizeTextMinSize" || f == "resizeTextMaxSize")
+                                                            {
+                                                                return !text.resizeTextForBestFit;
+                                                            }
+                                                            return false;
+                                                        }
+                                                        if (((!(f == "fontSizeMin") && !(f == "fontSizeMax")) || tMP_Text.enableAutoSizing) && (!(f == "colorGradient") || tMP_Text.enableVertexGradient))
+                                                        {
+                                                            if (f == "fontSize")
+                                                            {
+                                                                return tMP_Text.enableAutoSizing;
+                                                            }
+                                                            return false;
+                                                        }
+                                                        return true;
+                                                    }
+                                                    switch (f)
+                                                    {
+                                                    case "fillMethod":
+                                                    case "fillAmount":
+                                                        return image.type != Star3D.UI.Image.Type.Filled;
+                                                    case "fillOrigin":
+                                                        return image.type != Star3D.UI.Image.Type.Filled;
+                                                    case "fillClockwise":
+                                                        return image.type != Star3D.UI.Image.Type.Filled || image.fillMethod < Star3D.UI.Image.FillMethod.Radial90;
+                                                    case "fillCenter":
+                                                    case "pixelsPerUnitMultiplier":
+                                                    {
+                                                        Star3D.UI.Image.Type type = image.type;
+                                                        return type != Star3D.UI.Image.Type.Sliced && type != Star3D.UI.Image.Type.Tiled;
+                                                    }
+                                                    case "preserveAspect":
+                                                    {
+                                                        Star3D.UI.Image.Type type = image.type;
+                                                        return type == Star3D.UI.Image.Type.Sliced || type == Star3D.UI.Image.Type.Tiled;
+                                                    }
+                                                    case "useSpriteMesh":
+                                                        return image.type != Star3D.UI.Image.Type.Simple;
+                                                    default:
+                                                        return false;
+                                                    }
+                                                }
+                                                switch (f)
+                                                {
+                                                case "scaleFactor":
+                                                    return canvasScaler.uiScaleMode != CanvasScaler.ScaleMode.ConstantPixelSize;
+                                                case "referenceResolution":
+                                                case "screenMatchMode":
+                                                    return canvasScaler.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                                                case "matchWidthOrHeight":
+                                                    return canvasScaler.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize || canvasScaler.screenMatchMode != CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+                                                case "physicalUnit":
+                                                case "fallbackScreenDPI":
+                                                case "defaultSpriteDPI":
+                                                    return canvasScaler.uiScaleMode != CanvasScaler.ScaleMode.ConstantPhysicalSize;
+                                                default:
+                                                    return false;
+                                                }
+                                            }
+                                            if ((!(f == "planeDistance") || canvas.renderMode == RenderMode.ScreenSpaceCamera) && (!(f == "worldCamera") || canvas.renderMode != RenderMode.ScreenSpaceOverlay) && (!(f == "pixelPerfect") || canvas.renderMode != RenderMode.WorldSpace))
+                                            {
+                                                if (f == "overrideSorting")
+                                                {
+                                                    return canvas.isRootCanvas;
+                                                }
+                                                return false;
+                                            }
+                                            return true;
+                                        }
+                                        if (f == "groundHeight")
+                                        {
+                                            return !cloth.ground;
+                                        }
+                                        return false;
+                                    }
+                                    if (f == "picture")
+                                    {
+                                        return flareElement.shape != FlareShape.Picture;
+                                    }
+                                    return false;
+                                }
+                                if (((!(f == "groundHeight") && !(f == "bounce")) || visualEffect.ground) && ((!(f == "turbulenceSize") && !(f == "turbulenceSpeed")) || visualEffect.turbulence != 0f) && (!(f == "attraction") || !(visualEffect.attractor == null)) && (!(f == "ground") || !visualEffect.localSpace) && (!(f == "shapeSize") || visualEffect.shape != VfxShape.Point))
+                                {
+                                    if (!(f == "materialsList") && !(f == "shadowCastingMode"))
+                                    {
+                                        return f == "receiveShadows";
+                                    }
+                                    return true;
+                                }
+                                return true;
+                            }
+                            int num;
+                            if ((!(f == "colorTemperature") || light.useColorTemperature) && (!(f == "bounceIntensity") || light.lightmapBakeType != LightmapBakeType.Realtime))
+                            {
+                                if (f == "renderMode")
+                                {
+                                    LightType type2 = light.type;
+                                    num = ((type2 != LightType.Spot && type2 != LightType.Point) ? 1 : 0);
+                                }
+                                else
+                                {
+                                    num = 0;
+                                }
+                            }
+                            else
+                            {
+                                num = 1;
+                            }
+                            flag = (byte)num != 0;
+                            if (!flag)
+                            {
+                                bool flag2 = light.type >= LightType.Rectangle;
+                                if (flag2)
+                                {
+                                    bool flag3;
+                                    switch (f)
+                                    {
+                                    case "type":
+                                    case "color":
+                                    case "intensity":
+                                    case "range":
+                                    case "areaSize":
+                                        flag3 = true;
+                                        break;
+                                    default:
+                                        flag3 = false;
+                                        break;
+                                    }
+                                    flag2 = !flag3;
+                                }
+                                flag = flag2;
+                            }
+                            if (!flag && (!(f == "areaSize") || light.type >= LightType.Rectangle) && ((!(f == "shadowBias") && !(f == "shadowNormalBias")) || light.shadows != LightShadows.None) && (!(f == "shadowNearPlane") || (light.shadows != LightShadows.None && light.type != LightType.Directional)) && (!(f == "range") || light.type != LightType.Directional) && ((!(f == "spotAngle") && !(f == "innerSpotAngle")) || light.type == LightType.Spot) && (!(f == "cookie") || light.type != LightType.Point) && (!(f == "cookieSize") || (light.type == LightType.Directional && !(light.cookie == null))) && (!(f == "drawHalo") || light.type != LightType.Directional) && (!(f == "haloSize") || (light.drawHalo && light.type != LightType.Directional)) && (!(f == "shadowStrength") || light.shadows != LightShadows.None))
+                            {
+                                if (f == "bakedShadowRadius")
+                                {
+                                    return light.lightmapBakeType == LightmapBakeType.Realtime;
+                                }
+                                return false;
+                            }
+                            return true;
+                        }
+                        if ((!(f == "joinAction") && !(f == "joinActions")) || playerInputManager.joinBehavior == PlayerJoinBehavior.JoinPlayersWhenJoinActionIsTriggered)
+                        {
+                            if (f == "splitScreenArea" || f == "maintainAspectRatioInSplitScreen")
+                            {
+                                return !playerInputManager.splitScreen;
+                            }
+                            return false;
+                        }
+                        return true;
+                    }
+                    if (f == "referenceResolution" || f == "match")
+                    {
+                        return panelSettings.scaleMode != PanelScaleMode.ScaleWithScreenSize;
+                    }
+                    return false;
+                }
+                if (articulationBody.isRootNow)
+                {
+                    switch (f)
+                    {
+                    case "mass":
+                    case "useGravity":
+                    case "immovable":
+                    case "linearDamping":
+                    case "angularDamping":
+                    case "collisionDetectionMode":
+                        flag = true;
+                        break;
+                    default:
+                        flag = false;
+                        break;
+                    }
+                    return !flag;
+                }
+                ArticulationJointType jointType = articulationBody.jointType;
+                bool flag4 = jointType == ArticulationJointType.PrismaticJoint;
+                bool flag5 = jointType == ArticulationJointType.RevoluteJoint;
+                bool flag6 = jointType == ArticulationJointType.SphericalJoint;
+                bool flag7 = articulationBody.linearLockX != ArticulationDofLock.LockedMotion || articulationBody.linearLockY != ArticulationDofLock.LockedMotion || articulationBody.linearLockZ != ArticulationDofLock.LockedMotion;
+                switch (f)
+                {
+                case "immovable":
+                    return true;
+                case "parentAnchorPosition":
+                case "parentAnchorRotation":
+                    return articulationBody.matchAnchors;
+                case "jointFriction":
+                    return jointType == ArticulationJointType.FixedJoint;
+                case "linearLockX":
+                case "linearLockY":
+                case "linearLockZ":
+                    return !flag4;
+                case "twistLock":
+                    return !(flag5 | flag6);
+                case "swingYLock":
+                case "swingZLock":
+                    return !flag6;
+                case "xDrive":
+                    return !flag5 && (!flag4 || (articulationBody.linearLockX == ArticulationDofLock.LockedMotion && flag7)) && (!flag6 || articulationBody.twistLock == ArticulationDofLock.LockedMotion);
+                case "yDrive":
+                    return (!flag4 || articulationBody.linearLockY == ArticulationDofLock.LockedMotion) && (!flag6 || articulationBody.swingYLock == ArticulationDofLock.LockedMotion);
+                case "zDrive":
+                    return (!flag4 || articulationBody.linearLockZ == ArticulationDofLock.LockedMotion) && (!flag6 || articulationBody.swingZLock == ArticulationDofLock.LockedMotion);
+                default:
+                    return false;
+                }
+            }
+            switch (f)
+            {
+            case "pointLightInnerRadius":
+            case "pointLightOuterRadius":
+            case "pointLightInnerAngle":
+            case "pointLightOuterAngle":
+                return light2D.lightType != Light2D.LightType.Point;
+            case "shapeLightParametricSides":
+            case "shapeLightParametricRadius":
+                return light2D.lightType != Light2D.LightType.Parametric;
+            case "shapeLightFalloffSize":
+            {
+                Light2D.LightType lightType = light2D.lightType;
+                return lightType != Light2D.LightType.Parametric && lightType != Light2D.LightType.Freeform;
+            }
+            case "shapePath":
+                return light2D.lightType != Light2D.LightType.Freeform;
+            case "lightCookieSprite":
+                return light2D.lightType != Light2D.LightType.Sprite;
+            case "volumetricEnabled":
+            case "shadowIntensity":
+            case "volumeIntensity":
+            case "falloffIntensity":
+            case "shadowsEnabled":
+                return light2D.lightType == Light2D.LightType.Global;
+            default:
+                return false;
+            }
+        }
+        switch (f)
+        {
+        case "focalLength":
+        case "sensorSize":
+        case "lensShift":
+        case "gateFit":
+            flag = true;
+            break;
+        default:
+            flag = false;
+            break;
+        }
+        if ((!flag || camera.usePhysicalProperties) && (!(f == "fieldOfView") || (!camera.orthographic && !camera.usePhysicalProperties)) && (!(f == "usePhysicalProperties") || !camera.orthographic) && (!(f == "orthographicSize") || camera.orthographic))
+        {
+            if (f == "transparencySortAxis")
+            {
+                return camera.transparencySortMode != TransparencySortMode.CustomAxis;
+            }
+            return false;
+        }
+        return true;
+    }
+    return f switch
+    {
+        "cutoff" => material.surface != SurfaceType.Cutout, 
+        "heightScale" => material.heightMap == null, 
+        "detailNormalScale" => material.detailNormalMap == null, 
+        "detailTiling" => material.detailAlbedoMap == null && material.detailNormalMap == null, 
+        "clearCoatSmoothness" => material.clearCoat <= 0f, 
+        "subsurfaceColor" => material.subsurface <= 0f, 
+        "normalScale" => material.normalMap == null, 
+        _ => false, 
+    };
+    IL_1324:
+    return true;
+}
     static bool Between(Slot v) => v.F?.Name is "range" or "speedRange" or "Range";
     static int Shape(object o) { if (o is Light l0) return HashCode.Combine(l0.type, l0.shadows, l0.cookie != null, l0.drawHalo, l0.lightmapBakeType); if (o is VisualEffect v0) return HashCode.Combine(v0.ground, v0.turbulence == 0, v0.attractor != null, v0.localSpace, v0.shape == VfxShape.Point, v0.rate * v0.lifetime.y > v0.capacity * 1.05f); if (o is LensFlare f0) return f0.elements.Aggregate(f0.elements.Count, (h, e) => h * 7 + (int)e.shape); if (o is Cloth c0) return c0.ground ? 1 : 0; if (o is DecalProjector d0) return d0.material == null ? 0 : 1; if (o is ParticleSystem ps0) return Shape(ps0.shape); if (o is not (Star3D.EventSystems.UIBehaviour or Canvas or Navigation or Star3D.AI.NavMeshObstacle or Star3D.AI.NavMeshSurface or Star3D.Video.VideoPlayer or ProBuilder.ProBuilderShape or ParticleSystem.ShapeModule)) return 0; int h = 17; foreach (var f in Field.Of(o.GetType())) h = h * 31 + (Idle(o, f.Name) ? 1 : 0); if (o is Selectable s) h = h * 31 + Shape(s.navigation); return h; }
     /// Left, middle and right as buttons.

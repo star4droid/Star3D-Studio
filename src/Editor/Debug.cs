@@ -1,4 +1,4 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using AvaloniaEdit; using AvaloniaEdit.Editing; using AvaloniaEdit.Rendering; using Star3D.Scripting;
+using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using AvaloniaEdit; using AvaloniaEdit.Editing; using AvaloniaEdit.Rendering; using Star3D.Scripting; using System; using System.Collections.Generic; using System.Linq;
 namespace Star3D.Editor;
 using Grid = Avalonia.Controls.Grid; using Rect = Avalonia.Rect; using Color = Star3D.Color; using Path = System.IO.Path;
 /// Keeps the stops with the project and lets the window follow the game when it stands still.
@@ -10,7 +10,18 @@ static class Stops_ {
 }
 /// The strip beside the line numbers. Tap a line to stop there, hold to give it a condition.
 sealed class StopMargin : AbstractMargin {
-    readonly Func<string> file; readonly DispatcherTimer hold = new() { Interval = TimeSpan.FromMilliseconds(480) }; int at; bool held; public StopMargin(Func<string> f) { file = f; Cursor = new(StandardCursorType.Hand); Width = 24; hold.Tick += (_, _) => { hold.Stop(); held = true; Open(at); }; }
+    readonly Func<string> file; readonly DispatcherTimer hold = new() { Interval = TimeSpan.FromMilliseconds(480) }; int at; bool held; public StopMargin(Func<string> f)
+{
+    file = f;
+    Cursor = new Avalonia.Input.Cursor(StandardCursorType.Hand);
+    Width = 24.0;
+    hold.Tick += (object? _, EventArgs _) =>
+    {
+        hold.Stop();
+        held = true;
+        Open(at);
+    };
+}
     protected override void OnTextViewChanged(TextView o, TextView n) { base.OnTextViewChanged(o, n); if (o != null) o.VisualLinesChanged -= Again; if (n != null) n.VisualLinesChanged += Again; } void Again(object s, EventArgs e) => InvalidateVisual(); int Line(double y) => TextView?.GetDocumentLineByVisualTop(y + TextView.ScrollOffset.Y)?.LineNumber ?? 0; void Open(int line) { var f = file(); if (f?.EndsWith(".cs") != true) return; var b = Dbg.all.FirstOrDefault(x => x.file == f && x.line == line); if (b == null) { Stops_.Flip(f, line); b = Dbg.all[^1]; } Stops_.Edit(b, InvalidateVisual); InvalidateVisual(); }
     public override void Render(DrawingContext c) { c.FillRectangle(C.Hex("#1B1F25"), new(Bounds.Size)); if (TextView is not { VisualLinesValid: true } v) return; var f = file(); foreach (var l in v.VisualLines) { int n = l.FirstDocumentLine.LineNumber; double y = l.VisualTop - v.ScrollOffset.Y + l.Height / 2; if (Dbg.all.FirstOrDefault(b => b.file == f && b.line == n) is { } b) { var k = b.log != "" ? C.Hex("#E5B07B") : C.X; if (b.on) c.DrawEllipse(k, null, new Point(12, y), 7, 7); else c.DrawEllipse(null, new Pen(k, 2), new Point(12, y), 6, 6); if (b.condition != "") c.DrawEllipse(Brushes.White, null, new Point(12, y), 2.2, 2.2); } if (Dbg.now is { } h && h.at.file == f && h.at.line == n) { var g = new StreamGeometry(); using (var x = g.Open()) { x.BeginFigure(new(5, y - 7), true); x.LineTo(new(19, y)); x.LineTo(new(5, y + 7)); x.EndFigure(true); } c.DrawGeometry(C.Hex("#FFD54A"), null, g); } } }
     protected override void OnPointerPressed(PointerPressedEventArgs e) { e.Handled = true; at = Line(e.GetPosition(this).Y); held = false; hold.Stop(); hold.Start(); } protected override void OnPointerReleased(PointerReleasedEventArgs e) { e.Handled = true; hold.Stop(); if (held || at <= 0 || file()?.EndsWith(".cs") != true) return; Stops_.Flip(file(), at); InvalidateVisual(); }

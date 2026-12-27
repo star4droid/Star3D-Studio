@@ -1,4 +1,4 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Interactivity; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using AvaloniaEdit; using AvaloniaEdit.Document; using AvaloniaEdit.Rendering; using Star3D.Scripting;
+using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Interactivity; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using AvaloniaEdit; using AvaloniaEdit.Document; using AvaloniaEdit.Rendering; using Star3D.Scripting; using System; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Text.RegularExpressions; using System.Threading.Tasks; using System.Xml; using System.Xml.Linq; using Avalonia.Controls.Documents; using Avalonia.Controls.Primitives; using Avalonia.Input.TextInput; using AvaloniaEdit.Indentation.CSharp; using Star3D.UIElements;
 namespace Star3D.Editor; using Grid = Avalonia.Controls.Grid;
 using Rect = Avalonia.Rect;
 /// The script editor: colours, live errors, completion strip and a row of symbols above the keyboard.
@@ -11,19 +11,291 @@ sealed class CodePage : UserControl {
         fq = Ui.Input("", hint: L.T("Find")); fr = Ui.Input("", hint: L.T("Replace")); foreach (var x in new[] { fq, fr }) { x.FontFamily = C.Mono; x.FlowDirection = FlowDirection.LeftToRight; x.MinWidth = 130; } fq.KeyDown += (_, e) => { if (e.Key == Key.Enter) { FindNext(); e.Handled = true; } }; var fw = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, Margin = new(6, 4) }; var r1 = new Btn(null, L.T("Replace"), ReplaceOne, back: C.Raised); var r2 = new Btn(null, L.T("Replace all"), ReplaceAll, back: C.Raised); Btn rp = null; rp = new Btn("pencil", null, () => { bool on = !fr.IsVisible; fr.IsVisible = r1.IsVisible = r2.IsVisible = rp.Selected = on; }, tip: L.T("Find and replace")); fr.IsVisible = r1.IsVisible = r2.IsVisible = false; foreach (var x in new Control[] { fq, new Btn("chevron-down", null, FindNext, tip: L.T("Next")), rp, new Btn("x", null, () => find.IsVisible = false, tip: L.T("Close")), fr, r1, r2 }) fw.Children.Add(x); find = new Border { Background = C.Panel, Child = fw, IsVisible = false };
         stripBox = new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Height = S.Hit + 2, Background = C.Panel, FlowDirection = FlowDirection.LeftToRight }; var top = new Grid { ColumnDefinitions = new("Auto,*"), RowDefinitions = new("Auto,Auto") }; top.Children.Add(name); top.Children.Add(bar); void Name() { bool wide = Bounds.Width > bar.Wide() + 130, room = Bounds.Height > 330; stripBox.IsVisible = !find.IsVisible || Bounds.Height > 300; top.IsVisible = !find.IsVisible || Bounds.Height > 210; Grid.SetRow(name, 0); Grid.SetColumn(name, wide ? 1 : 0); Grid.SetColumnSpan(name, wide ? 1 : 2); Grid.SetRow(bar, wide ? 0 : 1); Grid.SetColumnSpan(bar, wide ? 1 : 2); name.IsVisible = wide || room; name.Margin = wide ? new(8, 0) : new(12, 4, 12, 0); name.HorizontalAlignment = HorizontalAlignment.Left; } SizeChanged += (_, _) => Name(); find.PropertyChanged += (_, c) => { if (c.Property == IsVisibleProperty) Name(); }; Name(); stripBox.ScrollChanged += (_, _) => Fade(); stripBox.SizeChanged += (_, _) => Fade(); void Fade() { double w = stripBox.Viewport.Width; bool l = stripBox.Offset.X > 2, more = stripBox.Extent.Width - stripBox.Offset.X - w > 2; strip.OpacityMask = null; stripBox.OpacityMask = !l && !more || w < 60 ? null : new LinearGradientBrush { StartPoint = new(0, 0, RelativeUnit.Relative), EndPoint = new(1, 0, RelativeUnit.Relative), GradientStops = { new(l ? Colors.Transparent : Colors.White, 0), new(Colors.White, 28 / w), new(Colors.White, 1 - 28 / w), new(more ? Colors.Transparent : Colors.White, 1) } }; } var g = new Grid { RowDefinitions = new("Auto,Auto,*,Auto") }; g.Children.Add(new Border { Child = top, Background = C.Panel, Padding = new(4, 0) }); Grid.SetRow(find, 1); g.Children.Add(find); Grid.SetRow(ed, 2); g.Children.Add(ed); Grid.SetRow(pop, 2); g.Children.Add(pop); Grid.SetRow(stripBox, 3); g.Children.Add(stripBox); all = g; Content = g; Symbols(); Dbg.Changed += Halted; DetachedFromVisualTree += (_, _) => Dbg.Changed -= Halted; Dispatcher.UIThread.Post(ShowHalt); }
     void Halted() => Dispatcher.UIThread.Post(ShowHalt); void ShowHalt() { bool on = Dbg.now != null; if (on && halt == null) { halt = new HaltView(main); all.RowDefinitions.Add(new(GridLength.Auto)); Grid.SetRow(halt, 4); all.Children.Add(halt); all.SizeChanged += (_, _) => { if (halt != null) halt.Height = Math.Clamp(all.Bounds.Height * .46, 150, 420); }; } if (halt != null) { halt.IsVisible = on; halt.Height = Math.Clamp(all.Bounds.Height * .46, 150, 420); halt.Fill(); } stripBox.IsVisible = !on; stops.InvalidateVisual(); marks.Redraw(ed); if (Dbg.now is { } h && h.at.file == file && h.at.line > 0 && h.at.line <= ed.Document.LineCount) Dispatcher.UIThread.Post(() => ed.ScrollToVerticalOffset(Math.Max(0, ed.TextArea.TextView.GetVisualTopByDocumentLine(h.at.line) - ed.Bounds.Height * .4)), DispatcherPriority.Background); }
-    void Btns() { var l = new List<MenuItem2> { new(L.T("Stop at this line"), () => { Stops_.Flip(file, ed.TextArea.Caret.Line); stops.InvalidateVisual(); }, "circle-dot", Off: Glsl), new(L.T("Stop where an error happens"), () => { Dbg.onErrors = !Dbg.onErrors; Stops_.Save(); }, "octagon-alert", Dbg.onErrors), new(L.T("Stop at the next line that runs"), Dbg.Break, "pause", Off: !Dbg.Ready || !EditorState.Playing), null }; foreach (var b in Dbg.all.OrderBy(b => b.file).ThenBy(b => b.line)) l.Add(new($"{Path.GetFileName(b.file)}:{b.line}" + (b.condition != "" ? "   " + b.condition : ""), () => { main.OpenCode(b.file, b.line); Stops_.Edit(b, stops.InvalidateVisual); }, b.on ? "circle-dot" : "circle")); if (Dbg.all.Count > 0) l.Add(new(L.T("Delete all stops"), () => { Dbg.all.Clear(); Stops_.Save(); stops.InvalidateVisual(); }, "trash-2", Danger: true)); Ui.Menu(null, l.ToArray(), L.T("Stops")); }
+    private void Btns()
+{
+    List<MenuItem2> list = new List<MenuItem2>
+    {
+        new MenuItem2(L.T("Stop at this line"), () =>
+        {
+            Stops_.Flip(file, ed.TextArea.Caret.Line);
+            stops.InvalidateVisual();
+        }, "circle-dot", Checked: false, Glsl || Sheet),
+        new MenuItem2(L.T("Stop where an error happens"), () =>
+        {
+            Dbg.onErrors = !Dbg.onErrors;
+            Stops_.Save();
+        }, "octagon-alert", Dbg.onErrors),
+        new MenuItem2(L.T("Stop at the next line that runs"), Dbg.Break, "pause", Checked: false, !Dbg.Ready || !EditorState.Playing),
+        null
+    };
+    foreach (BreakPoint b in from breakPoint in Dbg.all
+        orderby breakPoint.file, breakPoint.line
+        select breakPoint)
+    {
+        list.Add(new MenuItem2($"{Path.GetFileName(b.file)}:{b.line}" + ((b.condition != "") ? ("   " + b.condition) : ""), () =>
+        {
+            main.OpenCode(b.file, b.line);
+            Stops_.Edit(b, stops.InvalidateVisual);
+        }, b.on ? "circle-dot" : "circle"));
+    }
+    if (Dbg.all.Count > 0)
+    {
+        list.Add(new MenuItem2(L.T("Delete all stops"), () =>
+        {
+            Dbg.all.Clear();
+            Stops_.Save();
+            stops.InvalidateVisual();
+        }, "trash-2", Checked: false, Off: false, Danger: true));
+    }
+    Ui.Menu(null, list.ToArray(), L.T("Stops"));
+}
     static void TextInputOptions(Control c) { Avalonia.Input.TextInput.TextInputOptions.SetMultiline(c, true); Avalonia.Input.TextInput.TextInputOptions.SetAutoCapitalization(c, false); Avalonia.Input.TextInput.TextInputOptions.SetShowSuggestions(c, false); Avalonia.Input.TextInput.TextInputOptions.SetIsSensitive(c, false); }
     public void Open(string rel, int line) { Store(); file = rel; saved = File.ReadAllText(Project.Current.Full(rel)).Replace("\r\n", "\n"); applying = true; ed.Document = new TextDocument(saved); applying = false; Fresh(); name.Text = Path.GetFileName(rel); undo.Off = redo.Off = true; if (places.TryGetValue(rel, out var p) && line == 0) { ed.CaretOffset = Math.Min(p.caret, ed.Document.TextLength); Dispatcher.UIThread.Post(() => ed.ScrollToVerticalOffset(p.y), DispatcherPriority.Loaded); } if (line > 0) { line = Math.Min(line, ed.Document.LineCount); ed.CaretOffset = ed.Document.GetLineByNumber(line).Offset; Dispatcher.UIThread.Post(() => { ed.ScrollTo(line, 1); ed.TextArea.Focus(); }, DispatcherPriority.Loaded); } Check(); }
     /// Writes the file if it changed. True when the scripts have to be compiled again.
-    public bool Store() { if (file == null) return false; places[file] = (ed.CaretOffset, ed.VerticalOffset); var t = ed.Text; if (t == saved) return dirty; try { Project.Write(Project.Current.Full(file), t); saved = t; if (Glsl) { if (Assets.Get(Project.Current.GuidOf(file)) is Shader live) { try { Shader.Parse(t, live); live.Fail(null); } catch (FormatException e) { live.Fail(e.Message); } main.View.Redraw(); } } else { Project.Current.Scripts.Update(file, t); dirty = true; } } catch (IOException e) { Ui.Toast(e.Message); } return dirty; } bool dirty;
-    bool Glsl => file?.EndsWith(".shader") == true; Shader probe; void CheckShader() { var t = ed.Text; void Show(string e) { if (t != ed.Text) return; problems = new(); if (e != null) foreach (var x in e.Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(20)) { var m = System.Text.RegularExpressions.Regex.Match(x, @"(?:Line (\d+):|\d+:(\d+)(?:\((\d+)\))?:?)\s*(.*)$"); int ln = m.Success ? int.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) : 1; if (m.Success || problems.Count == 0) problems.Add(new(file, Math.Clamp(ln, 1, ed.Document.LineCount), m.Groups[3].Success ? Math.Max(1, int.Parse(m.Groups[3].Value)) : 1, m.Success ? m.Groups[4].Value : x, !x.Contains("warning"))); } int n = problems.Count(p => p.IsError); errs.Label.Text = n.ToString(); ((Panel)errs.Child).Children[0] = new Icon(n > 0 ? "octagon-alert" : "check", 22, n > 0 ? C.X : C.Accent); marks.Redraw(ed); } try { probe = Shader.Parse(t); } catch (FormatException e) { Show(e.Message); return; } main.View.Try(probe, Show); }
+    public bool Store()
+{
+    if (file == null)
+    {
+        return false;
+    }
+    places[file] = (ed.CaretOffset, ed.VerticalOffset);
+    string text = ed.Text;
+    if (text == saved)
+    {
+        return dirty;
+    }
+    try
+    {
+        Project.Write(Project.Current.Full(file), text);
+        saved = text;
+        if (Sheet)
+        {
+            Assets.Forget(Project.Current.GuidOf(file));
+            VisualTreeAsset[] array = Assets.Loaded.OfType<VisualTreeAsset>().ToArray();
+            for (int i = 0; i < array.Length; i++)
+            {
+                Assets.Forget(array[i].guid);
+            }
+            EditorState.SwapAssets();
+            main.View.Redraw();
+        }
+        else if (Comp)
+        {
+            if (Assets.Get(Project.Current.GuidOf(file)) is ComputeShader computeShader)
+            {
+                computeShader.source = text;
+            }
+        }
+        else if (Glsl)
+        {
+            if (Assets.Get(Project.Current.GuidOf(file)) is Shader shader)
+            {
+                try
+                {
+                    Shader.Parse(text, shader);
+                    shader.Fail(null);
+                }
+                catch (FormatException ex)
+                {
+                    shader.Fail(ex.Message);
+                }
+                main.View.Redraw();
+            }
+        }
+        else
+        {
+            Project.Current.Scripts.Update(file, text);
+            dirty = true;
+        }
+    }
+    catch (IOException ex2)
+    {
+        Ui.Toast(ex2.Message);
+    }
+    return dirty;
+} bool dirty;
+    private bool Glsl
+{
+    get
+    {
+        string text = file;
+        if (text == null || !text.EndsWith(".shader"))
+        {
+            return Comp;
+        }
+        return true;
+    }
+} Shader probe; private void CheckShader()
+{
+    string t = ed.Text;
+    if (Comp)
+    {
+        Show(ComputeShader.Parse(t).Problem);
+        return;
+    }
+    try
+    {
+        probe = Shader.Parse(t);
+    }
+    catch (FormatException ex)
+    {
+        Show(ex.Message);
+        return;
+    }
+    main.View.Try(probe, Show);
+    void Show(string e)
+    {
+        if (!(t != ed.Text))
+        {
+            problems = new List<Problem>();
+            if (e != null)
+            {
+                foreach (string item in e.Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(20))
+                {
+                    Match match = Regex.Match(item, "(?:Line (\\d+):|\\d+:(\\d+)(?:\\((\\d+)\\))?:?)\\s*(.*)$");
+                    int value = ((!match.Success) ? 1 : int.Parse(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value));
+                    if (match.Success || problems.Count == 0)
+                    {
+                        problems.Add(new Problem(file, Math.Clamp(value, 1, ed.Document.LineCount), (!match.Groups[3].Success) ? 1 : Math.Max(1, int.Parse(match.Groups[3].Value)), match.Success ? match.Groups[4].Value : item, !item.Contains("warning")));
+                    }
+                }
+            }
+            int num = Enumerable.Count(problems, (Problem p) => p.IsError);
+            errs.Label.Text = num.ToString();
+            ((Panel)errs.Child).Children[0] = new Icon((num > 0) ? "octagon-alert" : "check", 22.0, (num > 0) ? C.X : C.Accent);
+            marks.Redraw(ed);
+        }
+    }
+}
     static readonly string[] words = "s.albedo s.alpha s.normal s.bumped s.metallic s.smoothness s.occlusion s.emission s.cutoff uv worldPos worldNormal viewDir vertexColor time screenUV eyeDistance sunDir position normal color objectToWorld sceneDepth sceneColor pixelDepth simpleNoise gradientNoise voronoi hsvToRgb rgbToHsv unpackNormal blendNormals rotateUV texture mix clamp smoothstep step fract floor ceil mod pow sqrt abs min max dot cross normalize length distance reflect sin cos tan atan exp log vec2 vec3 vec4 float int bool if else for return property surface vertex kind opaque cutout transparent additive unlit range".Split(' ');
-    async void Check() { if (Glsl) { CheckShader(); return; } var f = file; var t = ed.Text; var l = await Task.Run(() => { Project.Current.Scripts.Update(f, t); return Project.Current.Scripts.Check(f); }); if (f != file || t != ed.Text) return; problems = l; int n = l.Count(p => p.IsError); errs.Label.Text = n.ToString(); ((Panel)errs.Child).Children[0] = new Icon(n > 0 ? "octagon-alert" : "check", 22, n > 0 ? C.X : C.Accent); marks.Redraw(ed); }
+    private async void Check()
+{
+    if (Sheet)
+    {
+        CheckSheet();
+        return;
+    }
+    if (Glsl)
+    {
+        CheckShader();
+        return;
+    }
+    string f = file;
+    string t = ed.Text;
+    List<Problem> source = await Task.Run(() =>
+    {
+        Project.Current.Scripts.Update(f, t);
+        return Project.Current.Scripts.Check(f);
+    });
+    if (!(f != file) && !(t != ed.Text))
+    {
+        problems = source;
+        int num = Enumerable.Count(source, (Problem p) => p.IsError);
+        errs.Label.Text = num.ToString();
+        ((Panel)errs.Child).Children[0] = new Icon((num > 0) ? "octagon-alert" : "check", 22.0, (num > 0) ? C.X : C.Accent);
+        marks.Redraw(ed);
+    }
+}
     void ShowProblems() { if (problems.Count == 0) { Ui.Toast(L.T("No problems")); return; } Picker.List(L.T("Problems"), problems.Select(p => (p.Message, $"{p.Line}:{p.Column}", p.IsError ? "octagon-alert" : "triangle-alert", (Action)(() => { var ln = ed.Document.GetLineByNumber(Math.Min(p.Line, ed.Document.LineCount)); ed.CaretOffset = Math.Min(ln.EndOffset, ln.Offset + p.Column - 1); ed.ScrollTo(p.Line, p.Column); ed.TextArea.Focus(); }))).ToList()); }
     // --- completion and symbols share one strip, so the list never covers the code
     int stripFor = -1; static readonly string[] keys = ["Tab", "{", "}", "(", ")", ";", ".", ",", "\"", "=", "+", "-", "*", "/", "<", ">", "[", "]", "!", "&", "|", "_", ":", "?", "$", "%", "'", "\\", "#", "@"]; bool symbols; void Symbols() { stripFor = -1; if (symbols) return; symbols = true; strip.Children.Clear(); void Nav(string i, Action a, string t) { var n = new Btn(i, null, a, tip: L.T(t)); n.Glyph.Flip = false; n.Focusable = false; strip.Children.Add(n); } foreach (var k in keys) { var b = new Btn(null, k, () => Put(k)); b.Label.FontFamily = C.Mono; b.Padding = new(14, 0); b.Focusable = false; strip.Children.Add(b); if (k == "Tab") { Nav("arrow-left", () => Go(-1), "Left"); Nav("arrow-right", () => Go(1), "Right"); } } stripBox.Offset = default; } void Go(int d) { ed.CaretOffset = Math.Clamp(ed.CaretOffset + d, 0, ed.Document.TextLength); ed.TextArea.Focus(); }
     void Put(string k) { var t = k == "Tab" ? "    " : k; int s = ed.SelectionStart, n = ed.SelectionLength; ed.Document.Replace(s, n, t); ed.CaretOffset = s + t.Length; Pair(t); Fresh(); ed.TextArea.Focus(); } void Typed(object s, TextInputEventArgs e) { Pair(e.Text); } void Pair(string t) { if (t is not { Length: 1 }) return; int o = ed.CaretOffset; char next = o < ed.Document.TextLength ? ed.Document.GetCharAt(o) : '\n'; string close = t switch { "{" => "}", "(" => ")", "[" => "]", "\"" => "\"", _ => null }; if (t[0] is ')' or ']' or '"' or '}' && next == t[0] && o >= 2 && (t[0] != '"' || ed.Document.GetCharAt(o - 2) != '\\')) { if (t[0] != '"' || Quotes(o - 1) % 2 == 1) { ed.Document.Remove(o, 1); return; } } if (close != null && (char.IsWhiteSpace(next) || next is ')' or ';' or ',' or ']' or '}') && (t != "\"" || Quotes(o) % 2 == 1)) { ed.Document.Insert(o, close); ed.CaretOffset = o; } } int Quotes(int end) { var ln = ed.Document.GetLineByOffset(end); int c = 0; for (int i = ln.Offset; i < end; i++) if (ed.Document.GetCharAt(i) == '"') c++; return c; }
-    async void Suggest() { int my = ++ticket; await Task.Delay(60); if (my != ticket || !ed.IsEffectivelyVisible) return; int at = ed.CaretOffset; var t = ed.Text; var f = file; int start = 0; List<Suggestion> l; try { if (Glsl) { start = at; while (start > 0 && (char.IsLetterOrDigit(t[start - 1]) || t[start - 1] is '_' or '.')) start--; var w = t[start..at]; l = w == "" ? new() : words.Concat(probe?.properties.Select(q => q.name) ?? []).Where(q => q.StartsWith(w, StringComparison.OrdinalIgnoreCase)).Select(q => new Suggestion(q, "", "Method", 0)).ToList(); } else l = await Task.Run(() => Project.Current.Scripts.Complete(f, t, at, out start)); } catch (Exception) { return; } if (my != ticket || at != ed.CaretOffset) return; if (l.Count == 0 || start == at && (at == 0 || t[at - 1] != '.') || l.Count == 1 && l[0].Name == t[start..at]) { Hide(); return; } stripFor = at; from = start; list = l.Take(40).ToList(); chosen = 0; Rows(t[start..at]); Place(); }
+    private async void Suggest()
+{
+    int my = ++ticket;
+    await Task.Delay(60);
+    if (my != ticket || !ed.IsEffectivelyVisible)
+    {
+        return;
+    }
+    int at = ed.CaretOffset;
+    string t = ed.Text;
+    string f = file;
+    int start = 0;
+    List<Suggestion> list;
+    try
+    {
+        if (Sheet)
+        {
+            for (start = at; start > 0; start--)
+            {
+                if (!char.IsLetterOrDigit(t[start - 1]))
+                {
+                    char c = t[start - 1];
+                    if (c != '-' && c != '_')
+                    {
+                        break;
+                    }
+                }
+            }
+            string text = t;
+            int num = start;
+            string w = text.Substring(num, at - num);
+            list = ((w.Length < 1) ? new List<Suggestion>() : (from q in sheetWords
+                where q.StartsWith(w, StringComparison.OrdinalIgnoreCase)
+                select new Suggestion(q, "", "Property", 0)).ToList());
+        }
+        else if (Glsl)
+        {
+            for (start = at; start > 0; start--)
+            {
+                if (!char.IsLetterOrDigit(t[start - 1]))
+                {
+                    char c = t[start - 1];
+                    if (c != '.' && c != '_')
+                    {
+                        break;
+                    }
+                }
+            }
+            string text2 = t;
+            int num = start;
+            string w2 = text2.Substring(num, at - num);
+            list = ((w2 == "") ? new List<Suggestion>() : (from q in words.Concat(probe?.properties.Select((ShaderProperty q) => q.name) ?? Array.Empty<string>())
+                where q.StartsWith(w2, StringComparison.OrdinalIgnoreCase)
+                select new Suggestion(q, "", "Method", 0)).ToList());
+        }
+        else
+        {
+            list = await Task.Run(() => Project.Current.Scripts.Complete(f, t, at, out start));
+        }
+    }
+    catch (Exception)
+    {
+        return;
+    }
+    if (my != ticket || at != ed.CaretOffset)
+    {
+        return;
+    }
+    if (list.Count != 0 && (start != at || (at != 0 && t[at - 1] == '.')))
+    {
+        int num;
+        if (list.Count == 1)
+        {
+            string text3 = list[0].Name;
+            string text4 = t;
+            num = start;
+            if (text3 == text4.Substring(num, at - num))
+            {
+                goto IL_04e7;
+            }
+        }
+        stripFor = at;
+        from = start;
+        this.list = list.Take(40).ToList();
+        chosen = 0;
+        CodePage codePage = this;
+        string text5 = t;
+        num = start;
+        codePage.Rows(text5.Substring(num, at - num));
+        Place();
+        return;
+    }
+    goto IL_04e7;
+    IL_04e7:
+    Hide();
+}
     // --- the bubble of suggestions: under the line being typed, over it when there is no room, never over the keyboard
     CodeKeys phone; List<Suggestion> list = new(); int from, chosen; readonly StackPanel rows = new(); ScrollViewer rowBox; readonly Border pop = new() { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, FlowDirection = FlowDirection.LeftToRight, Background = C.Raised, BorderBrush = C.Line, BorderThickness = new(1), CornerRadius = new(10), ClipToBounds = true, BoxShadow = new(new BoxShadow { OffsetY = 4, Blur = 14, Color = Avalonia.Media.Color.FromArgb(110, 0, 0, 0) }) };
     /// Starts the keyboard's view of the text again after the text was changed by something else than the keyboard.
@@ -36,4 +308,86 @@ sealed class CodePage : UserControl {
     void FindNext() { var q = fq.Text; if (string.IsNullOrEmpty(q)) return; var t = ed.Text; int i = t.IndexOf(q, Math.Min(t.Length, ed.SelectionStart + Math.Max(ed.SelectionLength, 0)), StringComparison.OrdinalIgnoreCase); if (i < 0) i = t.IndexOf(q, StringComparison.OrdinalIgnoreCase); if (i < 0) { Ui.Toast(L.T("None")); return; } ed.Select(i, q.Length); ed.CaretOffset = i + q.Length; ed.Select(i, q.Length); var p = ed.Document.GetLocation(i); ed.ScrollTo(p.Line, p.Column); } void ReplaceOne() { if (ed.SelectionLength > 0 && ed.SelectedText.Equals(fq.Text, StringComparison.OrdinalIgnoreCase)) ed.SelectedText = fr.Text ?? ""; FindNext(); } void ReplaceAll() { if (string.IsNullOrEmpty(fq.Text)) return; int n = 0; var t = ed.Text; ed.Document.BeginUpdate(); for (int i = t.LastIndexOf(fq.Text, StringComparison.OrdinalIgnoreCase); i >= 0; i = i == 0 ? -1 : t.LastIndexOf(fq.Text, i - 1, StringComparison.OrdinalIgnoreCase)) { ed.Document.Replace(i, fq.Text.Length, fr.Text ?? ""); n++; } ed.Document.EndUpdate(); Ui.Toast(L.F("{0} items", n)); }
     sealed class Marks(Func<List<Problem>> get, Func<int> now) : IBackgroundRenderer { public KnownLayer Layer => KnownLayer.Selection; public void Redraw(TextEditor e) => e.TextArea.TextView.InvalidateLayer(KnownLayer.Selection); public void Draw(TextView v, DrawingContext d) { if (!v.VisualLinesValid || v.Document == null) return; if (now() is > 0 and var nl && nl <= v.Document.LineCount) { foreach (var r in BackgroundGeometryBuilder.GetRectsForSegment(v, v.Document.GetLineByNumber(nl), true)) d.FillRectangle(C.Hex("#55C79A1E"), new Rect(0, r.Y, v.Bounds.Width, r.Height)); } foreach (var p in get()) { if (p.Line > v.Document.LineCount) continue; var ln = v.Document.GetLineByNumber(p.Line); int a = Math.Min(ln.EndOffset, ln.Offset + p.Column - 1), b = a; while (b < ln.EndOffset && (char.IsLetterOrDigit(v.Document.GetCharAt(b)) || v.Document.GetCharAt(b) == '_')) b++; if (b == a) b = Math.Min(ln.EndOffset, a + 1); foreach (var r in BackgroundGeometryBuilder.GetRectsForSegment(v, new TextSegment { StartOffset = a, EndOffset = Math.Max(b, a) }, true)) { double w = Math.Max(8, r.Width), y = r.Bottom - 2; var pen = new Pen(p.IsError ? C.X : C.Warn, 1.5); for (double x = 0; x < w; x += 4) d.DrawLine(pen, new(r.X + x, y + (x % 8 == 0 ? 0 : 2.5)), new(r.X + x + 4, y + (x % 8 == 0 ? 2.5 : 0))); } } } }
     sealed class Colours : DocumentColorizingTransformer { static readonly IBrush kw = C.Hex("#7FB2F0"), ty = C.Hex("#5CCFB8"), st = C.Hex("#E5B07B"), cm = C.Hex("#7C8A78"), nu = C.Hex("#C8A6F0"), fn = C.Hex("#EBDD9A"); static readonly System.Text.RegularExpressions.Regex rx = new(@"(?<c>//.*$|/\*.*?(\*/|$))|(?<s>\$?@?""(\\.|[^""\\])*""?|'(\\.|[^'\\])'?)|(?<n>\b\d[\d_.]*(f|d|m|L|u)?\b|\b0x[0-9A-Fa-f]+\b)|(?<k>\b(abstract|as|async|await|base|bool|break|byte|case|catch|char|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|get|goto|if|implicit|in|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|public|readonly|ref|return|sbyte|sealed|set|short|sizeof|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unsafe|ushort|using|var|virtual|void|volatile|when|where|while|yield)\b)|(?<f>\b[A-Za-z_]\w*(?=\s*(<[\w, ]+>)?\())|(?<t>\b[A-Z]\w*\b)", System.Text.RegularExpressions.RegexOptions.Compiled); protected override void ColorizeLine(DocumentLine line) { var t = CurrentContext.Document.GetText(line); int from = 0; if (InComment(line)) { int e = t.IndexOf("*/"); from = e < 0 ? t.Length : e + 2; Paint(line, 0, from, cm); } foreach (System.Text.RegularExpressions.Match m in rx.Matches(t)) { if (m.Index < from || m.Length == 0) continue; Paint(line, m.Index, m.Index + m.Length, m.Groups["c"].Success ? cm : m.Groups["s"].Success ? st : m.Groups["n"].Success ? nu : m.Groups["k"].Success ? kw : m.Groups["f"].Success ? fn : ty); } } void Paint(DocumentLine l, int a, int b, IBrush c) { if (b > a) ChangeLinePart(l.Offset + a, l.Offset + b, e => e.TextRunProperties.SetForegroundBrush(c)); } bool InComment(DocumentLine l) { if (l.Offset == 0) return false; var d = CurrentContext.Document; int from = Math.Max(0, l.Offset - 4000); var t = d.GetText(from, l.Offset - from); int a = t.LastIndexOf("/*"); return a >= 0 && t.IndexOf("*/", a + 2) < 0; } }
+
+    private static readonly string[] sheetWords = "background-color color font-size flex-grow flex-shrink flex-basis flex-direction flex-wrap justify-content align-items align-self align-content position display overflow visibility opacity white-space width height min-width min-height max-width max-height left top right bottom margin margin-left margin-right margin-top margin-bottom padding padding-left padding-right padding-top padding-bottom border-width border-color border-radius border-left-width border-right-width border-top-width border-bottom-width background-image translate rotate scale -unity-font -unity-font-style -unity-text-align -unity-background-image-tint-color row column row-reverse column-reverse center flex-start flex-end stretch space-between space-around space-evenly absolute relative hidden visible none flex wrap nowrap auto bold italic bold-and-italic normal upper-left upper-center upper-right middle-left middle-center middle-right lower-left lower-center lower-right hover active checked focus disabled enabled root VisualElement Label Button Toggle RadioButton Slider SliderInt TextField IntegerField FloatField DropdownField ProgressBar Foldout ScrollView ListView GroupBox Image Box Style Template Instance name class style text label value choices low-value high-value src".Split(' ');
+
+    private bool Sheet
+    {
+        get
+        {
+            string extension = Path.GetExtension(file ?? "");
+            return extension == ".uxml" || extension == ".uss" || extension == ".tss";
+        }
+    }
+
+    private bool Comp => file?.EndsWith(".compute") ?? false;
+
+    private void CheckSheet()
+    {
+        string text = ed.Text;
+        string text2 = null;
+        int value = 1;
+        if (file.EndsWith(".uxml"))
+        {
+            try
+            {
+                XDocument.Parse(text);
+            }
+            catch (XmlException ex)
+            {
+                text2 = ex.Message;
+                value = Math.Max(1, ex.LineNumber);
+            }
+        }
+        else
+        {
+            int num = 0;
+            int num2 = 1;
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text2 != null)
+                {
+                    break;
+                }
+                if (text[i] == '\n')
+                {
+                    num2++;
+                }
+                else if (text[i] == '{')
+                {
+                    if (++num > 1)
+                    {
+                        text2 = L.T("A } is missing before this line");
+                        value = num2;
+                    }
+                }
+                else if (text[i] == '}' && --num < 0)
+                {
+                    text2 = L.T("This } has no {");
+                    value = num2;
+                }
+            }
+            if (text2 == null && num > 0)
+            {
+                text2 = L.T("A } is missing");
+                value = num2;
+            }
+        }
+        List<Problem> list;
+        if (text2 != null)
+        {
+            int num3 = 1;
+            list = new List<Problem>(num3);
+            CollectionsMarshal.SetCount(list, num3);
+            CollectionsMarshal.AsSpan(list)[0] = new Problem(file, Math.Clamp(value, 1, ed.Document.LineCount), 1, text2, IsError: true);
+        }
+        else
+        {
+            list = new List<Problem>();
+        }
+        problems = list;
+        errs.Label.Text = problems.Count.ToString();
+        ((Panel)errs.Child).Children[0] = new Icon((text2 != null) ? "octagon-alert" : "check", 22.0, (text2 != null) ? C.X : C.Accent);
+        marks.Redraw(ed);
+    }
 }

@@ -1,4 +1,4 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading;
+using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using System; using System.Collections.Concurrent; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using Avalonia.OpenGL; using Avalonia.OpenGL.Controls; using Avalonia.Rendering; using Star3D.AI; using Star3D.Animations; using Star3D.Animations.Rigging; using Star3D.Cinema; using Star3D.Rendering.Universal; using Star3D.Splines; using Star3D.Tilemaps; using Star3D.U2D.Animation; using Star3D.UI; using Star3D.Video; using UnityEditor;
 namespace Star3D.Editor;
 using Grid = Avalonia.Controls.Grid; using Rect = Avalonia.Rect; using Color = Star3D.Color; using Canvas = Star3D.Canvas;
 /// The six ends of the axes, turned like the view: drag to look around, tap an end to look from there, tap the middle to switch depth off.
@@ -20,10 +20,212 @@ sealed partial class SceneView {
     public void Orbit(double dx, double dy) { turnT = 0; yaw += (float)dx * .9f; pitch = Mathf.Clamp(pitch + (float)dy * .9f, -89, 89); Redraw(); }
     public bool ShowMarks = true, ShowPreview = true, ShowSky = true, ShowFog = true, ShowEffects = true; public int Look3; public float Fov = 60; /// Where the small camera picture is, in the view's own points, or nothing.
     public Camera Seen { get; private set; } public Rect SeenAt { get; private set; } public event Action SeenChanged; Camera seenWas; Rect seenRect;
-    void SeeCamera(int target, int w, int h, float k) { var c = ShowPreview && EditorState.Active is { } a && a.activeInHierarchy ? a.GetComponent<Camera>() : null; if (c != null && (Bounds.Width < 260 || Bounds.Height < 170)) c = null; Seen = c; if (c == null) { SeenAt = default; Tell(); return; } double r = Aspect, bw = Math.Min(Bounds.Width * .36, 230), bh = bw / r, most = Bounds.Height * .34; if (bh > most) { bh = most; bw = bh * r; } var at = new Rect(L.Rtl ? 8 : Bounds.Width - bw - 8, Bounds.Height - bh - 8, bw, bh); SeenAt = at; var keep = RenderPipeline.stats; int x = (int)(at.X * k), y = (int)((Bounds.Height - at.Bottom) * k), pw = Math.Max(2, (int)(at.Width * k)), ph = Math.Max(2, (int)(at.Height * k)); RenderPipeline.Render(RenderPipeline.From(c), EditorState.Scene?.render ?? new(), target, x, y, pw, ph); RenderPipeline.stats = keep; Tell(); void Tell() { if (ReferenceEquals(seenWas, Seen) && seenRect == SeenAt) return; seenWas = Seen; seenRect = SeenAt; Dispatcher.UIThread.Post(() => SeenChanged?.Invoke()); } }
+    private void SeeCamera(int target, int w, int h, float k)
+{
+    object obj;
+    if (ShowPreview)
+    {
+        GameObject active = EditorState.Active;
+        if ((object)active != null && active.activeInHierarchy)
+        {
+            obj = active.GetComponent<Camera>();
+            goto IL_0022;
+        }
+    }
+    obj = null;
+    goto IL_0022;
+    IL_0022:
+    Camera camera = (Camera)obj;
+    if (camera != null && (Bounds.Width < 260.0 || Bounds.Height < 170.0))
+    {
+        camera = null;
+    }
+    Seen = camera;
+    if (camera == null)
+    {
+        SeenAt = default;
+        Tell();
+        return;
+    }
+    double num = Aspect;
+    double num2 = Math.Min(Bounds.Width * 0.36, 230.0);
+    double num3 = num2 / num;
+    double num4 = Bounds.Height * 0.34;
+    if (num3 > num4)
+    {
+        num3 = num4;
+        num2 = num3 * num;
+    }
+    Avalonia.Rect rect = (SeenAt = new Avalonia.Rect(L.Rtl ? 8.0 : (Bounds.Width - num2 - 8.0), Bounds.Height - num3 - 8.0, num2, num3));
+    FrameStats stats = RenderPipeline.stats;
+    RenderPipeline.Render(x: (int)(rect.X * (double)k), y: (int)((Bounds.Height - rect.Bottom) * (double)k), w: Math.Max(2, (int)(rect.Width * (double)k)), h: Math.Max(2, (int)(rect.Height * (double)k)), v: RenderPipeline.From(camera), rs: EditorState.Scene?.render ?? new SceneRender(), fbo: target);
+    RenderPipeline.stats = stats;
+    Tell();
+    void Tell()
+    {
+        if ((object)seenWas != Seen || !(seenRect == SeenAt))
+        {
+            seenWas = Seen;
+            seenRect = SeenAt;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                SeenChanged?.Invoke();
+            });
+        }
+    }
+}
     /// Puts the chosen object, or the main camera, where the view looks from.
     public void PutHere(GameObject g) { if (g == null) return; EditorState.Begin(L.T("Move to the view")); g.transform.SetPositionAndRotation(CamPos, CamRot); if (g.GetComponent<Camera>() is { orthographic: true } o) o.orthographicSize = dist * MathF.Tan(30 * Mathf.Deg2Rad); EditorState.End(); EditorState.Touch(); Redraw(); }
     public void LookFrom(GameObject g) { if (g == null) return; var e = g.transform.eulerAngles; yaw = e.y; pitch = Mathf.DeltaAngle(0, e.x); pivot = g.transform.position + CamRot * Vector3.forward * dist; Redraw(); }
+
+    private static readonly Dictionary<string, Material> iconMats = new Dictionary<string, Material>();
+
+    private bool hands;
+
+    private bool Own_
+    {
+        get
+        {
+            if (Preview != null)
+            {
+                return Preview.edit;
+            }
+            return true;
+        }
+    }
+
+    internal void Tell(UnityEditor.SceneView v)
+    {
+        v.pivot = pivot;
+        v.rotation = CamRot;
+        v.size = dist;
+        v.in2DMode = flat;
+    }
+
+    private void IconMarks()
+    {
+        foreach (var icon in Gizmos.Icons)
+        {
+            Vector3 item = icon.p;
+            string name = icon.name;
+            Color item2 = icon.c;
+            string key = name + item2;
+            if (iconMats.TryGetValue(key, out var value))
+            {
+                Texture mainTexture = value.mainTexture;
+                if ((object)mainTexture != null && !(mainTexture == null))
+                {
+                    goto IL_0124;
+                }
+            }
+            string text = (from f in Project.Current.AllFiles
+                where GameFiles.IsImage(f) && (f.EndsWith("/" + name, StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase))
+                orderby f.Contains("Gizmos/") descending
+                select f).FirstOrDefault();
+            if (text == null || !(Assets.Get(Project.Current.GuidOf(text)) is Texture mainTexture2))
+            {
+                continue;
+            }
+            value = (iconMats[key] = new Material
+            {
+                shader = MaterialShader.Unlit,
+                surface = SurfaceType.Transparent,
+                mainTexture = mainTexture2,
+                color = item2,
+                doubleSided = true
+            });
+            goto IL_0124;
+            IL_0124:
+            float num = Unit(item) * 40f;
+            float num2 = (float)value.mainTexture.width / (float)Mathf.Max(1, value.mainTexture.height);
+            Graphics.DrawMesh(Mesh.Builtin(PrimitiveType.Quad), Matrix4x4.TRS(item, CamRot, new Vector3(num * num2, num, 1f)), value, 0);
+        }
+    }
+
+    private void Lamp2(Light2D l, bool on)
+    {
+        Transform t = l.transform;
+        Vector3 p = t.position;
+        Gizmos.onTop = true;
+        Gizmos.color = (on ? pick : new Color(1f, 0.9f, 0.6f));
+        float num = Unit(p) * 10f;
+        Gizmos.DrawCircle(p, CamRot * Vector3.forward, num, 14);
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 vector = Quaternion.AngleAxis(i * 45, CamRot * Vector3.forward) * (CamRot * Vector3.up);
+            Gizmos.DrawLine(p + vector * num * 1.3f, p + vector * num * 1.7f);
+        }
+        Vector3 f;
+        float k;
+        if (on)
+        {
+            f = t.forward;
+            k = Mathf.Max(MathF.Abs(t.lossyScale.x), 0.0001f);
+            switch (l.lightType)
+            {
+            case Light2D.LightType.Point:
+            {
+                Arc(l.pointLightOuterRadius, l.pointLightOuterAngle);
+                Color color = Gizmos.color;
+                color.a = 0.5f;
+                Gizmos.color = color;
+                Arc(l.pointLightInnerRadius, l.pointLightInnerAngle);
+                break;
+            }
+            case Light2D.LightType.Parametric:
+            case Light2D.LightType.Freeform:
+            {
+                Vector2[] outline = l.Outline;
+                for (int j = 0; j < outline.Length; j++)
+                {
+                    Gizmos.DrawLine(t.TransformPoint(outline[j]), t.TransformPoint(outline[(j + 1) % outline.Length]));
+                }
+                break;
+            }
+            }
+        }
+        Gizmos.onTop = false;
+        void Arc(float rad, float deg)
+        {
+            if (!(rad <= 0f))
+            {
+                Vector3 vector2 = Quaternion.AngleAxis((0f - deg) / 2f, f) * t.up;
+                int num2 = Math.Max(4, (int)(deg / 8f));
+                Vector3 vector3 = p + vector2 * rad * k;
+                for (int m = 1; m <= num2; m++)
+                {
+                    Vector3 vector4 = p + Quaternion.AngleAxis((0f - deg) / 2f + deg * (float)m / (float)num2, f) * t.up * rad * k;
+                    Gizmos.DrawLine(vector3, vector4);
+                    vector3 = vector4;
+                }
+                if (deg < 359f)
+                {
+                    Gizmos.DrawLine(p, p + vector2 * rad * k);
+                    Gizmos.DrawLine(p, vector3);
+                }
+            }
+        }
+    }
+
+    private GameObject Pick_(Point at, bool touch)
+    {
+        Ray ray = RayAt(at);
+        if (Canvas.all.Count > 0)
+        {
+            if (!flat)
+            {
+                GameObject gameObject = PickRest(at, touch, out var dist);
+                return PickUI(ray, dist) ?? gameObject;
+            }
+            GameObject gameObject2 = PickUI(ray, float.PositiveInfinity);
+            if ((object)gameObject2 != null)
+            {
+                return gameObject2;
+            }
+        }
+        float dist2;
+        return PickRest(at, touch, out dist2);
+    }
 }
 static class ViewOptions {
     public static void Open(Main m) { var v = m.View; var p = new StackPanel { Margin = new(8, 4, 8, 14) }; Avalonia.Controls.Primitives.UniformGrid w = null; void H(string s) { var t = Ui.Text(L.T(s), 15, w: FontWeight.SemiBold); t.Margin = new(8, 12, 8, 4); p.Children.Add(t); } void Tick(string name, string icon, Func<bool> get, Action<bool> set) { Btn b = null; b = new Btn(icon, L.T(name), () => { set(!get()); b.Selected = get(); v.Redraw(); m.Refresh(); }, back: C.Raised) { Selected = get(), HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(3) }; w.Children.Add(b); } void Set() { w = new() { Columns = Math.Clamp((int)((Math.Min(m.Bounds.Width, 700) - 16) / (150 * S.Scale)), 1, 4) }; p.Children.Add(w); }

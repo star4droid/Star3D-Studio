@@ -1,16 +1,144 @@
-using System.Runtime.InteropServices; using Android.App; using Android.Content; using Android.Content.PM; using Android.Graphics; using Android.Graphics.Drawables; using Android.Net; using Android.OS; using Android.Runtime; using Android.Text; using Android.Views; using Android.Views.InputMethods; using Android.Widget; using Javax.Microedition.Khronos.Opengles; using Star3D.Studio; using Star3D.UI; using Star3D.InputSystem; using Path = System.IO.Path;
+using System.Runtime.InteropServices; using Android.App; using Android.Content; using Android.Content.PM; using Android.Graphics; using Android.Graphics.Drawables; using Android.Net; using Android.OS; using Android.Runtime; using Android.Text; using Android.Views; using Android.Views.InputMethods; using Android.Widget; using Javax.Microedition.Khronos.Opengles; using Star3D.Studio; using Star3D.UI; using Star3D.InputSystem; using Path = System.IO.Path; using System; using System.IO; using Android.Util; using Android.Window; using Java.Interop; using Java.Lang; using Java.Util; using Star3D.Video;
 namespace Star3D.Player;
 using Color = Android.Graphics.Color; using Rect = Star3D.Rect; using GLSurfaceView = Android.Opengl.GLSurfaceView; using EGLConfig = Javax.Microedition.Khronos.Egl.EGLConfig; using View = Android.Views.View; using Uri = Android.Net.Uri; using Orient = Android.Content.PM.ScreenOrientation; using Screen = Star3D.Screen; using App_ = Star3D.Application; using Button = Android.Widget.Button;
 /// Runs a finished game: opens the packed file, draws it, and passes touches, keys and sensors on.
 [Activity(Name = "com.star3d.player.GameActivity", MainLauncher = true, Exported = true, Theme = "@android:style/Theme.Material.NoActionBar.Fullscreen", LaunchMode = LaunchMode.SingleTask, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.Density | ConfigChanges.FontScale | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.UiMode | ConfigChanges.Locale | ConfigChanges.LayoutDirection)]
 public sealed class GameActivity : Activity {
     Hardware hard; Surface_ view; Game game; FrameLayout root; View splash; TextView log; bool bars; Rect safe; int viewW = 1, viewH = 1; static readonly long born = SystemClock.ElapsedRealtime();
-    protected override void OnCreate(Bundle state) { base.OnCreate(state); AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => { e.Handled = true; Star3D.Debug.LogException(e.Exception); }; root = new FrameLayout(this); root.SetBackgroundColor(Color.Black); SetContentView(root); hard = new Hardware(this);
-        App_.temporaryCachePath = CacheDir.AbsolutePath; App_.persistentDataPath = (GetExternalFilesDir(null) ?? FilesDir).AbsolutePath; App_.dataPath = FilesDir.AbsolutePath; SystemInfo.deviceModel = Build.Manufacturer + " " + Build.Model; Host.language = Java.Util.Locale.Default.Language; Screen.dpi = Resources.DisplayMetrics.DensityDpi > 0 ? (float)Resources.DisplayMetrics.DensityDpi : 160; Texture2D.decoder = Decode; Star3D.Video.VideoPlayer.create = () => new PhoneVideo(); Star3D.Video.VideoPlayer.probe = PhoneVideo.Probe;
-        Host.openUrl = u => RunOnUiThread(() => { try { StartActivity(new Intent(Intent.ActionView, Uri.Parse(u))); } catch (ActivityNotFoundException) { } }); Host.turn = o => RunOnUiThread(() => RequestedOrientation = o switch { Star3D.ScreenOrientation.Portrait => Orient.Portrait, Star3D.ScreenOrientation.PortraitUpsideDown => Orient.ReversePortrait, Star3D.ScreenOrientation.LandscapeLeft => Orient.Landscape, Star3D.ScreenOrientation.LandscapeRight => Orient.ReverseLandscape, _ => Orient.FullUser }); Host.awake = on => RunOnUiThread(() => Awake(on)); Host.bars = on => RunOnUiThread(() => { bars = on; Bars(); }); Host.safe = () => safe; Host.net = Net; Host.refresh = WindowManager.DefaultDisplay?.RefreshRate ?? 60;
-        App_.quitRequested = () => RunOnUiThread(() => { FinishAndRemoveTask(); Java.Lang.JavaSystem.Exit(0); }); TouchScreenKeyboard.opened += k => RunOnUiThread(() => Type(k)); TouchScreenKeyboard.closed += _ => RunOnUiThread(TypeEnd);
-        if (OperatingSystem.IsAndroidVersionAtLeast(33)) OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(0, new Back(this)); try { game = new Game(this); } catch (Exception e) { Fail(e); return; } var p = game.Setup; if (p.keepScreenOn) Awake(true); bars = !p.fullScreen; if (p.useCutout && OperatingSystem.IsAndroidVersionAtLeast(28)) { var a = Window.Attributes; a.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges; Window.Attributes = a; }
-        view = new Surface_(this); view.SetEGLContextClientVersion(3); view.SetEGLConfigChooser(8, 8, 8, 8, 0, 0); view.PreserveEGLContextOnPause = true; view.SetRenderer(game); root.AddView(view); Splash(p); if (p.development) { log = new TextView(this) { TextSize = 11 }; log.SetTextColor(Color.White); log.SetBackgroundColor(Color.Argb(150, 0, 0, 0)); log.SetPadding(12, 6, 12, 6); log.TextDirection = TextDirection.Ltr; root.AddView(log, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Left)); } Bars(); }
+    protected override void OnCreate(Bundle state)
+{
+    base.OnCreate(state);
+    AndroidEnvironment.UnhandledExceptionRaiser += (object? _, RaiseThrowableEventArgs e2) =>
+    {
+        e2.Handled = true;
+        Debug.LogException(e2.Exception);
+    };
+    root = new FrameLayout(this);
+    root.SetBackgroundColor(Android.Graphics.Color.Black);
+    SetContentView(root);
+    hard = new Hardware(this);
+    senses = new Senses(this, () => (x: (float)Screen.width / (float)viewW, y: (float)Screen.height / (float)viewH, w: viewW, h: viewH));
+    Star3D.Application.temporaryCachePath = CacheDir.AbsolutePath;
+    Star3D.Application.persistentDataPath = (GetExternalFilesDir(null) ?? FilesDir).AbsolutePath;
+    Star3D.Application.dataPath = FilesDir.AbsolutePath;
+    SystemInfo.deviceModel = Build.Manufacturer + " " + Build.Model;
+    Host.language = Locale.Default.Language;
+    Screen.dpi = ((Resources.DisplayMetrics.DensityDpi > (DisplayMetricsDensity)0) ? ((float)Resources.DisplayMetrics.DensityDpi) : 160f);
+    Texture2D.decoder = Decode;
+    Texture2D.packs = System.IO.Path.Combine(CacheDir.AbsolutePath, "pictures");
+    VideoPlayer.create = () => new PhoneVideo();
+    VideoPlayer.probe = PhoneVideo.Probe;
+    Host.openUrl = (string u) =>
+    {
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                StartActivity(new Intent("android.intent.action.VIEW", Android.Net.Uri.Parse(u)));
+            }
+            catch (ActivityNotFoundException)
+            {
+            }
+        });
+    };
+    Host.turn = (ScreenOrientation o) =>
+    {
+        RunOnUiThread(() =>
+        {
+            Android.Content.PM.ScreenOrientation requestedOrientation = o switch
+            {
+                ScreenOrientation.Portrait => Android.Content.PM.ScreenOrientation.Portrait, 
+                ScreenOrientation.PortraitUpsideDown => Android.Content.PM.ScreenOrientation.ReversePortrait, 
+                ScreenOrientation.LandscapeLeft => Android.Content.PM.ScreenOrientation.Landscape, 
+                ScreenOrientation.LandscapeRight => Android.Content.PM.ScreenOrientation.ReverseLandscape, 
+                _ => Android.Content.PM.ScreenOrientation.FullUser, 
+            };
+            RequestedOrientation = requestedOrientation;
+        });
+    };
+    Host.awake = (bool on) =>
+    {
+        RunOnUiThread(() =>
+        {
+            Awake(on);
+        });
+    };
+    Host.bars = (bool on) =>
+    {
+        RunOnUiThread(() =>
+        {
+            bars = on;
+            Bars();
+        });
+    };
+    Host.safe = () => safe;
+    Host.net = Net;
+    Host.refresh = WindowManager.DefaultDisplay?.RefreshRate ?? 60f;
+    Star3D.Application.quitRequested = () =>
+    {
+        RunOnUiThread(() =>
+        {
+            FinishAndRemoveTask();
+            JavaSystem.Exit(0);
+        });
+    };
+    TouchScreenKeyboard.opened += (TouchScreenKeyboard k) =>
+    {
+        RunOnUiThread(() =>
+        {
+            Type(k);
+        });
+    };
+    TouchScreenKeyboard.closed += (TouchScreenKeyboard _) =>
+    {
+        RunOnUiThread(TypeEnd);
+    };
+    if (OperatingSystem.IsAndroidVersionAtLeast(33))
+    {
+        OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(0, new Back(this));
+    }
+    try
+    {
+        game = new Game(this);
+    }
+    catch (System.Exception e)
+    {
+        Fail(e);
+        return;
+    }
+    PlayerSettings setup = game.Setup;
+    if (setup.keepScreenOn)
+    {
+        Awake(on: true);
+    }
+    bars = !setup.fullScreen;
+    if (setup.useCutout && OperatingSystem.IsAndroidVersionAtLeast(28))
+    {
+        WindowManagerLayoutParams attributes = Window.Attributes;
+        attributes.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges;
+        Window.Attributes = attributes;
+    }
+    view = new Surface_(this);
+    view.SetEGLContextClientVersion(3);
+    view.SetEGLConfigChooser(8, 8, 8, 8, 0, 0);
+    view.PreserveEGLContextOnPause = true;
+    view.SetRenderer(game);
+    root.AddView(view);
+    Splash(setup);
+    if (setup.development)
+    {
+        log = new TextView(this)
+        {
+            TextSize = 11f
+        };
+        log.SetTextColor(Android.Graphics.Color.White);
+        log.SetBackgroundColor(Android.Graphics.Color.Argb(150, 0, 0, 0));
+        log.SetPadding(12, 6, 12, 6);
+        log.TextDirection = TextDirection.Ltr;
+        root.AddView(log, new FrameLayout.LayoutParams(-2, -2, GravityFlags.Bottom | GravityFlags.Left));
+    }
+    Bars();
+}
     void Splash(PlayerSettings p) { var f = new FrameLayout(this); f.SetBackgroundColor(Of(p.splashColor)); float d = Resources.DisplayMetrics.Density; if (game.Splash is { } b) { var i = new ImageView(this); i.SetImageBitmap(b); i.SetScaleType(ImageView.ScaleType.FitCenter); int m = (int)(24 * d); var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent); lp.SetMargins(m, m, m, m); f.AddView(i, lp); } if (p.madeWith) { var t = new TextView(this) { Text = "Made with Star3D Studio", TextSize = 13 }; bool light = p.splashColor.r * .3f + p.splashColor.g * .6f + p.splashColor.b * .1f > .6f; t.SetTextColor(light ? Color.Argb(150, 0, 0, 0) : Color.Argb(170, 255, 255, 255)); var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.CenterHorizontal); lp.BottomMargin = (int)(36 * d); f.AddView(t, lp); } splash = f; root.AddView(f); }
     /// The first picture of the game is on the screen.
     internal void Shown() => RunOnUiThread(() => { if (splash == null) return; long left = (long)(game.Setup.splashSeconds * 1000) - (SystemClock.ElapsedRealtime() - born); splash.PostDelayed(() => { splash?.Animate().Alpha(0).SetDuration(220).WithEndAction(new Java.Lang.Runnable(() => { root.RemoveView(splash); splash = null; })).Start(); }, Math.Max(0, left)); });
@@ -34,6 +162,14 @@ public sealed class GameActivity : Activity {
     // --- coming and going
     protected override void OnPause() { hard?.Front(false); if (view != null) { view.QueueEvent(new Java.Lang.Runnable(() => game.Front(false))); view.OnPause(); } Star3D.Sound.Active(false); base.OnPause(); } protected override void OnResume() { base.OnResume(); hard?.Front(true); hard?.Check(); Star3D.Sound.Active(true); if (view != null) { view.OnResume(); view.QueueEvent(new Java.Lang.Runnable(() => game.Front(true))); } Bars(); } public override void OnLowMemory() { base.OnLowMemory(); Host.Post(App_.LowMemory); }
     static (int, int, byte[])? Decode(byte[] d) { var o = new BitmapFactory.Options { InJustDecodeBounds = true }; BitmapFactory.DecodeByteArray(d, 0, d.Length, o); if (o.OutWidth <= 0) return null; int s = 1; while (Math.Max(o.OutWidth, o.OutHeight) / s > 4096) s *= 2; o = new BitmapFactory.Options { InPremultiplied = false, InPreferredConfig = Bitmap.Config.Argb8888, InSampleSize = s, InScaled = false }; using var b = BitmapFactory.DecodeByteArray(d, 0, d.Length, o); if (b == null) return null; int w = b.Width, h = b.Height; var px = new byte[w * h * 4]; if (Android.Runtime.JNIEnv.Handle != 0 && b.LockPixels() is not 0 and var ptr) { int row = b.RowBytes; for (int y = 0; y < h; y++) Marshal.Copy(ptr + (h - 1 - y) * row, px, y * w * 4, w * 4); b.UnlockPixels(); } b.Recycle(); return (w, h, px); }
+
+    private Senses senses;
+
+    public override void OnRequestPermissionsResult(int c, string[] p, Permission[] r)
+    {
+        base.OnRequestPermissionsResult(c, p, r);
+        senses?.Answer(c, r);
+    }
 }
 sealed class Surface_(GameActivity a) : GLSurfaceView(a) { public override bool OnTouchEvent(MotionEvent e) => a.Touch(e); public override WindowInsets OnApplyWindowInsets(WindowInsets i) { a.Insets(i); return base.OnApplyWindowInsets(i); } protected override void OnSizeChanged(int w, int h, int ow, int oh) { base.OnSizeChanged(w, h, ow, oh); a.Sized(w, h); float k = QualitySettings.renderScale; if (k < .99f) Holder.SetFixedSize(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k))); } }
 /// The game itself, on its own drawing thread.

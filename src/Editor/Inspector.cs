@@ -1,4 +1,4 @@
-using System.Collections; using System.Globalization; using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Interactivity; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using Avalonia.VisualTree;
+using System.Collections; using System.Globalization; using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Interactivity; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using Avalonia.VisualTree; using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Reflection; using System.Runtime.InteropServices; using System.Text; using System.Text.Json.Nodes; using System.Text.RegularExpressions; using Star3D.AI; using Star3D.AddressableAssets; using Star3D.Animations; using Star3D.Animations.Rigging; using Star3D.Audio; using Star3D.Cinema; using Star3D.EventSystems; using Star3D.Events; using Star3D.InputSystem; using Star3D.InputSystem.OnScreen; using Star3D.Localization; using Star3D.Localization.Tables; using Star3D.Playables; using Star3D.ProBuilder; using Star3D.Rendering; using Star3D.Rendering.Universal; using Star3D.Splines; using Star3D.Tilemaps; using Star3D.Timeline; using Star3D.U2D; using Star3D.U2D.Animation; using Star3D.UI; using Star3D.UIElements; using Star3D.Video; using TMPro; using UnityEditor;
 namespace Star3D.Editor;
 using RG = Star3D.Animations.Rigging;
 using Grid = Avalonia.Controls.Grid;
@@ -7,7 +7,45 @@ using Color = Star3D.Color; using Rect = Avalonia.Rect;
 sealed class NumBox : Grid {
     public string Title { set => box.Tag = value; }
     readonly TextBox box; readonly Func<double?> get; readonly Action<double> set; readonly Action begin, end; readonly bool whole; double from; Point at; bool drag, armed; readonly float? lo, hi;
-    public NumBox(string tag, IBrush color, Func<double?> get, Action<double> set, Action begin, Action end, bool whole = false, float? lo = null, float? hi = null) { this.get = get; this.set = set; this.begin = begin; this.end = end; this.whole = whole; this.lo = lo; this.hi = hi; FlowDirection = FlowDirection.LeftToRight; ColumnDefinitions = new("Auto,*"); MinHeight = S.Hit; box = Ui.Input(Show(get()), Typed, number: true); box.Tag = tag; box.Padding = new(tag == null ? 8 : 4, 8, 4, 8); box.BorderThickness = new(0); box.MinHeight = S.Hit - 4; box.Margin = new(0, 1, 1, 1); var grip = new Border { Background = C.Clear, MinWidth = tag == null ? 0 : 24, Child = tag == null ? null : Ui.Text(tag, 13, color, true, FontWeight.SemiBold), Cursor = new Cursor(StandardCursorType.SizeWestEast), Padding = tag == null ? new(0) : new(8, 0, 4, 0) }; SetColumn(box, 1); Children.Add(new Border { Background = C.Field, CornerRadius = new(6), BorderBrush = C.Line, BorderThickness = new(1), [ColumnSpanProperty] = 2 }); Children.Add(grip); Children.Add(box); Hook(grip); }
+    public NumBox(string tag, IBrush color, Func<double?> get, Action<double> set, Action begin, Action end, bool whole = false, float? lo = null, float? hi = null)
+{
+    this.get = get;
+    this.set = set;
+    this.begin = begin;
+    this.end = end;
+    this.whole = whole;
+    this.lo = lo;
+    this.hi = hi;
+    FlowDirection = FlowDirection.LeftToRight;
+    ColumnDefinitions = new ColumnDefinitions("Auto,*");
+    MinHeight = 48.0;
+    box = Ui.Input(Show(get()), Typed, null, number: true);
+    box.Tag = tag;
+    box.Padding = new Thickness((tag == null) ? 8 : 4, 8.0, 4.0, 8.0);
+    box.BorderThickness = new Thickness(0.0);
+    box.MinHeight = 44.0;
+    box.Margin = new Thickness(0.0, 1.0, 1.0, 1.0);
+    Border border = new Border
+    {
+        Background = C.Clear,
+        MinWidth = ((tag != null) ? 24 : 0),
+        Child = ((tag == null) ? null : Ui.Text(tag, 13.0, color, wrap: true, FontWeight.DemiBold)),
+        Cursor = new Avalonia.Input.Cursor(StandardCursorType.SizeWestEast),
+        Padding = ((tag == null) ? new Thickness(0.0) : new Thickness(8.0, 0.0, 4.0, 0.0))
+    };
+    Avalonia.Controls.Grid.SetColumn(box, 1);
+    Children.Add(new Border
+    {
+        Background = C.Field,
+        CornerRadius = new CornerRadius(6.0),
+        BorderBrush = C.Line,
+        BorderThickness = new Thickness(1.0),
+        [Avalonia.Controls.Grid.ColumnSpanProperty] = 2
+    });
+    Children.Add(border);
+    Children.Add(box);
+    Hook(border);
+}
     public void Hook(Control grip) { grip.PointerPressed += (_, e) => { armed = true; drag = false; at = e.GetPosition(this); from = get() ?? 0; e.Pointer.Capture(grip); }; grip.PointerMoved += (_, e) => { if (!armed) return; var p = e.GetPosition(this); double dx = p.X - at.X; if (!drag) { if (Math.Abs(p.Y - at.Y) > 12) { armed = false; e.Pointer.Capture(null); return; } if (Math.Abs(dx) < 8) return; drag = true; begin(); at = p; dx = 0; } e.Handled = true; double k = whole ? .1 : Math.Max(.01, Math.Abs(from) * .008); set(Fix(from + dx * k)); Refresh(); }; void Done() { if (drag) end(); drag = armed = false; } grip.PointerReleased += (_, e) => { if (drag) e.Handled = true; Done(); }; grip.PointerCaptureLost += (_, _) => Done(); }
     double Fix(double v) { if (lo is { } a && v < a) v = a; if (hi is { } b && v > b) v = b; return whole ? Math.Round(v) : Math.Round(v, 4); } static string Show(double? v) => v is not { } d ? "—" : Math.Abs(d) < 1e-6 ? "0" : Math.Abs(d) >= 1e7 || Math.Abs(d) < 1e-4 ? d.ToString("G6", CultureInfo.InvariantCulture) : d.ToString("0.####", CultureInfo.InvariantCulture);
     void Typed(string s) { s = string.Concat(s.Select(c => c is >= '٠' and <= '٩' ? (char)(c - '٠' + '0') : c is '٫' or ',' ? '.' : c)); if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)) { begin(); set(Fix(v)); end(); } Refresh(); } public void Refresh() { if (!box.IsFocused) { var s = Show(get()); if (box.Text != s) box.Text = s; } } }
@@ -15,25 +53,1019 @@ sealed partial class InspectorPanel : UserControl {
     readonly List<Action> live = new(); readonly DispatcherTimer timer; static readonly HashSet<string> folded = new(); static (Type t, System.Text.Json.Nodes.JsonObject d)? clip; readonly Main main; double keep; bool placing;
     public InspectorPanel(Main m) { main = m; EditorState.SelectionChanged += Build; EditorState.HierarchyChanged += () => { if (builtFor != Parts()) Build(); }; EditorState.SceneReplaced += Build; EditorState.PlayChanged += Build; EditorState.Restored += Back; timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) }; timer.Tick += (_, _) => { if (IsEffectivelyVisible) foreach (var a in live.ToArray()) a(); }; timer.Start(); Build(); }
     public static string Nice(string n) { n = n.TrimStart('_'); if (n.StartsWith("TMP_")) return "TMP " + Nice(n[4..]); if (n.StartsWith("m_")) n = n[2..]; var b = new System.Text.StringBuilder(); for (int i = 0; i < n.Length; i++) { if (i > 0 && char.IsUpper(n[i]) && (!char.IsUpper(n[i - 1]) || i + 1 < n.Length && char.IsLower(n[i + 1]))) b.Append(' '); b.Append(i == 0 ? char.ToUpperInvariant(n[i]) : n[i]); } return System.Text.RegularExpressions.Regex.Replace(b.ToString().Replace("local Position", "Position"), @"(\d) ?D\b", " $1D").Replace("  ", " "); }
-    public static IEnumerable<string> Untranslated() { var l = new List<string>(); void T(Type t) { foreach (var f in Field.Of(t)) if (!f.Hidden) { l.Add(Nice(f.Name)); if (f.Type.IsEnum) foreach (var e in Enum.GetNames(f.Type)) l.Add(Nice(e)); } } foreach (var t in typeof(Types).Assembly.GetTypes()) if (!t.IsAbstract && (typeof(Component).IsAssignableFrom(t) || typeof(Star3D.Rendering.VolumeComponent).IsAssignableFrom(t) || t == typeof(RenderSettings) || t == typeof(Material) || typeof(ScriptableObject).IsAssignableFrom(t))) { T(t); if (typeof(Component).IsAssignableFrom(t)) l.Add(Nice(t.Name)); } return l.Distinct().Where(x => L.T(x) == x); }
+    public static IEnumerable<string> Untranslated()
+{
+    List<string> l = new List<string>();
+    Type[] types = typeof(Types).Assembly.GetTypes();
+    foreach (Type type in types)
+    {
+        if (!type.IsAbstract && (typeof(Component).IsAssignableFrom(type) || typeof(VolumeComponent).IsAssignableFrom(type) || type == typeof(SceneRender) || type == typeof(Material) || typeof(ScriptableObject).IsAssignableFrom(type)))
+        {
+            T(type);
+            if (typeof(Component).IsAssignableFrom(type))
+            {
+                l.Add(Nice(type.Name));
+            }
+        }
+    }
+    return from x in l.Distinct()
+        where L.T(x) == x
+        select x;
+    void T(Type t)
+    {
+        Field[] array = Field.Of(t);
+        foreach (Field field in array)
+        {
+            if (!field.Hidden)
+            {
+                l.Add(Nice(field.Name));
+                if (field.Type.IsEnum)
+                {
+                    string[] names = Enum.GetNames(field.Type);
+                    foreach (string n in names)
+                    {
+                        l.Add(Nice(n));
+                    }
+                }
+            }
+        }
+    }
+}
     static string Label(string n, object o) => L.Lang == "ar" && o is ParticleSystem && n == "emission" ? "الإطلاق" : L.Lang == "ar" && o is Star3D.InputSystem.PlayerInput && n == "actions" ? "الأوامر" : o is Material && n == "shader" ? L.T("Lighting model") : Label(n);
-    static string Label(string n) => L.T(n switch { "localPosition" => "Position", "localEulerAngles" => "Rotation", "localScale" => "Scale", "materialsList" => "Materials", "sharedMesh" => "Mesh", "shadowCastingMode" => "Cast shadows", _ => Nice(n) });
+    private static string Label(string n)
+{
+    string k;
+    switch (n)
+    {
+    case "swapUVs":
+        k = "Swap UVs";
+        break;
+    case "generateLightmapUVs":
+        k = "Generate Lightmap UVs";
+        break;
+    case "sRGBAlbedoColors":
+        k = "sRGB Albedo Colors";
+        break;
+    case "generateMeshLods":
+        k = "Generate Mesh LODs";
+        break;
+    case "limitLods":
+        k = "Limit LODs";
+        break;
+    case "bakeRotation":
+    case "bakeY":
+    case "bakeXZ":
+        k = "Bake Into Pose";
+        break;
+    case "rotationBasis":
+    case "planeBasis":
+    case "heightBasis":
+        k = "Based Upon";
+        break;
+    case "maskFrom":
+        k = "Definition";
+        break;
+    case "minBoneWeight":
+        k = "Min Bone Weight";
+        break;
+    case "localPosition":
+        k = "Position";
+        break;
+    case "localEulerAngles":
+        k = "Rotation";
+        break;
+    case "localScale":
+        k = "Scale";
+        break;
+    case "materialsList":
+        k = "Materials";
+        break;
+    case "sRGB":
+        k = "sRGB (Color Texture)";
+        break;
+    case "nonPowerOfTwo":
+        k = "Non-Power of 2";
+        break;
+    case "createFromGrayscale":
+        k = "Create from Grayscale";
+        break;
+    case "mipMapsPreserveCoverage":
+        k = "Mip Maps Preserve Coverage";
+        break;
+    case "alphaIsTransparency":
+        k = "Alpha Is Transparency";
+        break;
+    case "allowMSAA":
+        k = "MSAA";
+        break;
+    case "usePhysicalProperties":
+        k = "Physical Camera";
+        break;
+    case "sharedMesh":
+        k = "Mesh";
+        break;
+    case "shadowCastingMode":
+        k = "Cast shadows";
+        break;
+    default:
+        k = Nice(n);
+        break;
+    }
+    return L.T(k);
+}
     /// The rows of the shown object's own fields, so one of them can be made again without the rest.
     readonly Dictionary<(object, string), (Avalonia.Controls.Decorator box, Func<Control> make, List<Action> live, int shape)> made = new();
     void Back(SceneFile.Changes ch) { main.View.Redraw(); if (ch.heads || EditorState.SelectedFile != null || EditorState.Selection.Length != 1) { Build(); return; } var g = EditorState.Active; foreach (var (c, f) in ch.fields) { if (c.gameObject != g || f == "enabled") continue; if (c is Transform) continue; if (!made.TryGetValue((c, f), out var r) || Shape(c) != r.shape) { Build(); return; } } foreach (var (c, f) in ch.fields) if (made.TryGetValue((c, f), out var r) && c is not Transform) Again((c, f), r); Refresh(); }
     void Again((object, string) key, (Avalonia.Controls.Decorator box, Func<Control> make, List<Action> live, int shape) r) { foreach (var a in r.live) live.Remove(a); int n = live.Count; r.box.Child = r.make(); var mine = live.Skip(n).ToList(); made[key] = (r.box, r.make, mine, r.shape); }
     long builtFor; /* which parts the shown objects have */ static long Parts() { long h = 17; if (EditorState.SelectedFile == null) foreach (var g in EditorState.Selection) foreach (var c in g.GetComponents<Component>()) h = h * 31 + c.GetInstanceID(); return h; }
-    public void Build() { builtFor = Parts(); live.Clear(); made.Clear(); if (Content is ScrollViewer old && !placing) keep = old.Offset.Y; var sel = EditorState.Selection; if (EditorState.SelectedFile != null) { Content = FileView(EditorState.SelectedFile); return; } if (sel.Length == 0) { Content = Ui.Empty("sliders-horizontal", L.T("Select an object to see its properties")); return; }
-        var p = new StackPanel { Margin = new(0, 0, 0, 24) }; var a = sel[^1]; if (EditorState.Playing) p.Children.Add(new Border { Background = C.AccentSoft, Padding = new(12, 6), Child = Ui.Text(L.T("Changes made while playing are not kept"), 13) }); p.Children.Add(Head(a, sel)); int n = 0; foreach (var c in a.GetComponents<Component>()) { var same = sel.Length == 1 ? new[] { c } : sel.Select(g => g.GetComponents<Component>().Where(x => x.GetType() == c.GetType()).ElementAtOrDefault(a.GetComponents<Component>().Take(n).Count(x => x.GetType() == c.GetType()))).ToArray(); n++; if (same.Any(x => x == null)) continue; p.Children.Add(Card(c, same)); } var add = new Btn("plus", L.T("Add component"), () => AddComponent(sel), true) { Margin = new(12, 14), HorizontalAlignment = HorizontalAlignment.Stretch }; p.Children.Add(add); var quick = Picker.Often(12).Where(t => sel[0].GetComponent(t) == null || !t.IsDefined(typeof(DisallowMultipleComponent), true) && !typeof(Collider).IsAssignableFrom(t)).Take(4).ToArray(); if (quick.Length > 0) { add.Margin = new(12, 14, 12, 6); var qw = new WrapPanel { Margin = new(12, 0, 12, 14), ItemSpacing = 6, LineSpacing = 6 }; foreach (var qt in quick) { var t = qt; qw.Children.Add(new Btn(IconOf(t), Nice(t.Name), () => { EditorState.Do(L.T("Add component"), () => { foreach (var g in sel) if (g != null) g.AddComponent(t); }); Picker.Count(t); Build(); }, back: C.Raised)); } p.Children.Add(qw); } var sc = Ui.Scroll(p); Content = sc; double y = keep; placing = true; Dispatcher.UIThread.Post(() => { sc.Offset = new(0, y); if (ReferenceEquals(Content, sc)) placing = false; }, DispatcherPriority.Loaded); }
+    public void Build()
+{
+    if (Hold != null)
+    {
+        if (EditorState.SelectedFile == HoldFor && !EditorState.Playing)
+        {
+            if ((Content as ScrollViewer)?.Content != Hold)
+            {
+                Content = Ui.Scroll(Hold);
+            }
+            return;
+        }
+        Hold.Close();
+        Hold = null;
+    }
+    builtFor = Parts();
+    live.Clear();
+    made.Clear();
+    if (Content is ScrollViewer scrollViewer && !placing)
+    {
+        keep = scrollViewer.Offset.Y;
+    }
+    GameObject[] sel = EditorState.Selection;
+    if (EditorState.SelectedFile != null)
+    {
+        Content = FileView(EditorState.SelectedFile);
+        return;
+    }
+    if (sel.Length == 0)
+    {
+        Content = Ui.Empty("sliders-horizontal", L.T("Select an object to see its properties"));
+        return;
+    }
+    StackPanel stackPanel = new StackPanel
+    {
+        Margin = new Thickness(0.0, 0.0, 0.0, 24.0)
+    };
+    GameObject a = sel[^1];
+    if (EditorState.Playing)
+    {
+        stackPanel.Children.Add(new Border
+        {
+            Background = C.AccentSoft,
+            Padding = new Thickness(12.0, 6.0),
+            Child = Ui.Text(L.T("Changes made while playing are not kept"), 13.0)
+        });
+    }
+    stackPanel.Children.Add(Head(a, sel));
+    int n = 0;
+    Component[] components = a.GetComponents<Component>();
+    foreach (Component c in components)
+    {
+        Component[] array = ((sel.Length != 1) ? sel.Select((GameObject g) => (from x in g.GetComponents<Component>()
+            where x.GetType() == c.GetType()
+            select x).ElementAtOrDefault(a.GetComponents<Component>().Take(n).Count((Component x) => x.GetType() == c.GetType()))).ToArray() : new Component[1] { c });
+        int num = n;
+        n = num + 1;
+        if (!array.Any((Component x) => x == null))
+        {
+            stackPanel.Children.Add(Card(c, array));
+        }
+    }
+    Btn btn = new Btn("plus", L.T("Add component"), () =>
+    {
+        AddComponent(sel);
+    }, primary: true)
+    {
+        Margin = new Thickness(12.0, 14.0),
+        HorizontalAlignment = HorizontalAlignment.Stretch
+    };
+    stackPanel.Children.Add(btn);
+    Type[] array2 = (from type2 in Picker.Often(12)
+        where sel[0].GetComponent(type2) == null || (!type2.IsDefined(typeof(DisallowMultipleComponent), inherit: true) && !typeof(Collider).IsAssignableFrom(type2))
+        select type2).Take(4).ToArray();
+    if (array2.Length != 0)
+    {
+        btn.Margin = new Thickness(12.0, 14.0, 12.0, 6.0);
+        WrapPanel wrapPanel = new WrapPanel
+        {
+            Margin = new Thickness(12.0, 0.0, 12.0, 14.0),
+            ItemSpacing = 6.0,
+            LineSpacing = 6.0
+        };
+        Type[] array3 = array2;
+        foreach (Type type in array3)
+        {
+            Type t = type;
+            wrapPanel.Children.Add(new Btn(IconOf(t), Nice(t.Name), () =>
+            {
+                EditorState.Do(L.T("Add component"), () =>
+                {
+                    GameObject[] array4 = sel;
+                    foreach (GameObject gameObject in array4)
+                    {
+                        if (gameObject != null)
+                        {
+                            gameObject.AddComponent(t);
+                        }
+                    }
+                });
+                Picker.Count(t);
+                Build();
+            }, primary: false, danger: false, null, C.Raised));
+        }
+        stackPanel.Children.Add(wrapPanel);
+    }
+    ScrollViewer sc = Ui.Scroll(stackPanel);
+    Content = sc;
+    double y = keep;
+    placing = true;
+    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        sc.Offset = new Vector(0.0, y);
+        if (Content == sc)
+        {
+            placing = false;
+        }
+    }, DispatcherPriority.Loaded);
+}
     void Act(string label, Action a) { EditorState.Do(label, a); Build(); }
     Control Head(GameObject a, GameObject[] sel) { var p = new StackPanel { Background = C.Panel }; var g = new Grid { ColumnDefinitions = new("Auto,*"), Margin = new(8, 6, 10, 2) }; var on = Check(() => a.activeSelf, v => EditorState.Do(L.T("Active"), () => { foreach (var x in sel) x.SetActive(v); }), L.T("Active")); g.Children.Add(on); var nm = Ui.Input(sel.Length == 1 ? a.name : $"{a.name} (+{sel.Length - 1})", s => { if (sel.Length == 1 && s.Trim() != "") EditorState.Do(L.T("Rename"), () => a.name = s.Trim()); }, L.T("Name")); nm.IsEnabled = sel.Length == 1; Grid.SetColumn(nm, 1); g.Children.Add(nm); p.Children.Add(g); var w = new WrapPanel { Margin = new(8, 2, 10, 4), ItemSpacing = 4, LineSpacing = 4 }; string[] tags = ["Untagged", "Respawn", "Finish", "EditorOnly", "MainCamera", "Player", "GameController"]; w.Children.Add(Pick(() => L.T("Tag") + ": " + a.tag, b => { var all = tags.Concat(Project.Current.Settings["tags"] is System.Text.Json.Nodes.JsonArray ta ? ta.Select(x => (string)x) : []).ToArray(); Ui.Menu(b, all.Select(t => new MenuItem2(t, () => Act(L.T("Tag"), () => { foreach (var x in sel) x.tag = t; }), null, a.tag == t)).Append(new(L.T("New tag"), async () => { var s = await Ui.Ask(L.T("New tag"), ""); if (!string.IsNullOrEmpty(s)) { if (Project.Current.Settings["tags"] is not System.Text.Json.Nodes.JsonArray arr) Project.Current.Settings["tags"] = arr = new(); arr.Add(s); Project.Current.SaveSettings(); Act(L.T("Tag"), () => { foreach (var x in sel) x.tag = s; }); } }, "plus")).ToArray(), L.T("Tag")); })); w.Children.Add(Pick(() => L.T("Layer") + ": " + LayerMask.LayerToName(a.layer), b => Ui.Menu(b, Enumerable.Range(0, 32).Where(i => LayerMask.LayerToName(i) != "").Select(i => new MenuItem2(LayerMask.LayerToName(i), () => Act(L.T("Layer"), () => { foreach (var x in sel) x.layer = i; }), null, a.layer == i)).ToArray(), L.T("Layer")))); var st = new Btn(a.isStatic ? "check" : "square", L.T("Static"), null); st.Clicked += () => Act(L.T("Static"), () => { bool v = !a.isStatic; foreach (var x in sel) x.isStatic = v; }); w.Children.Add(st); p.Children.Add(w); if (a.prefabGuid != null && Assets.Get(a.prefabGuid) is Prefab pf) { var q = new WrapPanel { Margin = new(8, 0, 8, 4), ItemSpacing = 4 }; q.Children.Add(new Btn("package", pf.name, () => { main.Show("Project"); EditorState.SelectFile(pf.assetPath); })); q.Children.Add(new Btn("upload", L.T("Apply to prefab"), () => { PrefabOps.Apply(a); Build(); })); q.Children.Add(new Btn("undo-2", L.T("Revert to prefab"), () => { PrefabOps.Revert(a); })); p.Children.Add(q); } return p; }
     Btn Pick(Func<string> text, Action<Btn> open) { Btn b = null; b = new Btn("chevron-down", Ui.Soft(text()), () => open(b), back: C.Raised); live.Add(() => { var s = Ui.Soft(text()); if (b.Label.Text != s) b.Label.Text = s; }); b.Label.TextWrapping = TextWrapping.Wrap; return b; }
     Btn Check(Func<bool?> get, Action<bool> set, string name) { Btn b = null; bool? shown = null; void Paint() { var v = get(); if (v == shown && b.Child != null) return; shown = v; b.Child = new Border { Width = 24, Height = 24, CornerRadius = new(5), Background = v == true ? C.Accent : C.Field, BorderBrush = v == true ? C.Accent : C.Dim, BorderThickness = new(1.5), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = v == true ? new Icon("check", 16) : v == null ? new Icon("minimize", 14, C.Dim) : null }; } b = new Btn(null, null, () => { set(!(get() ?? false)); Paint(); }, tip: name); Paint(); live.Add(Paint); return b; }
-    public static string IconOf(Type t) => t.Name is "Rig" or "RigBuilder" or "BoneRenderer" || t.Namespace?.EndsWith("Rigging") == true ? "bone" : typeof(Collider).IsAssignableFrom(t) ? t.Name switch { "SphereCollider" => "circle", "WheelCollider" => "circle-dot", "CharacterController" => "person-standing", "CapsuleCollider" => "pill", _ => "box" } : typeof(Collider2D).IsAssignableFrom(t) ? t.Name switch { "CircleCollider2D" => "circle", "CapsuleCollider2D" => "pill", _ => "square" } : typeof(Effector2D).IsAssignableFrom(t) ? "wind" : typeof(Joint).IsAssignableFrom(t) || typeof(Joint2D).IsAssignableFrom(t) ? "link-2" : t.Name switch { "Rigidbody" => "weight", "ParticleSystem" or "ParticleSystemRenderer" => "sparkles", "LineRenderer" or "TrailRenderer" => "spline", "AudioSource" => "volume-2", "AudioListener" => "headphones", "AudioReverbZone" => "audio-lines", "AudioLowPassFilter" or "AudioHighPassFilter" or "AudioEchoFilter" or "AudioReverbFilter" or "AudioDistortionFilter" or "AudioChorusFilter" => "audio-waveform", "ConstantForce" => "wind", "PlayableDirector" => "clapperboard", "VisualEffect" => "sparkles", "LensFlare" => "aperture", "DecalProjector" => "sticker", "Cloth" => "flag", "LightProbeGroup" => "lightbulb", "SignalReceiver" or "CinemachineImpulseSource" or "CinemachineImpulseListener" => "zap", "SplineContainer" or "SplineAnimate" or "SplineExtrude" or "SplineInstantiate" => "spline", "CinemachineTargetGroup" => "users", "VideoPlayer" => "clapperboard", "PlayerInput" => "gamepad-2", "OnScreenStick" => "joystick", "OnScreenButton" => "circle-dot", "NavMeshSurface" => "map", "NavMeshAgent" => "footprints", "NavMeshObstacle" => "octagon-minus", "NavMeshLink" or "OffMeshLink" => "waypoints", "NavMeshModifier" or "NavMeshModifierVolume" => "layers", "Transform" => "axis-3d", "MeshFilter" => "grid-3x3", "MeshRenderer" => "cuboid", "Light" => "lightbulb", "Camera" => "video", _ when t.Name.StartsWith("Cinemachine") => "video", "Volume" => "sparkles", "SpriteRenderer" => "image", "Tilemap" or "TilemapRenderer" => "layout-grid", "Grid" => "grid-3x3", "Rigidbody2D" => "weight", "ConstantForce2D" => "wind", "SpriteMask" => "scissors", "SortingGroup" => "layers", "ReflectionProbe" => "globe", "MissingScript" => "triangle-alert", "RectTransform" => "frame", "Canvas" or "CanvasScaler" or "CanvasGroup" => "frame", "Image" => "image", "RawImage" => "images", "Text" or "TextMeshProUGUI" => "type", "Button" => "square-mouse-pointer", "Toggle" or "ToggleGroup" => "toggle-left", "Slider" => "sliders-horizontal", "Scrollbar" => "move-vertical", "ScrollRect" => "scroll-text", "Dropdown" or "TMP_Dropdown" => "list-tree", "InputField" or "TMP_InputField" => "text-cursor-input", "Mask" or "RectMask2D" => "scissors", "EventSystem" or "StandaloneInputModule" or "InputSystemUIInputModule" or "GraphicRaycaster" or "PhysicsRaycaster" or "Physics2DRaycaster" or "EventTrigger" => "mouse-pointer-click", "HorizontalLayoutGroup" or "VerticalLayoutGroup" or "GridLayoutGroup" or "LayoutElement" or "ContentSizeFitter" or "AspectRatioFitter" => "layout-grid", _ => typeof(MonoBehaviour).IsAssignableFrom(t) ? "file-code" : "component" };
-    Control Card(Component c, Component[] all) { var t = c.GetType(); bool open = !folded.Contains(t.FullName); var box = new StackPanel { Margin = new(0, 1, 0, 0) }; var head = new Grid { ColumnDefinitions = new("*,Auto,Auto"), Background = C.Raised, MinHeight = S.Hit }; var tl = new Grid { ColumnDefinitions = new("Auto,Auto,*") }; tl.Children.Add(new Icon(open ? "chevron-down" : "chevron-right", 18, C.Dim) { Margin = new(10, 0, 4, 0) }); var ic = new Icon(IconOf(t), 18, C.Dim) { Margin = new(2, 0, 8, 0) }; Grid.SetColumn(ic, 1); tl.Children.Add(ic); var nm = Ui.Text(c is MissingScript ms ? $"{L.T("Missing script")} ({ms.typeName})" : Nice(t.Name), 14.5, w: FontWeight.SemiBold); nm.Margin = new(0, 4); nm.FontSize = S.Pt(14.5) * Math.Min(1, 1.5 / S.Scale); Grid.SetColumn(nm, 2); tl.Children.Add(nm); var fold = new Btn(null, null, () => { if (!folded.Remove(t.FullName)) folded.Add(t.FullName); Build(); }, tip: Nice(t.Name)) { Child = tl, HorizontalAlignment = HorizontalAlignment.Stretch, Quiet = true }; head.Children.Add(fold);
-        if (c is Behaviour or Renderer) { var on = Check(() => c is Behaviour b ? b.enabled : ((Renderer)c).enabled, v => EditorState.Do(Nice(t.Name), () => { foreach (var x in all) if (x is Behaviour b) b.enabled = v; else ((Renderer)x).enabled = v; }, false), L.T("Active")); Grid.SetColumn(on, 1); head.Children.Add(on); } Btn more = null; more = new Btn("ellipsis-vertical", null, () => Ui.Menu(more, CardMenu(c, all), Nice(t.Name)), tip: L.T("Actions")); Grid.SetColumn(more, 2); head.Children.Add(more); box.Children.Add(head); if (!open) return box;
-        if (c is MissingScript) { var w = Ui.Text(L.T("This script is missing or has errors. Its values are kept."), 13.5, C.Warn); w.Margin = new(12, 8); box.Children.Add(w); return box; } var body = new StackPanel { Margin = new(0, 6, 0, 8) }; Navigational(body, c, all); PlayerCard(body, c, all); SequenceCard(body, c, all); PathCard(body, c, all); LightCard(body, c, all); EffectCard(body, c, all); ShapeCard(body, c, all); RigCard(body, c, all); Physical(body, c, all); if (c is Star3D.Tilemaps.Tilemap) body.Children.Add(new Btn("paintbrush", L.T("Paint tiles"), () => main.Show("Tiles"), true) { Margin = new(12, 4), HorizontalAlignment = HorizontalAlignment.Left }); if (c is PolygonCollider2D or EdgeCollider2D && all.Length == 1) { var w2 = new WrapPanel { Margin = new(12, 4), ItemSpacing = 8, LineSpacing = 6 }; bool ed = main.View.Tool2 is PointsTool pt0 && pt0.For((Collider2D)c); w2.Children.Add(new Btn("pencil", L.T(ed ? "Done" : "Edit points"), () => { main.View.Tool2 = ed ? null : new PointsTool(main, (Collider2D)c); Build(); }, !ed, back: ed ? C.Raised : null)); if (ed) w2.Children.Add(new Btn("trash-2", L.T("Delete point"), () => (main.View.Tool2 as PointsTool)?.Delete(), back: C.Raised)); body.Children.Add(w2); } if (c is RectTransform) RectRows(body, all.Cast<RectTransform>().ToArray()); else Fields(body, all, t, Nice(t.Name)); if (c is Star3D.UI.Image { sprite: not null } or Star3D.UI.RawImage { texture: not null }) body.Children.Add(new Btn("maximize", L.T("Set native size"), () => Act(L.T("Set native size"), () => { foreach (var x in all) ((Star3D.UI.Graphic)x).SetNativeSize(); }), back: C.Raised) { Margin = new(12, 4), HorizontalAlignment = HorizontalAlignment.Left }); if (c is MeshRenderer mr && mr.sharedMaterial is { } mat && mat != null && mat.guid is { } mg && !mg.StartsWith("builtin")) { body.Children.Add(new Btn("palette", L.T("Material") + ": " + mat.name, () => EditorState.SelectFile(Project.Current.PathOf(mg)), back: C.Raised) { Margin = new(10, 4), HorizontalAlignment = HorizontalAlignment.Left }); } foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)) if (m.GetCustomAttributes(typeof(ContextMenu), true).FirstOrDefault() is ContextMenu cm && m.GetParameters().Length == 0) body.Children.Add(new Btn(null, cm.name, () => { try { m.Invoke(c, null); } catch (Exception e) { Debug.LogException(e); } }, back: C.Raised) { Margin = new(10, 4), HorizontalAlignment = HorizontalAlignment.Left }); box.Children.Add(body); return box; }
-    MenuItem2[] CardMenu(Component c, Component[] all) { var t = c.GetType(); var g = c.gameObject; int i = g.GetComponents<Component>().ToList().IndexOf(c), n = g.GetComponents<Component>().Length; bool tr = c is Transform; var l = new List<MenuItem2>(); if (c is MonoBehaviour && Project.Current.AllFiles.FirstOrDefault(f => f.EndsWith("/" + t.Name + ".cs")) is { } file) l.Add(new(L.T("Edit script"), () => main.OpenCode(file), "code")); l.Add(new(L.T("Copy values"), () => { clip = (t, Json.Block(c, SceneFile.AssetRef)); Ui.Toast(L.T("Copy values")); }, "copy")); l.Add(new(L.T("Paste values"), () => Act(L.T("Paste values"), () => { foreach (var x in all) { var d = (System.Text.Json.Nodes.JsonObject)clip.Value.d.DeepClone(); foreach (var k in d.Where(k => k.Value is System.Text.Json.Nodes.JsonObject o && o["id"] != null && o["guid"] == null).Select(k => k.Key).ToArray()) d.Remove(k); Json.Fill(x, d, Refs); } }), "clipboard-paste", Off: clip?.t != t)); l.Add(new(L.T("Reset"), () => Act(L.T("Reset"), () => { foreach (var x in all) { if (tr) { x.transform.localPosition = default; x.transform.localRotation = Quaternion.identity; x.transform.localScale = Vector3.one; } else { var fresh = (Component)Activator.CreateInstance(t); foreach (var f in Field.Of(t)) f.Write(x, f.Read(fresh)); } } }), "rotate-cw", Off: c is MissingScript)); if (!tr) { l.Add(new(L.T("Move up"), () => Act(L.T("Move up"), () => g.MoveComponent(c, -1)), "chevron-up", Off: i <= 1)); l.Add(new(L.T("Move down"), () => Act(L.T("Move down"), () => g.MoveComponent(c, 1)), "chevron-down", Off: i >= n - 1)); l.Add(new(L.T("Remove component"), () => Act(L.T("Remove component"), () => { foreach (var x in all) { var need = x.gameObject.GetComponents<Component>().FirstOrDefault(o => o != x && o.GetType().GetCustomAttributes(typeof(RequireComponent), true).Cast<RequireComponent>().Any(r => r.types.Any(q => q.IsInstanceOfType(x)))); if (need != null) Ui.Toast(L.F("{0} needs it", Nice(need.GetType().Name))); else Object.DestroyImmediate(x); } }), "trash-2", Danger: true)); } return l.ToArray(); }
+    public static string IconOf(Type t)
+{
+    switch (t.Name)
+    {
+    default:
+    {
+        string? text = t.Namespace;
+        if (text == null || !text.EndsWith("Rigging"))
+        {
+            break;
+        }
+        goto case "Rig";
+    }
+    case "Rig":
+    case "RigBuilder":
+    case "BoneRenderer":
+        return "bone";
+    }
+    string result;
+    if (typeof(Collider).IsAssignableFrom(t))
+    {
+        result = t.Name switch
+        {
+            "SphereCollider" => "circle", 
+            "WheelCollider" => "circle-dot", 
+            "CharacterController" => "person-standing", 
+            "CapsuleCollider" => "pill", 
+            _ => "box", 
+        };
+    }
+    else
+    {
+        string text3;
+        if (typeof(Collider2D).IsAssignableFrom(t))
+        {
+            string name = t.Name;
+            string text2;
+            if (name == "CircleCollider2D")
+            {
+                text2 = "circle";
+            }
+            else
+            {
+                text2 = ((!(name == "CapsuleCollider2D")) ? "square" : "pill");
+            }
+            text3 = text2;
+        }
+        else
+        {
+            string name;
+            if (typeof(Effector2D).IsAssignableFrom(t))
+            {
+                name = "wind";
+            }
+            else
+            {
+                string text2;
+                if (typeof(Joint).IsAssignableFrom(t) || typeof(Joint2D).IsAssignableFrom(t))
+                {
+                    text2 = "link-2";
+                }
+                else
+                {
+                    string name2 = t.Name;
+                    string text4;
+                    switch (name2)
+                    {
+                    case "Rigidbody":
+                    case "ArticulationBody":
+                        text4 = "weight";
+                        break;
+                    case "UIDocument":
+                        text4 = "app-window";
+                        break;
+                    case "PlayerInputManager":
+                        text4 = "gamepad-2";
+                        break;
+                    case "ParticleSystem":
+                    case "ParticleSystemRenderer":
+                        text4 = "sparkles";
+                        break;
+                    case "LineRenderer":
+                    case "TrailRenderer":
+                        text4 = "spline";
+                        break;
+                    case "AudioSource":
+                        text4 = "volume-2";
+                        break;
+                    case "AudioListener":
+                        text4 = "headphones";
+                        break;
+                    case "AudioReverbZone":
+                        text4 = "audio-lines";
+                        break;
+                    case "AudioLowPassFilter":
+                    case "AudioEchoFilter":
+                    case "AudioChorusFilter":
+                    case "AudioReverbFilter":
+                    case "AudioDistortionFilter":
+                    case "AudioHighPassFilter":
+                        text4 = "audio-waveform";
+                        break;
+                    case "ConstantForce":
+                        text4 = "wind";
+                        break;
+                    case "PlayableDirector":
+                        text4 = "clapperboard";
+                        break;
+                    case "VisualEffect":
+                        text4 = "sparkles";
+                        break;
+                    case "LensFlare":
+                        text4 = "aperture";
+                        break;
+                    case "DecalProjector":
+                        text4 = "sticker";
+                        break;
+                    case "Cloth":
+                        text4 = "flag";
+                        break;
+                    case "LightProbeGroup":
+                        text4 = "lightbulb";
+                        break;
+                    case "SignalReceiver":
+                    case "CinemachineImpulseSource":
+                    case "CinemachineImpulseListener":
+                        text4 = "zap";
+                        break;
+                    case "SplineAnimate":
+                    case "SplineExtrude":
+                    case "SplineContainer":
+                    case "SplineInstantiate":
+                        text4 = "spline";
+                        break;
+                    case "CinemachineTargetGroup":
+                        text4 = "users";
+                        break;
+                    case "VideoPlayer":
+                        text4 = "clapperboard";
+                        break;
+                    case "PlayerInput":
+                        text4 = "gamepad-2";
+                        break;
+                    case "OnScreenStick":
+                        text4 = "joystick";
+                        break;
+                    case "OnScreenButton":
+                        text4 = "circle-dot";
+                        break;
+                    case "NavMeshSurface":
+                        text4 = "map";
+                        break;
+                    case "NavMeshAgent":
+                        text4 = "footprints";
+                        break;
+                    case "NavMeshObstacle":
+                        text4 = "octagon-minus";
+                        break;
+                    case "NavMeshLink":
+                    case "OffMeshLink":
+                        text4 = "waypoints";
+                        break;
+                    case "NavMeshModifier":
+                    case "NavMeshModifierVolume":
+                        text4 = "layers";
+                        break;
+                    case "Transform":
+                        text4 = "axis-3d";
+                        break;
+                    case "MeshFilter":
+                        text4 = "grid-3x3";
+                        break;
+                    case "MeshRenderer":
+                        text4 = "cuboid";
+                        break;
+                    case "Light":
+                        text4 = "lightbulb";
+                        break;
+                    case "Camera":
+                        text4 = "video";
+                        break;
+                    default:
+                        if (!t.Name.StartsWith("Cinemachine"))
+                        {
+                            switch (name2)
+                            {
+                            case "Volume":
+                                text4 = "sparkles";
+                                break;
+                            case "SpriteRenderer":
+                                text4 = "image";
+                                break;
+                            case "TilemapRenderer":
+                            case "Tilemap":
+                                text4 = "layout-grid";
+                                break;
+                            case "Grid":
+                                text4 = "grid-3x3";
+                                break;
+                            case "Rigidbody2D":
+                                text4 = "weight";
+                                break;
+                            case "ConstantForce2D":
+                                text4 = "wind";
+                                break;
+                            case "SpriteMask":
+                                text4 = "scissors";
+                                break;
+                            case "SortingGroup":
+                                text4 = "layers";
+                                break;
+                            case "ReflectionProbe":
+                                text4 = "globe";
+                                break;
+                            case "MissingScript":
+                                text4 = "triangle-alert";
+                                break;
+                            case "RectTransform":
+                                text4 = "frame";
+                                break;
+                            case "Canvas":
+                            case "CanvasGroup":
+                            case "CanvasScaler":
+                                text4 = "frame";
+                                break;
+                            case "Image":
+                                text4 = "image";
+                                break;
+                            case "RawImage":
+                                text4 = "images";
+                                break;
+                            case "TextMeshProUGUI":
+                            case "Text":
+                                text4 = "type";
+                                break;
+                            case "Button":
+                                text4 = "square-mouse-pointer";
+                                break;
+                            case "Toggle":
+                            case "ToggleGroup":
+                                text4 = "toggle-left";
+                                break;
+                            case "Slider":
+                                text4 = "sliders-horizontal";
+                                break;
+                            case "Scrollbar":
+                                text4 = "move-vertical";
+                                break;
+                            case "ScrollRect":
+                                text4 = "scroll-text";
+                                break;
+                            case "TMP_Dropdown":
+                            case "Dropdown":
+                                text4 = "list-tree";
+                                break;
+                            case "TMP_InputField":
+                            case "InputField":
+                                text4 = "text-cursor-input";
+                                break;
+                            case "Mask":
+                            case "RectMask2D":
+                                text4 = "scissors";
+                                break;
+                            case "EventSystem":
+                            case "EventTrigger":
+                            case "StandaloneInputModule":
+                            case "GraphicRaycaster":
+                            case "PhysicsRaycaster":
+                            case "InputSystemUIInputModule":
+                            case "Physics2DRaycaster":
+                                text4 = "mouse-pointer-click";
+                                break;
+                            case "GridLayoutGroup":
+                            case "LayoutElement":
+                            case "HorizontalLayoutGroup":
+                            case "AspectRatioFitter":
+                            case "ContentSizeFitter":
+                            case "VerticalLayoutGroup":
+                                text4 = "layout-grid";
+                                break;
+                            default:
+                                text4 = (typeof(MonoBehaviour).IsAssignableFrom(t) ? "file-code" : "component");
+                                break;
+                            }
+                        }
+                        else
+                        {
+                            text4 = "video";
+                        }
+                        break;
+                    }
+                    text2 = text4;
+                }
+                name = text2;
+            }
+            text3 = name;
+        }
+        result = text3;
+    }
+    return result;
+}
+    private Control Card(Component c, Component[] all)
+{
+    Type t = c.GetType();
+    bool flag = !folded.Contains(t.FullName);
+    StackPanel stackPanel = new StackPanel
+    {
+        Margin = new Thickness(0.0, 1.0, 0.0, 0.0)
+    };
+    Avalonia.Controls.Grid grid = new Avalonia.Controls.Grid
+    {
+        ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
+        Background = C.Raised,
+        MinHeight = 48.0
+    };
+    Avalonia.Controls.Grid grid2 = new Avalonia.Controls.Grid
+    {
+        ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*")
+    };
+    grid2.Children.Add(new Icon(flag ? "chevron-down" : "chevron-right", 18.0, C.Dim)
+    {
+        Margin = new Thickness(10.0, 0.0, 4.0, 0.0)
+    });
+    Icon icon = new Icon(IconOf(t), 18.0, C.Dim)
+    {
+        Margin = new Thickness(2.0, 0.0, 8.0, 0.0)
+    };
+    Avalonia.Controls.Grid.SetColumn(icon, 1);
+    grid2.Children.Add(icon);
+    TextBlock textBlock = Ui.Text((c is MissingScript missingScript) ? (L.T("Missing script") + " (" + missingScript.typeName + ")") : Nice(t.Name), 14.5, null, wrap: true, FontWeight.DemiBold);
+    textBlock.Margin = new Thickness(0.0, 4.0);
+    textBlock.FontSize = S.Pt(14.5) * Math.Min(1.0, 1.5 / S.Scale);
+    Avalonia.Controls.Grid.SetColumn(textBlock, 2);
+    grid2.Children.Add(textBlock);
+    Btn item = new Btn(null, null, () =>
+    {
+        if (!folded.Remove(t.FullName))
+        {
+            folded.Add(t.FullName);
+        }
+        Build();
+    }, primary: false, danger: false, Nice(t.Name))
+    {
+        Child = grid2,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        Quiet = true
+    };
+    grid.Children.Add(item);
+    if (c is Behaviour || c is Renderer)
+    {
+        Btn btn = Check(() => (c is Behaviour behaviour) ? behaviour.enabled : ((Renderer)c).enabled, (bool v) =>
+        {
+            EditorState.Do(Nice(t.Name), () =>
+            {
+                Component[] array2 = all;
+                foreach (Component component in array2)
+                {
+                    if (component is Behaviour behaviour)
+                    {
+                        behaviour.enabled = v;
+                    }
+                    else
+                    {
+                        ((Renderer)component).enabled = v;
+                    }
+                }
+            }, tree: false);
+        }, L.T("Active"));
+        Avalonia.Controls.Grid.SetColumn(btn, 1);
+        grid.Children.Add(btn);
+    }
+    Btn more = null;
+    more = new Btn("ellipsis-vertical", null, () =>
+    {
+        Ui.Menu(more, CardMenu(c, all), Nice(t.Name));
+    }, primary: false, danger: false, L.T("Actions"));
+    Avalonia.Controls.Grid.SetColumn(more, 2);
+    grid.Children.Add(more);
+    stackPanel.Children.Add(grid);
+    if (!flag)
+    {
+        return stackPanel;
+    }
+    if (c is MissingScript)
+    {
+        TextBlock textBlock2 = Ui.Text(L.T("This script is missing or has errors. Its values are kept."), 13.5, C.Warn);
+        textBlock2.Margin = new Thickness(12.0, 8.0);
+        stackPanel.Children.Add(textBlock2);
+        return stackPanel;
+    }
+    StackPanel stackPanel2 = new StackPanel
+    {
+        Margin = new Thickness(0.0, 6.0, 0.0, 8.0)
+    };
+    Navigational(stackPanel2, c, all);
+    PlayerCard(stackPanel2, c, all);
+    SequenceCard(stackPanel2, c, all);
+    PathCard(stackPanel2, c, all);
+    LightCard(stackPanel2, c, all);
+    EffectCard(stackPanel2, c, all);
+    ShapeCard(stackPanel2, c, all);
+    RigCard(stackPanel2, c, all);
+    Physical(stackPanel2, c, all);
+    if (c is Tilemap)
+    {
+        stackPanel2.Children.Add(new Btn("paintbrush", L.T("Paint tiles"), () =>
+        {
+            main.Show("Tiles");
+        }, primary: true)
+        {
+            Margin = new Thickness(12.0, 4.0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        });
+    }
+    if (all.Length == 1)
+    {
+        SpriteSkin sk = c as SpriteSkin;
+        if ((object)sk != null)
+        {
+            WrapPanel wrapPanel = new WrapPanel
+            {
+                Margin = new Thickness(12.0, 4.0),
+                ItemSpacing = 8.0,
+                LineSpacing = 6.0
+            };
+            ISceneTool tool = main.View.Tool2;
+            BonesTool bt = tool as BonesTool;
+            if (bt != null && bt.For(sk))
+            {
+                bt.changed = null;
+                wrapPanel.Children.Add(new Btn("check", L.T("Create bones"), () =>
+                {
+                    bt.Finish();
+                    Build();
+                }, primary: true));
+                wrapPanel.Children.Add(new Btn("undo-2", L.T("Undo joint"), bt.Undo, primary: false, danger: false, null, C.Raised));
+                wrapPanel.Children.Add(new Btn("x", L.T("Cancel"), () =>
+                {
+                    main.View.Tool2 = null;
+                    Build();
+                }, primary: false, danger: false, null, C.Raised));
+                TextBlock textBlock3 = Ui.Text(L.T("Tap the picture to lay a chain of joints"), 13.0, C.Dim);
+                textBlock3.TextWrapping = TextWrapping.Wrap;
+                wrapPanel.Children.Add(textBlock3);
+            }
+            else
+            {
+                wrapPanel.Children.Add(new Btn("bone", L.T("Draw bones"), () =>
+                {
+                    main.View.Tool2 = new BonesTool(main, sk);
+                    Build();
+                }, primary: true));
+                if (sk.boneTransforms.Length != 0)
+                {
+                    wrapPanel.Children.Add(new Btn("link", L.T("Bind here"), () =>
+                    {
+                        Act(L.T("Bind here"), sk.Bind);
+                    }, primary: false, danger: false, back: C.Raised, tip: L.T("Takes the bones as they stand now as the rest pose")));
+                    wrapPanel.Children.Add(new Btn("trash-2", L.T("Remove bones"), () =>
+                    {
+                        Act(L.T("Remove bones"), () =>
+                        {
+                            Transform[] boneTransforms = sk.boneTransforms;
+                            foreach (Transform transform in boneTransforms)
+                            {
+                                if (transform != null)
+                                {
+                                    Object.DestroyImmediate(transform.gameObject);
+                                }
+                            }
+                            sk.boneTransforms = Array.Empty<Transform>();
+                            sk.bindPoses = Array.Empty<SpriteSkin.Matrix4x4Row>();
+                            sk.rootBone = null;
+                        });
+                    }, primary: false, danger: false, null, C.Raised));
+                }
+            }
+            stackPanel2.Children.Add(wrapPanel);
+        }
+    }
+    if (all.Length == 1 && PointsTool.Fits(c))
+    {
+        WrapPanel wrapPanel2 = new WrapPanel
+        {
+            Margin = new Thickness(12.0, 4.0),
+            ItemSpacing = 8.0,
+            LineSpacing = 6.0
+        };
+        bool ed = main.View.Tool2 is PointsTool pointsTool && pointsTool.For(c);
+        wrapPanel2.Children.Add(new Btn("pencil", L.T(ed ? "Done" : "Edit points"), () =>
+        {
+            if (!ed && c is ShadowCaster2D { shapePath: { } shapePath } && shapePath.Length == 0)
+            {
+                EditorState.Do(L.T("Edit points"), () =>
+                {
+                    PointsTool.Seed(c);
+                });
+            }
+            main.View.Tool2 = (ed ? null : new PointsTool(main, c));
+            Build();
+        }, !ed, danger: false, null, ed ? C.Raised : null));
+        if (ed)
+        {
+            wrapPanel2.Children.Add(new Btn("trash-2", L.T("Delete point"), () =>
+            {
+                (main.View.Tool2 as PointsTool)?.Delete();
+            }, primary: false, danger: false, null, C.Raised));
+        }
+        if (ed && c is SpriteShapeController)
+        {
+            (ShapeTangentMode, string, string)[] array = new (ShapeTangentMode, string, string)[3]
+            {
+                (ShapeTangentMode.Linear, "Corner", "triangle"),
+                (ShapeTangentMode.Continuous, "Smooth", "spline"),
+                (ShapeTangentMode.Broken, "Two sides", "git-fork")
+            };
+            for (int num = 0; num < array.Length; num++)
+            {
+                var (bm, k, icon2) = array[num];
+                wrapPanel2.Children.Add(new Btn(icon2, L.T(k), () =>
+                {
+                    (main.View.Tool2 as PointsTool)?.Bend(bm);
+                }, primary: false, danger: false, null, C.Raised));
+            }
+        }
+        stackPanel2.Children.Add(wrapPanel2);
+    }
+    if (c is RectTransform)
+    {
+        RectRows(stackPanel2, all.Cast<RectTransform>().ToArray());
+    }
+    else
+    {
+        Object[] o = all;
+        UnityEditor.Editor editor = Scripted.For(o);
+        if ((object)editor != null)
+        {
+            stackPanel2.Children.Add(new FormView(main, this, editor.OnInspectorGUI, Nice(t.Name)));
+        }
+        else
+        {
+            object[] targets = all;
+            Fields(stackPanel2, targets, t, Nice(t.Name));
+        }
+    }
+    if (c is Star3D.UI.Image image)
+    {
+        if ((object)image.sprite != null)
+        {
+            goto IL_0a95;
+        }
+    }
+    else if (c is RawImage { texture: not null })
+    {
+        goto IL_0a95;
+    }
+    bool flag2 = false;
+    goto IL_0a9d;
+    IL_0a9d:
+    if (flag2)
+    {
+        stackPanel2.Children.Add(new Btn("maximize", L.T("Set native size"), () =>
+        {
+            Act(L.T("Set native size"), () =>
+            {
+                Component[] array2 = all;
+                for (int i = 0; i < array2.Length; i++)
+                {
+                    ((Graphic)array2[i]).SetNativeSize();
+                }
+            });
+        }, primary: false, danger: false, null, C.Raised)
+        {
+            Margin = new Thickness(12.0, 4.0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        });
+    }
+    if (c is MeshRenderer { sharedMaterial: { } sharedMaterial } && sharedMaterial != null)
+    {
+        string mg = sharedMaterial.guid;
+        if (mg != null && !mg.StartsWith("builtin"))
+        {
+            stackPanel2.Children.Add(new Btn("palette", L.T("Material") + ": " + sharedMaterial.name, () =>
+            {
+                EditorState.SelectFile(Project.Current.PathOf(mg));
+            }, primary: false, danger: false, null, C.Raised)
+            {
+                Margin = new Thickness(10.0, 4.0),
+                HorizontalAlignment = HorizontalAlignment.Left
+            });
+        }
+    }
+    MethodInfo[] methods = t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    foreach (MethodInfo m in methods)
+    {
+        if (!(m.GetCustomAttributes(typeof(ContextMenu), inherit: true).FirstOrDefault() is ContextMenu contextMenu) || m.GetParameters().Length != 0)
+        {
+            continue;
+        }
+        stackPanel2.Children.Add(new Btn(null, contextMenu.name, () =>
+        {
+            try
+            {
+                m.Invoke(c, null);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+        }, primary: false, danger: false, null, C.Raised)
+        {
+            Margin = new Thickness(10.0, 4.0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        });
+    }
+    stackPanel.Children.Add(stackPanel2);
+    return stackPanel;
+    IL_0a95:
+    flag2 = true;
+    goto IL_0a9d;
+}
+    private MenuItem2[] CardMenu(Component c, Component[] all)
+{
+    Type t = c.GetType();
+    GameObject g = c.gameObject;
+    int num = g.GetComponents<Component>().ToList().IndexOf(c);
+    int num2 = g.GetComponents<Component>().Length;
+    bool tr = c is Transform;
+    List<MenuItem2> list = new List<MenuItem2>();
+    Field[] array = Field.Of(t);
+    for (int i = 0; i < array.Length; i++)
+    {
+        foreach (ContextMenuItemAttribute ci in array[i].Attributes.OfType<ContextMenuItemAttribute>())
+        {
+            MethodInfo cf = t.GetMethod(ci.function, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if ((object)cf == null)
+            {
+                continue;
+            }
+            list.Add(new MenuItem2(ci.name, () =>
+            {
+                Scripted.Guard(ci.name, () =>
+                {
+                    cf.Invoke(c, null);
+                });
+            }, "play"));
+        }
+    }
+    object[] customAttributes = t.GetCustomAttributes(typeof(HelpURLAttribute), inherit: true);
+    if (customAttributes != null && customAttributes.Length >= 1)
+    {
+        object obj = customAttributes[0];
+        HelpURLAttribute hu = obj as HelpURLAttribute;
+        if (hu != null)
+        {
+            list.Add(new MenuItem2(L.T("Help"), () =>
+            {
+                Application.OpenURL(hu.URL);
+            }, "circle-help"));
+        }
+    }
+    list.AddRange(Scripted.Menus("CONTEXT/" + t.Name + "/", null, c));
+    if (t.Name != "Component")
+    {
+        list.AddRange(Scripted.Menus("CONTEXT/Component/", null, c));
+    }
+    if (c is MonoBehaviour)
+    {
+        string file = Project.Current.AllFiles.FirstOrDefault((string f) => f.EndsWith("/" + t.Name + ".cs"));
+        if (file != null)
+        {
+            list.Add(new MenuItem2(L.T("Edit script"), () =>
+            {
+                main.OpenCode(file);
+            }, "code"));
+        }
+    }
+    list.Add(new MenuItem2(L.T("Copy values"), () =>
+    {
+        clip = (t, Json.Block(c, SceneFile.AssetRef));
+        Ui.Toast(L.T("Copy values"));
+    }, "copy"));
+    list.Add(new MenuItem2(L.T("Paste values"), () =>
+    {
+        Act(L.T("Paste values"), () =>
+        {
+            Component[] array2 = all;
+            foreach (Component target in array2)
+            {
+                JsonObject jsonObject = (JsonObject)clip.Value.d.DeepClone();
+                string[] array3 = (from k in jsonObject
+                    where k.Value is JsonObject jsonObject2 && jsonObject2["id"] != null && jsonObject2["guid"] == null
+                    select k.Key).ToArray();
+                foreach (string propertyName in array3)
+                {
+                    jsonObject.Remove(propertyName);
+                }
+                Json.Fill(target, jsonObject, Refs);
+            }
+        });
+    }, "clipboard-paste", Checked: false, clip?.t != t));
+    list.Add(new MenuItem2(L.T("Reset"), () =>
+    {
+        Act(L.T("Reset"), () =>
+        {
+            Component[] array2 = all;
+            foreach (Component component in array2)
+            {
+                if (tr)
+                {
+                    component.transform.localPosition = default;
+                    component.transform.localRotation = Quaternion.identity;
+                    component.transform.localScale = Vector3.one;
+                }
+                else
+                {
+                    Component o = (Component)Activator.CreateInstance(t);
+                    Field[] array3 = Field.Of(t);
+                    foreach (Field field in array3)
+                    {
+                        field.Write(component, field.Read(o));
+                    }
+                }
+            }
+        });
+    }, "rotate-cw", Checked: false, c is MissingScript));
+    if (!tr)
+    {
+        list.Add(new MenuItem2(L.T("Move up"), () =>
+        {
+            Act(L.T("Move up"), () =>
+            {
+                g.MoveComponent(c, -1);
+            });
+        }, "chevron-up", Checked: false, num <= 1));
+        list.Add(new MenuItem2(L.T("Move down"), () =>
+        {
+            Act(L.T("Move down"), () =>
+            {
+                g.MoveComponent(c, 1);
+            });
+        }, "chevron-down", Checked: false, num >= num2 - 1));
+        list.Add(new MenuItem2(L.T("Remove component"), () =>
+        {
+            Act(L.T("Remove component"), () =>
+            {
+                Component[] array2 = all;
+                foreach (Component x in array2)
+                {
+                    Component component = x.gameObject.GetComponents<Component>().FirstOrDefault((Component o) => o != x && o.GetType().GetCustomAttributes(typeof(RequireComponent), inherit: true).Cast<RequireComponent>()
+                        .Any((RequireComponent r) => r.types.Any((Type q) => q.IsInstanceOfType(x))));
+                    if (component != null)
+                    {
+                        Ui.Toast(L.F("{0} needs it", Nice(component.GetType().Name)));
+                    }
+                    else
+                    {
+                        Object.DestroyImmediate(x);
+                    }
+                }
+            });
+        }, "trash-2", Checked: false, Off: false, Danger: true));
+    }
+    return list.ToArray();
+}
     static Object Refs(System.Text.Json.Nodes.JsonNode n, Type t) { var a = Assets.Get((string)n["guid"], t); return a is Prefab p ? typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : p.Root : t.IsInstanceOfType(a) ? a : null; }
     void Fields(Panel into, object[] targets, Type t, string label, Func<string, bool> pick = null) { foreach (var f in Field.Of(t)) { if (f.Hidden || pick != null && !pick(f.Name) || Idle(targets[0], f.Name)) continue; foreach (var h in f.Attributes.OfType<HeaderAttribute>()) into.Children.Add(new TextBlock { Text = L.T(h.header), FontWeight = FontWeight.SemiBold, FontSize = S.Pt(14), LineHeight = S.Pt(14) * 1.65, Foreground = C.Text, Margin = new(12, 10, 12, 2), TextWrapping = TextWrapping.Wrap }); if (f.Get<SpaceAttribute>() is { } sp) into.Children.Add(new Border { Height = sp.height }); var v = new Slot(() => targets.Select(f.Read), (x, whole) => { int shape = Shape(targets[0]); foreach (var o in targets) { f.Write(o, whole ? x : Copy(x, f.Type)); if (o is Component c) Runtime.Validate(c); } EditorState.Touch(); main.View.Redraw(); if (Shape(targets[0]) != shape) Dispatcher.UIThread.Post(Build); }, f.Type, f, label); if (targets.Length == 1 && targets[0] is Component own) { int at = live.Count; var row = new Avalonia.Controls.Decorator(); Control One() => Make(Label(f.Name, targets[0]), v); row.Child = One(); made[(own, f.Name)] = (row, One, live.Skip(at).ToList(), Shape(own)); into.Children.Add(row); } else into.Children.Add(Make(Label(f.Name, targets[0]), v)); } if (targets[0] is Material or ScriptableObject) { } }
     static object Copy(object v, Type t) { if (v == null || t.IsValueType || v is string or Object) return v; var j = Json.Write(v, t, o => new System.Text.Json.Nodes.JsonObject { ["i"] = o.GetInstanceID() }); var map = new Dictionary<int, Object>(); void Go(object x) { if (x is Object o && o != null) map[o.GetInstanceID()] = o; else if (x is IList l) foreach (var y in l) Go(y); else if (x != null && Field.IsBlock(x.GetType())) foreach (var f in Field.Of(x.GetType())) Go(f.Read(x)); } Go(v); return Json.Read(j, t, null, (n, _) => map.GetValueOrDefault((int)n["i"])); }
@@ -44,35 +1076,1241 @@ sealed partial class InspectorPanel : UserControl {
     public void Refresh() { foreach (var a in live.ToArray()) a(); }
     /// Rows for the chosen fields of any settings object.
     public Control Rows(object o, Action changed, Func<string, bool> pick = null) { var s = new StackPanel(); foreach (var f in Field.Of(o.GetType())) if (!f.Hidden && (pick == null || pick(f.Name))) s.Children.Add(Make(Label(f.Name), new Slot(() => [f.Read(o)], (v, _) => f.Write(o, v), f.Type, f, "") { Saved = changed })); return s; } public Control Value(string label, Type t, Func<object> get, Action<object> set, Action saved = null) => Make(label, new Slot(() => [get()], (v, _) => set(v), t, null, "") { Saved = saved });
-    sealed class Slot(Func<IEnumerable<object>> all, Action<object, bool> set, Type type, Field f, string undo) { public Type Type => type; public Field F => f; public object Get => all().First(); public bool Mixed { get { var l = all().ToArray(); return l.Length > 1 && l.Skip(1).Any(x => !Equals(x, l[0])); } } public Action Saved; public void Raw(object v) => set(v, false); public void Set(object v) { EditorState.Begin(undo); try { set(v, false); } finally { EditorState.End(); Saved?.Invoke(); } } public void Begin() => EditorState.Begin(undo); public void End() { EditorState.End(); Saved?.Invoke(); } public Slot Part(Func<object, object> get, Func<object, object, object> put, Type t) { var me = this; return new Slot(() => all().Select(get), (v, w) => { set(put(me.Get, v), w); }, t, f, undo) { Saved = Saved }; } }
-    Control Make(string label, Slot v) { var t = v.Type; var lab = Ui.Text(label, 14, C.Dim); if (v.F?.Get<TooltipAttribute>() is { } tip) ToolTip.SetTip(lab, tip.tooltip); Control R(Control e, double need = 120) => new Row(lab, e, need * Math.Min(S.Scale, 1.7));
-        NumBox Num(string tag, IBrush c, Func<object, double> get, Func<object, double, object> put, bool whole = false, float? lo = null, float? hi = null) { var b = new NumBox(tag, c, () => v.Mixed && get(v.Get) is var _ ? null : get(v.Get), x => v.Raw(put(v.Get, x)), v.Begin, v.End, whole, lo, hi) { Title = tag == null ? label : label + "  " + tag }; live.Add(b.Refresh); return b; } Control Line(params Control[] c) { var g = new VecPanel(); foreach (var x in c) g.Children.Add(x); return g; }
-        if (t == typeof(int) && NavRow(label, v, R) is { } nav) return nav; if (t == typeof(string) && (ControlRow(label, v, R) ?? PlayerRow(label, v, R)) is { } inp) return inp;
-        if (t == typeof(bool)) return R(new Border { Child = Check(() => v.Mixed ? null : (bool)v.Get, x => v.Set(x), label), HorizontalAlignment = HorizontalAlignment.Left }, 48);
-        if (t == typeof(int) && v.F?.Name is { } sln && sln.EndsWith("ortingLayerID")) return R(Pick(() => SortingLayer.IDToName((int)v.Get), b => Ui.Menu(b, SortingLayer.names.Select((n, i) => new MenuItem2(n, () => v.Set(i), null, i == (int)v.Get)).Concat([null, new(L.T("Edit layers"), () => Settings.Sorting(Build), "settings")]).ToArray(), label))); if (t == typeof(float) || t == typeof(double) || t.IsPrimitive && t != typeof(char)) { bool whole = t != typeof(float) && t != typeof(double); object Conv(double x) { try { return Convert.ChangeType(x, t, CultureInfo.InvariantCulture); } catch (OverflowException) { return t.GetField(x < 0 ? "MinValue" : "MaxValue").GetValue(null); } } var rg = v.F?.Get<RangeAttribute>(); var n = Num(null, C.Dim, o => Convert.ToDouble(o, CultureInfo.InvariantCulture), (_, x) => Conv(x), whole, rg?.min ?? v.F?.Get<MinAttribute>()?.min, rg?.max); n.Hook(lab); lab.Background = C.Clear; lab.Padding = new(0, Math.Max(0, (40 - S.Pt(14) * 1.65) / 2)); lab.Cursor = new Cursor(StandardCursorType.SizeWestEast); if (rg == null) return R(n); var sl = new Slide(rg.min, rg.max, () => Convert.ToDouble(v.Get, CultureInfo.InvariantCulture), x => { v.Raw(Conv(whole ? Math.Round(x) : Math.Round(x, 3))); n.Refresh(); }, v.Begin, v.End); live.Add(sl.InvalidateVisual); var g = new Grid { ColumnDefinitions = new("*,84"), ColumnSpacing = 8 }; g.Children.Add(sl); Grid.SetColumn(n, 1); g.Children.Add(n); return R(g, 190); }
-        if (t == typeof(Vector2)) return R(Line(Num(Between(v) ? "−" : "X", C.X, o => ((Vector2)o).x, (o, x) => ((Vector2)o) with { x = (float)x }), Num(Between(v) ? "+" : "Y", C.Y, o => ((Vector2)o).y, (o, x) => ((Vector2)o) with { y = (float)x })), 180); if (t == typeof(Vector3)) return R(Line(Num("X", C.X, o => ((Vector3)o).x, (o, x) => ((Vector3)o) with { x = (float)x }), Num("Y", C.Y, o => ((Vector3)o).y, (o, x) => ((Vector3)o) with { y = (float)x }), Num("Z", C.Z, o => ((Vector3)o).z, (o, x) => ((Vector3)o) with { z = (float)x })), 260); if (t == typeof(Vector4)) return R(Line(Num("X", C.X, o => ((Vector4)o).x, (o, x) => ((Vector4)o) with { x = (float)x }), Num("Y", C.Y, o => ((Vector4)o).y, (o, x) => ((Vector4)o) with { y = (float)x }), Num("Z", C.Z, o => ((Vector4)o).z, (o, x) => ((Vector4)o) with { z = (float)x }), Num("W", C.Dim, o => ((Vector4)o).w, (o, x) => ((Vector4)o) with { w = (float)x })), 330); if (t == typeof(Vector2Int)) return R(Line(Num("X", C.X, o => ((Vector2Int)o).x, (o, x) => ((Vector2Int)o) with { x = (int)x }, true), Num("Y", C.Y, o => ((Vector2Int)o).y, (o, x) => ((Vector2Int)o) with { y = (int)x }, true)), 180); if (t == typeof(Vector3Int)) return R(Line(Num("X", C.X, o => ((Vector3Int)o).x, (o, x) => ((Vector3Int)o) with { x = (int)x }, true), Num("Y", C.Y, o => ((Vector3Int)o).y, (o, x) => ((Vector3Int)o) with { y = (int)x }, true), Num("Z", C.Z, o => ((Vector3Int)o).z, (o, x) => ((Vector3Int)o) with { z = (int)x }, true)), 260);
-        if (t == typeof(Quaternion)) { var e = v.Part(o => ((Quaternion)o).eulerAngles, (_, x) => Quaternion.Euler((Vector3)x), typeof(Vector3)); return Make(label, e); } if (t == typeof(Rect2)) { } if (t == typeof(Star3D.Rect)) return R(Line(Num("X", C.X, o => ((Star3D.Rect)o).x, (o, x) => ((Star3D.Rect)o) with { x = (float)x }), Num("Y", C.Y, o => ((Star3D.Rect)o).y, (o, x) => ((Star3D.Rect)o) with { y = (float)x }), Num("W", C.Dim, o => ((Star3D.Rect)o).width, (o, x) => ((Star3D.Rect)o) with { width = (float)x }), Num("H", C.Dim, o => ((Star3D.Rect)o).height, (o, x) => ((Star3D.Rect)o) with { height = (float)x })), 330); if (t == typeof(Bounds)) { var p = new StackPanel(); p.Children.Add(Make(label + " center", v.Part(o => ((Bounds)o).center, (o, x) => ((Bounds)o) with { center = (Vector3)x }, typeof(Vector3)))); p.Children.Add(Make(label + " size", v.Part(o => ((Bounds)o).size, (o, x) => new Bounds(((Bounds)o).center, (Vector3)x), typeof(Vector3)))); return p; }
-        if (t == typeof(string)) { bool multi = v.F?.Get<TextAreaAttribute>() != null; var b = Ui.Input(v.Mixed ? "" : (string)v.Get, s => v.Set(s), v.Mixed ? "—" : null, multi: multi); if (multi) { b.MinHeight = S.Pt(14) * 1.7 * v.F.Get<TextAreaAttribute>().minLines + 16; b.MaxHeight = 240; } live.Add(() => { if (!b.IsFocused && !v.Mixed && b.Text != ((string)v.Get ?? "")) b.Text = (string)v.Get; }); return R(b); } if (t == typeof(char)) return R(Ui.Input(v.Get.ToString(), s => { if (s.Length > 0) v.Set(s[0]); }));
-        if (t == typeof(Color)) return R(Swatch(v)); 
-        if (t == typeof(LayerMask)) return R(Pick(() => { int m = ((LayerMask)v.Get).value; return m == -1 ? L.T("Everything") : m == 0 ? L.T("Nothing") : string.Join(", ", Enumerable.Range(0, 32).Where(i => (m & 1 << i) != 0 && LayerMask.LayerToName(i) != "").Select(LayerMask.LayerToName)); }, b => { int m = ((LayerMask)v.Get).value; Ui.Menu(b, new MenuItem2[] { new(L.T("Nothing"), () => v.Set((LayerMask)0)), new(L.T("Everything"), () => v.Set((LayerMask)(-1))) }.Concat(Enumerable.Range(0, 32).Where(i => LayerMask.LayerToName(i) != "").Select(i => new MenuItem2(LayerMask.LayerToName(i), () => v.Set((LayerMask)(m ^ 1 << i)), null, (m & 1 << i) != 0))).ToArray(), label); }));
-        if (t == typeof(TMPro.TextAlignmentOptions) || t == typeof(Star3D.UI.TextAnchor)) return Align(label, v); if (t.IsEnum) { bool flags = t.IsDefined(typeof(FlagsAttribute), false); return R(Pick(() => v.Mixed ? "—" : L.T(Nice(v.Get.ToString())), b => Ui.Menu(b, Enum.GetValues(t).Cast<object>().Select(x => new MenuItem2(L.T(Nice(x.ToString())), () => v.Set(flags ? Enum.ToObject(t, Convert.ToInt64(v.Get) ^ Convert.ToInt64(x)) : x), null, flags ? (Convert.ToInt64(v.Get) & Convert.ToInt64(x)) != 0 : Equals(x, v.Get))).ToArray(), label))); }
-        if (typeof(Object).IsAssignableFrom(t)) return R(Pick(() => v.Mixed ? "—" : v.Get is Object o && o != null ? o.name + (o is Component and not Transform ? $" (\u2060{Nice(o.GetType().Name)}\u2060)" : "") : L.T("None") + $" (\u2060{Nice(t.Name)}\u2060)", b => Picker.Object(t, v.Get as Object, x => { v.Set(x); Build(); })), 150);
-        if (t == typeof(ParticleSystem.MinMaxCurve)) return Spread(lab, label, v, v.F?.Get<MinAttribute>()?.min); if (t == typeof(ParticleSystem.MinMaxGradient)) return Tints(lab, label, v); if (t == typeof(Star3D.Gradient)) return R(new GradientBox((Star3D.Gradient)v.Get, c => v.Set(c)), 150); if (t == typeof(AnimationCurve)) return R(new CurveBox((AnimationCurve)v.Get, c => v.Set(c)), 150);
-        if (Field.Element(t) is { } el) { var key = "list:" + v.F.Name; var list = v.Get as IList; int n = list?.Count ?? 0; var p = new StackPanel(); bool open = folded.Contains(key); var h = new Btn(open ? "chevron-down" : "chevron-right", $"{label}: {L.Items(n)}", () => { if (!folded.Remove(key)) folded.Add(key); Build(); }) { HorizontalAlignment = HorizontalAlignment.Stretch, Quiet = true }; ((Panel)h.Child).HorizontalAlignment = HorizontalAlignment.Left; p.Children.Add(h); if (!open) return p; IList With(Action<List<object>> ed) { var l = (v.Get as IList)?.Cast<object>().ToList() ?? new(); ed(l); IList r = t.IsArray ? Array.CreateInstance(el, l.Count) : (IList)Activator.CreateInstance(t); for (int i = 0; i < l.Count; i++) if (t.IsArray) r[i] = l[i]; else r.Add(l[i]); return r; } var inner = new StackPanel { Margin = new(10, 0, 0, 0) }; for (int i = 0; i < Math.Min(n, 200); i++) { int k = i; var s = v.Part(o => o is IList q && k < q.Count ? q[k] : Field.New(el), (_, x) => With(l => { if (k < l.Count) l[k] = x; }), el); var g = new Grid { ColumnDefinitions = new("*,Auto") }; g.Children.Add(Make(L.F("Element {0}", k), s)); Btn mo = null; mo = new Btn("ellipsis-vertical", null, () => Ui.Menu(mo, [new(L.T("Duplicate"), () => { v.Set(With(l => l.Insert(k, Copy(l[k], el)))); Build(); }, "copy"), new(L.T("Move up"), () => { v.Set(With(l => (l[k - 1], l[k]) = (l[k], l[k - 1]))); Build(); }, "chevron-up", Off: k == 0), new(L.T("Move down"), () => { v.Set(With(l => (l[k + 1], l[k]) = (l[k], l[k + 1]))); Build(); }, "chevron-down", Off: k >= n - 1), new(L.T("Delete"), () => { v.Set(With(l => l.RemoveAt(k))); Build(); }, "trash-2", Danger: true)], L.F("Element {0}", k)), tip: L.T("Actions")); Grid.SetColumn(mo, 1); mo.VerticalAlignment = VerticalAlignment.Top; g.Children.Add(mo); inner.Children.Add(g); } inner.Children.Add(new Btn("plus", L.T("Add"), () => { v.Set(With(l => l.Add(l.Count > 0 && l[^1] is { } last && last is not Object ? Copy(last, el) : typeof(Object).IsAssignableFrom(el) ? null : Field.New(el)))); Build(); }, back: C.Raised) { Margin = new(10, 4), HorizontalAlignment = HorizontalAlignment.Left }); p.Children.Add(inner); return p; }
-        if (typeof(Star3D.Events.UnityEventBase).IsAssignableFrom(t)) return EventRows(label, v);
-        if (t == typeof(RG.Vector3Bool)) { var w = new Grid { ColumnDefinitions = new("*,*,*") }; void One(int i, string n, Func<RG.Vector3Bool, bool> get, Func<RG.Vector3Bool, bool, RG.Vector3Bool> put) { var g = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight }; g.Children.Add(Check(() => get((RG.Vector3Bool)v.Get), x => v.Set(put((RG.Vector3Bool)v.Get, x)), label + "  " + n)); g.Children.Add(Ui.Text(n, 13.5, C.Dim)); Grid.SetColumn(g, i); w.Children.Add(g); } One(0, "X", b => b.x, (b, x) => b with { x = x }); One(1, "Y", b => b.y, (b, x) => b with { y = x }); One(2, "Z", b => b.z, (b, x) => b with { z = x }); return R(w, 180); }
-        if (t == typeof(RG.WeightedTransform) || t == typeof(Star3D.Animations.ConstraintSource)) { bool rg = t == typeof(RG.WeightedTransform); var pick = Pick(() => (rg ? ((RG.WeightedTransform)v.Get).transform : ((Star3D.Animations.ConstraintSource)v.Get).sourceTransform)?.name ?? L.T("None"), b => Picker.Object(typeof(Transform), null, o => { v.Set(rg ? (object)((RG.WeightedTransform)v.Get with { transform = o as Transform }) : (Star3D.Animations.ConstraintSource)v.Get with { sourceTransform = o as Transform }); Build(); })); var num = Num(null, null, o => o is RG.WeightedTransform q ? q.weight : ((Star3D.Animations.ConstraintSource)o).weight, (o, x) => o is RG.WeightedTransform q ? q with { weight = (float)x } : (Star3D.Animations.ConstraintSource)o with { weight = (float)x }, false, 0, 1); var g = new Grid { ColumnDefinitions = new("*,76"), ColumnSpacing = 6, Margin = new(4, 2) }; g.Children.Add(pick); Grid.SetColumn(num, 1); g.Children.Add(num); return g; }
-        if (Field.IsBlock(t) && v.F?.Get<RG.InlineAttribute>() != null) { var p = new StackPanel(); foreach (var f in Field.Of(t)) if (!f.Hidden && !Idle(v.Get, f.Name)) { var fs = f; var s = new Slot(() => [fs.Read(v.Get)], (x, _) => { var o = v.Get; fs.Write(o, x); v.Raw(o); }, f.Type, f, label) { Saved = v.Saved }; p.Children.Add(Make(Label(f.Name), s)); } return p; }
-        if (Field.IsBlock(t)) { var p = new StackPanel(); var inner = new StackPanel { Margin = new(10, 0, 0, 0) }; bool effect = typeof(ISwitch).IsAssignableFrom(t), sys = t.DeclaringType == typeof(ParticleSystem) && t.IsClass; string key = "in/" + t.FullName; bool Shown() => effect ? v.Get is ISwitch { On: true } && !(sys && folded.Contains(key)) : !folded.Contains(key);
-            { var g = new Grid { ColumnDefinitions = new("Auto,*"), MinHeight = S.Hit, Margin = new(0, 1, 0, 0), Background = effect || sys ? C.Raised : C.Clear }; var h = Ui.Text(label, 14, w: FontWeight.SemiBold); h.Margin = new(4, 6, 12, 6); Grid.SetColumn(h, 1); if (effect) { g.ColumnDefinitions = new("Auto,*,Auto"); var fold = new Icon("chevron-down", 18, C.Dim) { Margin = new(8, 0, 12, 0) }; void Way() { fold.IsVisible = v.Get is ISwitch { On: true }; fold.RenderTransform = Shown() ? null : new RotateTransform(L.Rtl ? 90 : -90); } Grid.SetColumn(fold, 2); g.Children.Add(fold); Way(); var on = Check(() => v.Mixed ? null : v.Get is ISwitch { On: true }, x => { var o = Copy(v.Get, t) ?? Field.New(t); ((ISwitch)o).On = x; v.Set(o); if (x) folded.Remove(key); inner.IsVisible = x; Way(); }, label); g.Children.Add(on); g.Children.Add(h); if (sys) g.Tapped += (_, e) => { if (e.Source is Visual sv && on.IsVisualAncestorOf(sv) || v.Get is not ISwitch { On: true }) return; if (!folded.Remove(key)) folded.Add(key); inner.IsVisible = Shown(); Way(); }; } else { var ch = new Icon(Shown() ? "chevron-down" : "chevron-right", 18, C.Dim) { Margin = new(10, 0, 4, 0) }; g.Children.Add(ch); g.Children.Add(h); g.Background = sys ? C.Raised : C.Clear; g.Tapped += (_, _) => { if (!folded.Remove(key)) folded.Add(key); inner.IsVisible = Shown(); g.Children.Remove(ch); g.Children.Insert(0, ch = new Icon(Shown() ? "chevron-down" : "chevron-right", 18, C.Dim) { Margin = new(10, 0, 4, 0) }); }; } p.Children.Add(g); inner.IsVisible = Shown(); }
-            foreach (var f in Field.Of(t)) if (!f.Hidden && !(effect && f.Name == "active") && !Idle(v.Get, f.Name)) { var fs = f; var s = new Slot(() => [v.Get == null ? Field.New(fs.Type) : fs.Read(v.Get)], (x, _) => { var o = Copy(v.Get, t) ?? Field.New(t); if (t.IsValueType) o = v.Get; fs.Write(o, x); v.Raw(o); }, f.Type, f, label) { Saved = v.Saved }; inner.Children.Add(Make(Label(f.Name), s)); } p.Children.Add(inner); return p; }
-        return R(Ui.Text(v.Get?.ToString() ?? "", 14)); }
+    sealed class Slot(Func<IEnumerable<object>> all, Action<object, bool> set, Type type, Field f, string undo) { public Type Type => type; public Field F => f; public object Get => all().First(); public bool Mixed { get { var l = all().ToArray(); return l.Length > 1 && l.Skip(1).Any(x => !Equals(x, l[0])); } } public Action Saved; public void Raw(object v) => set(v, false); public void Set(object v) { EditorState.Begin(undo); try { set(v, false); } finally { EditorState.End(); Saved?.Invoke(); } } public void Begin() => EditorState.Begin(undo); public void End() { EditorState.End(); Saved?.Invoke(); } public Slot Part(Func<object, object> get, Func<object, object, object> put, Type t) { var me = this; return new Slot(() => all().Select(get), (v, w) => { set(put(me.Get, v), w); }, t, f, undo) { Saved = Saved }; } 
+    public (float lo, float hi)? Span;
+}
+    private Control Make(string label, Slot v)
+{
+    Type t = v.Type;
+    Field f = v.F;
+    if (f != null && f.ByRef && Field.Element(t) == null)
+    {
+        return RefRow(label, v);
+    }
+    TextBlock lab;
+    Type el;
+    Avalonia.Controls.Grid w;
+    bool effect;
+    bool sys;
+    string key2;
+    Icon fold;
+    if (!(t == typeof(LocalizedString)))
+    {
+        Type baseType = t.BaseType;
+        if ((object)baseType == null || !baseType.IsGenericType || !(baseType.GetGenericTypeDefinition() == typeof(LocalizedAsset<>)))
+        {
+            FieldInfo fieldInfo = v.F?.Info;
+            if ((object)fieldInfo != null)
+            {
+                PropertyDrawer dr = Scripted.Drawer(fieldInfo, t);
+                if (dr != null)
+                {
+                    SerializedProperty sp = SerializedProperty.For((Object)(((object)EditorState.Active) ?? ((object)EditorState.SelectedAsset)), v.F.Name, t, () => v.Get, (object x) =>
+                    {
+                        v.Raw(x);
+                    }, v.F);
+                    return new FormView(main, this, () =>
+                    {
+                        dr.Draw(sp, new GUIContent(label));
+                    }, label);
+                }
+            }
+            lab = Ui.Text(label, 14.0, C.Dim);
+            TooltipAttribute tooltipAttribute = v.F?.Get<TooltipAttribute>();
+            if (tooltipAttribute != null)
+            {
+                ToolTip.SetTip(lab, tooltipAttribute.tooltip);
+            }
+            if (t == typeof(int))
+            {
+                Control control = NavRow(label, v, R);
+                if (control != null)
+                {
+                    return control;
+                }
+            }
+            if (t == typeof(string))
+            {
+                Control control2 = ControlRow(label, v, R) ?? PlayerRow(label, v, R);
+                if (control2 != null)
+                {
+                    return control2;
+                }
+            }
+            if (t == typeof(bool))
+            {
+                return R(new Border
+                {
+                    Child = Check(() => (!v.Mixed) ? new bool?((bool)v.Get) : ((bool?)null), (bool x) =>
+                    {
+                        v.Set(x);
+                    }, label),
+                    HorizontalAlignment = HorizontalAlignment.Left
+                }, 48.0);
+            }
+            if (t == typeof(int))
+            {
+                string text = v.F?.Name;
+                if (text != null && text.EndsWith("ortingLayerID"))
+                {
+                    return R(Pick(() => SortingLayer.IDToName((int)v.Get), (Btn anchor) =>
+                    {
+                        Ui.Menu(anchor, SortingLayer.names.Select((string text2, int i) => new MenuItem2(text2, () =>
+                        {
+                            v.Set(i);
+                        }, null, i == (int)v.Get)).Concat(new MenuItem2[2]
+                        {
+                            null,
+                            new MenuItem2(L.T("Edit layers"), () =>
+                            {
+                                Settings.Sorting(Build);
+                            }, "settings")
+                        }).ToArray(), label);
+                    }));
+                }
+            }
+            if (t == typeof(float) || t == typeof(double) || (t.IsPrimitive && t != typeof(char)))
+            {
+                bool whole = t != typeof(float) && t != typeof(double);
+                (float, float)? span = v.Span;
+                RangeAttribute rangeAttribute;
+                if (!span.HasValue)
+                {
+                    rangeAttribute = v.F?.Get<RangeAttribute>();
+                }
+                else
+                {
+                    (float, float) valueOrDefault = span.GetValueOrDefault();
+                    rangeAttribute = new RangeAttribute(valueOrDefault.Item1, valueOrDefault.Item2);
+                }
+                RangeAttribute rangeAttribute2 = rangeAttribute;
+                NumBox n = Num(null, C.Dim, (object o) => Convert.ToDouble(o, CultureInfo.InvariantCulture), (object _, double x) => Conv(x), whole, (rangeAttribute2 != null) ? new float?(rangeAttribute2.min) : v.F?.Get<MinAttribute>()?.min, rangeAttribute2?.max);
+                n.Hook(lab);
+                lab.Background = C.Clear;
+                lab.Padding = new Thickness(0.0, Math.Max(0.0, (40.0 - S.Pt(14.0) * 1.65) / 2.0));
+                lab.Cursor = new Avalonia.Input.Cursor(StandardCursorType.SizeWestEast);
+                if (rangeAttribute2 == null)
+                {
+                    return R(n);
+                }
+                Slide slide = new Slide(rangeAttribute2.min, rangeAttribute2.max, () => Convert.ToDouble(v.Get, CultureInfo.InvariantCulture), (double x) =>
+                {
+                    v.Raw(Conv(whole ? Math.Round(x) : Math.Round(x, 3)));
+                    n.Refresh();
+                }, v.Begin, v.End);
+                live.Add(slide.InvalidateVisual);
+                Avalonia.Controls.Grid grid = new Avalonia.Controls.Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("*,84"),
+                    ColumnSpacing = 8.0
+                };
+                grid.Children.Add(slide);
+                Avalonia.Controls.Grid.SetColumn(n, 1);
+                grid.Children.Add(n);
+                return R(grid, 190.0);
+            }
+            if (t == typeof(Vector2))
+            {
+                return R(Line(new Control[2]
+                {
+                    Num(Between(v) ? "−" : "X", C.X, (object o) => ((Vector2)o).x, (object o, double x) =>
+                    {
+                        Vector2 vector = (Vector2)o;
+                        vector.x = (float)x;
+                        return vector;
+                    }),
+                    Num(Between(v) ? "+" : "Y", C.Y, (object o) => ((Vector2)o).y, (object o, double x) =>
+                    {
+                        Vector2 vector = (Vector2)o;
+                        vector.y = (float)x;
+                        return vector;
+                    })
+                }), 180.0);
+            }
+            if (t == typeof(Vector3))
+            {
+                return R(Line(new Control[3]
+                {
+                    Num("X", C.X, (object o) => ((Vector3)o).x, (object o, double x) =>
+                    {
+                        Vector3 vector = (Vector3)o;
+                        vector.x = (float)x;
+                        return vector;
+                    }),
+                    Num("Y", C.Y, (object o) => ((Vector3)o).y, (object o, double x) =>
+                    {
+                        Vector3 vector = (Vector3)o;
+                        vector.y = (float)x;
+                        return vector;
+                    }),
+                    Num("Z", C.Z, (object o) => ((Vector3)o).z, (object o, double x) =>
+                    {
+                        Vector3 vector = (Vector3)o;
+                        vector.z = (float)x;
+                        return vector;
+                    })
+                }), 260.0);
+            }
+            if (t == typeof(Vector4))
+            {
+                return R(Line(new Control[4]
+                {
+                    Num("X", C.X, (object o) => ((Vector4)o).x, (object o, double x) =>
+                    {
+                        Vector4 vector = (Vector4)o;
+                        vector.x = (float)x;
+                        return vector;
+                    }),
+                    Num("Y", C.Y, (object o) => ((Vector4)o).y, (object o, double x) =>
+                    {
+                        Vector4 vector = (Vector4)o;
+                        vector.y = (float)x;
+                        return vector;
+                    }),
+                    Num("Z", C.Z, (object o) => ((Vector4)o).z, (object o, double x) =>
+                    {
+                        Vector4 vector = (Vector4)o;
+                        vector.z = (float)x;
+                        return vector;
+                    }),
+                    Num("W", C.Dim, (object o) => ((Vector4)o).w, (object o, double x) =>
+                    {
+                        Vector4 vector = (Vector4)o;
+                        vector.w = (float)x;
+                        return vector;
+                    })
+                }), 330.0);
+            }
+            if (t == typeof(Vector2Int))
+            {
+                return R(Line(new Control[2]
+                {
+                    Num("X", C.X, (object o) => ((Vector2Int)o).x, (object o, double x) =>
+                    {
+                        Vector2Int vector2Int = (Vector2Int)o;
+                        vector2Int.x = (int)x;
+                        return vector2Int;
+                    }, whole2: true),
+                    Num("Y", C.Y, (object o) => ((Vector2Int)o).y, (object o, double x) =>
+                    {
+                        Vector2Int vector2Int = (Vector2Int)o;
+                        vector2Int.y = (int)x;
+                        return vector2Int;
+                    }, whole2: true)
+                }), 180.0);
+            }
+            if (t == typeof(Vector3Int))
+            {
+                return R(Line(new Control[3]
+                {
+                    Num("X", C.X, (object o) => ((Vector3Int)o).x, (object o, double x) =>
+                    {
+                        Vector3Int vector3Int = (Vector3Int)o;
+                        vector3Int.x = (int)x;
+                        return vector3Int;
+                    }, whole2: true),
+                    Num("Y", C.Y, (object o) => ((Vector3Int)o).y, (object o, double x) =>
+                    {
+                        Vector3Int vector3Int = (Vector3Int)o;
+                        vector3Int.y = (int)x;
+                        return vector3Int;
+                    }, whole2: true),
+                    Num("Z", C.Z, (object o) => ((Vector3Int)o).z, (object o, double x) =>
+                    {
+                        Vector3Int vector3Int = (Vector3Int)o;
+                        vector3Int.z = (int)x;
+                        return vector3Int;
+                    }, whole2: true)
+                }), 260.0);
+            }
+            if (t == typeof(Quaternion))
+            {
+                Slot v2 = v.Part((object o) => ((Quaternion)o).eulerAngles, (object _, object x) => Quaternion.Euler((Vector3)x), typeof(Vector3));
+                return Make(label, v2);
+            }
+            _ = t == typeof(Rect2);
+            if (t == typeof(Star3D.Rect))
+            {
+                return R(Line(new Control[4]
+                {
+                    Num("X", C.X, (object o) => ((Star3D.Rect)o).x, (object o, double x) =>
+                    {
+                        Star3D.Rect rect = (Star3D.Rect)o;
+                        rect.x = (float)x;
+                        return rect;
+                    }),
+                    Num("Y", C.Y, (object o) => ((Star3D.Rect)o).y, (object o, double x) =>
+                    {
+                        Star3D.Rect rect = (Star3D.Rect)o;
+                        rect.y = (float)x;
+                        return rect;
+                    }),
+                    Num("W", C.Dim, (object o) => ((Star3D.Rect)o).width, (object o, double x) =>
+                    {
+                        Star3D.Rect rect = (Star3D.Rect)o;
+                        rect.width = (float)x;
+                        return rect;
+                    }),
+                    Num("H", C.Dim, (object o) => ((Star3D.Rect)o).height, (object o, double x) =>
+                    {
+                        Star3D.Rect rect = (Star3D.Rect)o;
+                        rect.height = (float)x;
+                        return rect;
+                    })
+                }), 330.0);
+            }
+            if (t == typeof(Bounds))
+            {
+                return new StackPanel
+                {
+                    Children = 
+                    {
+                        Make(label + " center", v.Part((object o) => ((Bounds)o).center, (object o, object x) =>
+                        {
+                            Bounds bounds = (Bounds)o;
+                            bounds.center = (Vector3)x;
+                            return bounds;
+                        }, typeof(Vector3))),
+                        Make(label + " size", v.Part((object o) => ((Bounds)o).size, (object o, object x) => new Bounds(((Bounds)o).center, (Vector3)x), typeof(Vector3)))
+                    }
+                };
+            }
+            if (t == typeof(string))
+            {
+                int num = v.F?.Get<TextAreaAttribute>()?.minLines ?? (v.F?.Get<MultilineAttribute>()?.lines).GetValueOrDefault();
+                bool flag = num > 0;
+                TextBox b = Ui.Input(v.Mixed ? "" : ((string)v.Get), (string s) =>
+                {
+                    v.Set(s);
+                }, v.Mixed ? "—" : null, number: false, flag);
+                if (flag)
+                {
+                    b.MinHeight = S.Pt(14.0) * 1.7 * (double)num + 16.0;
+                    b.MaxHeight = 240.0;
+                }
+                live.Add(() =>
+                {
+                    if (!b.IsFocused && !v.Mixed && b.Text != (((string)v.Get) ?? ""))
+                    {
+                        b.Text = (string)v.Get;
+                    }
+                });
+                return R(b);
+            }
+            if (t == typeof(char))
+            {
+                return R(Ui.Input(v.Get.ToString(), (string s) =>
+                {
+                    if (s.Length > 0)
+                    {
+                        v.Set(s[0]);
+                    }
+                }));
+            }
+            if (t == typeof(Color))
+            {
+                return R(Swatch(v));
+            }
+            if (t == typeof(uint) && v.F?.Name == "renderingLayerMask")
+            {
+                return R(Pick(() =>
+                {
+                    uint m = (uint)v.Get;
+                    return (m != uint.MaxValue) ? ((m != 0) ? string.Join(", ", from i in Enumerable.Range(0, 32)
+                        where (m & (uint)(1 << i)) != 0
+                        select L.F("Light layer {0}", i)) : L.T("Nothing")) : L.T("Everything");
+                }, (Btn anchor) =>
+                {
+                    uint m = (uint)v.Get;
+                    Ui.Menu(anchor, new MenuItem2[3]
+                    {
+                        new MenuItem2(L.T("Nothing"), () =>
+                        {
+                            v.Set(0u);
+                        }),
+                        new MenuItem2(L.T("Everything"), () =>
+                        {
+                            v.Set(uint.MaxValue);
+                        }),
+                        null
+                    }.Concat(from i in Enumerable.Range(0, 32)
+                        select new MenuItem2(L.F("Light layer {0}", i), () =>
+                        {
+                            v.Set((uint)v.Get ^ (uint)(1 << i));
+                        }, null, (m & (uint)(1 << i)) != 0)).ToArray(), label);
+                }));
+            }
+            if (t == typeof(int[]) && v.F?.Name == "targetSortingLayers")
+            {
+                return R(Pick(() =>
+                {
+                    int[] array2 = (int[])v.Get;
+                    return (array2 != null && array2.Length != 0) ? string.Join(", ", array2.Select(SortingLayer.IDToName)) : L.T("Everything");
+                }, (Btn anchor) =>
+                {
+                    int[] m = ((int[])v.Get) ?? Array.Empty<int>();
+                    Ui.Menu(anchor, new MenuItem2[2]
+                    {
+                        new MenuItem2(L.T("Everything"), () =>
+                        {
+                            v.Set(Array.Empty<int>());
+                        }, null, m.Length == 0),
+                        null
+                    }.Concat(SortingLayer.names.Select((string text2, int i) => new MenuItem2(text2, () =>
+                    {
+                        int[] array2 = ((int[])v.Get) ?? Array.Empty<int>();
+                        Slot slot = v;
+                        int[] v6;
+                        if (!array2.Contains(i))
+                        {
+                            int[] array3 = array2;
+                            int num4 = 0;
+                            int[] array4 = new int[1 + array3.Length];
+                            ReadOnlySpan<int> readOnlySpan = new ReadOnlySpan<int>(array3);
+                            readOnlySpan.CopyTo(new Span<int>(array4).Slice(num4, readOnlySpan.Length));
+                            num4 += readOnlySpan.Length;
+                            array4[num4] = i;
+                            v6 = array4;
+                        }
+                        else
+                        {
+                            v6 = array2.Where((int q) => q != i).ToArray();
+                        }
+                        slot.Set(v6);
+                    }, null, m.Contains(i)))).ToArray(), label);
+                }));
+            }
+            if (t == typeof(LayerMask))
+            {
+                return R(Pick(() =>
+                {
+                    int m = ((LayerMask)v.Get).value;
+                    return (m != -1) ? ((m != 0) ? string.Join(", ", (from i in Enumerable.Range(0, 32)
+                        where (m & (1 << i)) != 0 && LayerMask.LayerToName(i) != ""
+                        select i).Select(LayerMask.LayerToName)) : L.T("Nothing")) : L.T("Everything");
+                }, (Btn anchor) =>
+                {
+                    int m = ((LayerMask)v.Get).value;
+                    Ui.Menu(anchor, new MenuItem2[2]
+                    {
+                        new MenuItem2(L.T("Nothing"), () =>
+                        {
+                            v.Set((LayerMask)0);
+                        }),
+                        new MenuItem2(L.T("Everything"), () =>
+                        {
+                            v.Set((LayerMask)(-1));
+                        })
+                    }.Concat(from i in Enumerable.Range(0, 32)
+                        where LayerMask.LayerToName(i) != ""
+                        select new MenuItem2(LayerMask.LayerToName(i), () =>
+                        {
+                            v.Set((LayerMask)(m ^ (1 << i)));
+                        }, null, (m & (1 << i)) != 0)).ToArray(), label);
+                }));
+            }
+            if (t == typeof(TextAlignmentOptions) || t == typeof(TextAnchor))
+            {
+                return Align(label, v);
+            }
+            if (t.IsEnum)
+            {
+                bool flags = t.IsDefined(typeof(FlagsAttribute), inherit: false);
+                return R(Pick(() => (!v.Mixed) ? EnumName(t, v.Get) : "—", (Btn anchor) =>
+                {
+                    Ui.Menu(anchor, (from object x in Enum.GetValues(t)
+                        select new MenuItem2(EnumName(t, x), () =>
+                        {
+                            v.Set(flags ? Enum.ToObject(t, Convert.ToInt64(v.Get) ^ Convert.ToInt64(x)) : x);
+                        }, null, flags ? ((Convert.ToInt64(v.Get) & Convert.ToInt64(x)) != 0) : object.Equals(x, v.Get))).ToArray(), label);
+                }));
+            }
+            if (typeof(Object).IsAssignableFrom(t))
+            {
+                return R(Pick(() => (!v.Mixed) ? ((!(v.Get is Object obj) || !(obj != null)) ? (L.T("None") + " (\u2060" + Nice(t.Name) + "\u2060)") : (obj.name + ((obj is Component component && !(component is Transform)) ? (" (\u2060" + Nice(obj.GetType().Name) + "\u2060)") : ""))) : "—", (Btn btn2) =>
+                {
+                    Picker.Object(t, v.Get as Object, (Object x) =>
+                    {
+                        v.Set(x);
+                        Build();
+                    });
+                }), 150.0);
+            }
+            if (t == typeof(ParticleSystem.MinMaxCurve))
+            {
+                return Spread(lab, label, v, v.F?.Get<MinAttribute>()?.min);
+            }
+            if (t == typeof(ParticleSystem.MinMaxGradient))
+            {
+                return Tints(lab, label, v);
+            }
+            if (t == typeof(Gradient))
+            {
+                return R(new GradientBox((Gradient)v.Get, (Gradient c) =>
+                {
+                    v.Set(c);
+                }), 150.0);
+            }
+            if (t == typeof(AnimationCurve))
+            {
+                return R(new CurveBox((AnimationCurve)v.Get, (AnimationCurve c) =>
+                {
+                    v.Set(c);
+                }), 150.0);
+            }
+            el = Field.Element(t);
+            if ((object)el != null)
+            {
+                string key = "list:" + v.F.Name;
+                int n2 = (v.Get as IList)?.Count ?? 0;
+                StackPanel stackPanel = new StackPanel();
+                bool flag2 = folded.Contains(key);
+                Btn btn = new Btn(flag2 ? "chevron-down" : "chevron-right", label + ": " + L.Items(n2), () =>
+                {
+                    if (!folded.Remove(key))
+                    {
+                        folded.Add(key);
+                    }
+                    Build();
+                })
+                {
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Quiet = true
+                };
+                ((Panel)btn.Child).HorizontalAlignment = HorizontalAlignment.Left;
+                stackPanel.Children.Add(btn);
+                if (!flag2)
+                {
+                    return stackPanel;
+                }
+                StackPanel stackPanel2 = new StackPanel
+                {
+                    Margin = new Thickness(10.0, 0.0, 0.0, 0.0)
+                };
+                for (int num2 = 0; num2 < Math.Min(n2, 200); num2++)
+                {
+                    int k = num2;
+                    Slot v3 = v.Part((object o) => (!(o is IList list) || k >= list.Count) ? Field.New(el) : list[k], (object _, object x) => With((List<object> l) =>
+                    {
+                        if (k < l.Count)
+                        {
+                            l[k] = x;
+                        }
+                    }), el);
+                    Avalonia.Controls.Grid grid2 = new Avalonia.Controls.Grid
+                    {
+                        ColumnDefinitions = new ColumnDefinitions("*,Auto")
+                    };
+                    grid2.Children.Add(Make(L.F("Element {0}", k), v3));
+                    Btn mo = null;
+                    mo = new Btn("ellipsis-vertical", null, () =>
+                    {
+                        Ui.Menu(mo, new MenuItem2[4]
+                        {
+                            new MenuItem2(L.T("Duplicate"), () =>
+                            {
+                                v.Set(With((List<object> l) =>
+                                {
+                                    l.Insert(k, Copy(l[k], el));
+                                }));
+                                Build();
+                            }, "copy"),
+                            new MenuItem2(L.T("Move up"), () =>
+                            {
+                                v.Set(With((List<object> l) =>
+                                {
+                                    int index = k - 1;
+                                    int index2 = k;
+                                    object value = l[k];
+                                    object value2 = l[k - 1];
+                                    l[index] = value;
+                                    l[index2] = value2;
+                                }));
+                                Build();
+                            }, "chevron-up", Checked: false, k == 0),
+                            new MenuItem2(L.T("Move down"), () =>
+                            {
+                                v.Set(With((List<object> l) =>
+                                {
+                                    int index = k + 1;
+                                    int index2 = k;
+                                    object value = l[k];
+                                    object value2 = l[k + 1];
+                                    l[index] = value;
+                                    l[index2] = value2;
+                                }));
+                                Build();
+                            }, "chevron-down", Checked: false, k >= n2 - 1),
+                            new MenuItem2(L.T("Delete"), () =>
+                            {
+                                v.Set(With((List<object> l) =>
+                                {
+                                    l.RemoveAt(k);
+                                }));
+                                Build();
+                            }, "trash-2", Checked: false, Off: false, Danger: true)
+                        }, L.F("Element {0}", k));
+                    }, primary: false, danger: false, L.T("Actions"));
+                    Avalonia.Controls.Grid.SetColumn(mo, 1);
+                    mo.VerticalAlignment = VerticalAlignment.Top;
+                    grid2.Children.Add(mo);
+                    stackPanel2.Children.Add(grid2);
+                }
+                stackPanel2.Children.Add(new Btn("plus", L.T("Add"), () =>
+                {
+                    v.Set(With((List<object> l) =>
+                    {
+                        object item2;
+                        if (l.Count > 0)
+                        {
+                            object obj = l[l.Count - 1];
+                            if (obj != null && !(obj is Object))
+                            {
+                                item2 = Copy(obj, el);
+                                goto IL_0057;
+                            }
+                        }
+                        item2 = (typeof(Object).IsAssignableFrom(el) ? null : Field.New(el));
+                        goto IL_0057;
+                        IL_0057:
+                        l.Add(item2);
+                    }));
+                    Build();
+                }, primary: false, danger: false, null, C.Raised)
+                {
+                    Margin = new Thickness(10.0, 4.0),
+                    HorizontalAlignment = HorizontalAlignment.Left
+                });
+                stackPanel.Children.Add(stackPanel2);
+                return stackPanel;
+            }
+            if (typeof(UnityEventBase).IsAssignableFrom(t))
+            {
+                return EventRows(label, v);
+            }
+            if (t == typeof(Vector3Bool))
+            {
+                w = new Avalonia.Controls.Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("*,*,*")
+                };
+                One(0, "X", (Vector3Bool vector3Bool) => vector3Bool.x, (Vector3Bool vector3Bool, bool x) =>
+                {
+                    Vector3Bool result = vector3Bool;
+                    result.x = x;
+                    return result;
+                });
+                One(1, "Y", (Vector3Bool vector3Bool) => vector3Bool.y, (Vector3Bool vector3Bool, bool x) =>
+                {
+                    Vector3Bool result = vector3Bool;
+                    result.y = x;
+                    return result;
+                });
+                One(2, "Z", (Vector3Bool vector3Bool) => vector3Bool.z, (Vector3Bool vector3Bool, bool x) =>
+                {
+                    Vector3Bool result = vector3Bool;
+                    result.z = x;
+                    return result;
+                });
+                return R(w, 180.0);
+            }
+            if (t == typeof(WeightedTransform) || t == typeof(ConstraintSource))
+            {
+                bool rg = t == typeof(WeightedTransform);
+                Btn item = Pick(() => (rg ? ((WeightedTransform)v.Get).transform : ((ConstraintSource)v.Get).sourceTransform)?.name ?? L.T("None"), (Btn btn2) =>
+                {
+                    Picker.Object(typeof(Transform), null, (Object o) =>
+                    {
+                        Slot slot = v;
+                        object v6;
+                        if (!rg)
+                        {
+                            ConstraintSource constraintSource = (ConstraintSource)v.Get;
+                            constraintSource.sourceTransform = o as Transform;
+                            v6 = constraintSource;
+                        }
+                        else
+                        {
+                            WeightedTransform weightedTransform = (WeightedTransform)v.Get;
+                            weightedTransform.transform = o as Transform;
+                            v6 = weightedTransform;
+                        }
+                        slot.Set(v6);
+                        Build();
+                    });
+                });
+                NumBox numBox = Num(null, null, (object o) => (o is WeightedTransform weightedTransform) ? weightedTransform.weight : ((ConstraintSource)o).weight, (object o, double x) =>
+                {
+                    if (!(o is WeightedTransform weightedTransform))
+                    {
+                        ConstraintSource constraintSource = (ConstraintSource)o;
+                        constraintSource.weight = (float)x;
+                        return constraintSource;
+                    }
+                    WeightedTransform weightedTransform2 = weightedTransform;
+                    weightedTransform2.weight = (float)x;
+                    return weightedTransform2;
+                }, whole2: false, 0f, 1f);
+                Avalonia.Controls.Grid grid3 = new Avalonia.Controls.Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("*,76"),
+                    ColumnSpacing = 6.0,
+                    Margin = new Thickness(4.0, 2.0),
+                    Children = { (Control)item }
+                };
+                Avalonia.Controls.Grid.SetColumn(numBox, 1);
+                grid3.Children.Add(numBox);
+                return grid3;
+            }
+            if (Field.IsBlock(t) && v.F?.Get<InlineAttribute>() != null)
+            {
+                StackPanel stackPanel3 = new StackPanel();
+                Field[] array = Field.Of(t);
+                foreach (Field field in array)
+                {
+                    if (!field.Hidden && !Idle(v.Get, field.Name))
+                    {
+                        Field fs = field;
+                        Slot v4 = new Slot(() => new object[1] { fs.Read(v.Get) }, (object x, bool _) =>
+                        {
+                            object get = v.Get;
+                            fs.Write(get, x);
+                            v.Raw(get);
+                        }, field.Type, field, label)
+                        {
+                            Saved = v.Saved
+                        };
+                        stackPanel3.Children.Add(Make(Label(field.Name), v4));
+                    }
+                }
+                return stackPanel3;
+            }
+            if (Field.IsBlock(t))
+            {
+                StackPanel stackPanel4 = new StackPanel();
+                StackPanel inner = new StackPanel
+                {
+                    Margin = new Thickness(10.0, 0.0, 0.0, 0.0)
+                };
+                effect = typeof(ISwitch).IsAssignableFrom(t);
+                sys = t.DeclaringType == typeof(ParticleSystem) && t.IsClass;
+                key2 = "in/" + t.FullName;
+                Avalonia.Controls.Grid g = new Avalonia.Controls.Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                    MinHeight = 48.0,
+                    Margin = new Thickness(0.0, 1.0, 0.0, 0.0),
+                    Background = ((effect | sys) ? C.Raised : C.Clear)
+                };
+                TextBlock textBlock = Ui.Text(label, 14.0, null, wrap: true, FontWeight.DemiBold);
+                textBlock.Margin = new Thickness(4.0, 6.0, 12.0, 6.0);
+                Avalonia.Controls.Grid.SetColumn(textBlock, 1);
+                if (effect)
+                {
+                    g.ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto");
+                    fold = new Icon("chevron-down", 18.0, C.Dim)
+                    {
+                        Margin = new Thickness(8.0, 0.0, 12.0, 0.0)
+                    };
+                    Avalonia.Controls.Grid.SetColumn(fold, 2);
+                    g.Children.Add(fold);
+                    Way();
+                    Btn on = Check(() => (!v.Mixed) ? new bool?(v.Get is ISwitch obj && obj.On) : ((bool?)null), (bool x) =>
+                    {
+                        object obj = Copy(v.Get, t) ?? Field.New(t);
+                        ((ISwitch)obj).On = x;
+                        v.Set(obj);
+                        if (x)
+                        {
+                            folded.Remove(key2);
+                        }
+                        inner.IsVisible = x;
+                        Way();
+                    }, label);
+                    g.Children.Add(on);
+                    g.Children.Add(textBlock);
+                    if (sys)
+                    {
+                        g.Tapped += (object? _, TappedEventArgs e) =>
+                        {
+                            if ((!(e.Source is Visual target) || !on.IsVisualAncestorOf(target)) && v.Get is ISwitch { On: not false })
+                            {
+                                if (!folded.Remove(key2))
+                                {
+                                    folded.Add(key2);
+                                }
+                                inner.IsVisible = Shown();
+                                Way();
+                            }
+                        };
+                    }
+                }
+                else
+                {
+                    Icon ch = new Icon(Shown() ? "chevron-down" : "chevron-right", 18.0, C.Dim)
+                    {
+                        Margin = new Thickness(10.0, 0.0, 4.0, 0.0)
+                    };
+                    g.Children.Add(ch);
+                    g.Children.Add(textBlock);
+                    g.Background = (sys ? C.Raised : C.Clear);
+                    g.Tapped += (object? _, TappedEventArgs _) =>
+                    {
+                        if (!folded.Remove(key2))
+                        {
+                            folded.Add(key2);
+                        }
+                        inner.IsVisible = Shown();
+                        g.Children.Remove(ch);
+                        g.Children.Insert(0, ch = new Icon(Shown() ? "chevron-down" : "chevron-right", 18.0, C.Dim)
+                        {
+                            Margin = new Thickness(10.0, 0.0, 4.0, 0.0)
+                        });
+                    };
+                }
+                stackPanel4.Children.Add(g);
+                inner.IsVisible = Shown();
+                Field[] array = Field.Of(t);
+                foreach (Field field2 in array)
+                {
+                    if (field2.Hidden || (effect && field2.Name == "active") || Idle(v.Get, field2.Name))
+                    {
+                        continue;
+                    }
+                    Field fs2 = field2;
+                    Slot v5 = new Slot(() => new object[1] { (v.Get == null) ? Field.New(fs2.Type) : fs2.Read(v.Get) }, (object x, bool _) =>
+                    {
+                        object obj = Copy(v.Get, t) ?? Field.New(t);
+                        if (t.IsValueType)
+                        {
+                            obj = v.Get;
+                        }
+                        fs2.Write(obj, x);
+                        v.Raw(obj);
+                    }, field2.Type, field2, label)
+                    {
+                        Saved = v.Saved
+                    };
+                    inner.Children.Add(Make(Label(field2.Name), v5));
+                }
+                stackPanel4.Children.Add(inner);
+                return stackPanel4;
+            }
+            return R(Ui.Text(v.Get?.ToString() ?? ""));
+        }
+    }
+    return WordRow(label, v);
+    object Conv(double x)
+    {
+        try
+        {
+            return Convert.ChangeType(x, t, CultureInfo.InvariantCulture);
+        }
+        catch (OverflowException)
+        {
+            return t.GetField((x < 0.0) ? "MinValue" : "MaxValue").GetValue(null);
+        }
+    }
+    static Control Line(params Control[] c)
+    {
+        VecPanel vecPanel = new VecPanel();
+        foreach (Control item2 in c)
+        {
+            vecPanel.Children.Add(item2);
+        }
+        return vecPanel;
+    }
+    NumBox Num(string tag, IBrush c, Func<object, double> get, Func<object, double, object> put, bool whole2 = false, float? lo = null, float? hi = null)
+    {
+        NumBox numBox2 = new NumBox(tag, c, () =>
+        {
+            if (!v.Mixed)
+            {
+                return get(v.Get);
+            }
+            get(v.Get);
+            return (double?)null;
+        }, (double x) =>
+        {
+            v.Raw(put(v.Get, x));
+        }, v.Begin, v.End, whole2, lo, hi)
+        {
+            Title = ((tag == null) ? label : (label + "  " + tag))
+        };
+        live.Add(numBox2.Refresh);
+        return numBox2;
+    }
+    void One(int i, string text2, Func<Vector3Bool, bool> get, Func<Vector3Bool, bool, Vector3Bool> put)
+    {
+        StackPanel stackPanel5 = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            FlowDirection = FlowDirection.LeftToRight
+        };
+        stackPanel5.Children.Add(Check(() => get((Vector3Bool)v.Get), (bool x) =>
+        {
+            v.Set(put((Vector3Bool)v.Get, x));
+        }, label + "  " + text2));
+        stackPanel5.Children.Add(Ui.Text(text2, 13.5, C.Dim));
+        Avalonia.Controls.Grid.SetColumn(stackPanel5, i);
+        w.Children.Add(stackPanel5);
+    }
+    Control R(Control e, double need = 120.0)
+    {
+        return new Row(lab, e, need * Math.Min(S.Scale, 1.7));
+    }
+    bool Shown()
+    {
+        if (!effect)
+        {
+            return !folded.Contains(key2);
+        }
+        if (v.Get is ISwitch { On: not false })
+        {
+            if (sys)
+            {
+                return !folded.Contains(key2);
+            }
+            return true;
+        }
+        return false;
+    }
+    void Way()
+    {
+        fold.IsVisible = v.Get is ISwitch obj && obj.On;
+        fold.RenderTransform = (Shown() ? null : new RotateTransform(L.Rtl ? 90 : (-90)));
+    }
+    IList With(Action<List<object>> ed)
+    {
+        IList obj = v.Get as IList;
+        List<object> list = ((obj != null) ? obj.Cast<object>().ToList() : null) ?? new List<object>();
+        ed(list);
+        IList list2;
+        if (!t.IsArray)
+        {
+            list2 = (IList)Activator.CreateInstance(t);
+        }
+        else
+        {
+            IList list3 = Array.CreateInstance(el, list.Count);
+            list2 = list3;
+        }
+        IList list4 = list2;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (t.IsArray)
+            {
+                list4[i] = list[i];
+            }
+            else
+            {
+                list4.Add(list[i]);
+            }
+        }
+        return list4;
+    }
+}
     struct Rect2 { }
     Control Swatch(Slot v) { Btn b = null; b = new Btn(null, null, () => Picker.Color((Color)v.Get, v.Begin, c => v.Raw(c), v.End), tip: L.T("Color")) { HorizontalAlignment = HorizontalAlignment.Stretch, BorderBrush = C.Line, BorderThickness = new(1) }; Color shown = default; void P() { var c = (Color)v.Get; if (c == shown && b.Child != null) return; shown = c; b.Child = Picker.Chip(c); } P(); live.Add(P); return b; }
     async void AddComponent(GameObject[] sel) { var t = await Picker.Component(main); if (t == null) return; EditorState.Do(L.T("Add component"), () => { foreach (var g in sel) if (g != null) g.AddComponent(t); }); Picker.Count(t); Build(); }
     // --- files
-    Control FileView(string rel) { var p = new StackPanel { Margin = new(0, 0, 0, 24) }; var h = Ui.Text(Path.GetFileName(rel), 16, w: FontWeight.SemiBold); h.Margin = new(12, 10, 12, 6); p.Children.Add(h); var a = EditorState.SelectedAsset; void Fill(Asset x, Func<string, bool> only = null) { var before = new object[] { x }; var inner = new StackPanel(); foreach (var f in Field.Of(x.GetType())) { if (f.Hidden || only != null && !only(f.Name)) continue; var v = new Slot(() => [f.Read(x)], (o, _) => { f.Write(x, o); main.View.Redraw(); }, f.Type, null, "") { Saved = () => { if (!EditorState.Playing) Project.Current.SaveAsset(x); } }; var fake = new Slot(() => [f.Read(x)], (o, _) => { f.Write(x, o); main.View.Redraw(); }, f.Type, f, "") { Saved = v.Saved }; inner.Children.Add(Make(Label(f.Name), fake)); } p.Children.Add(inner); }
-        if (a is ModelAsset mo) { p.Children.Clear(); p.Children.Add(new ModelInspector(main, mo, rel, this)); } else if (a is AnimationClip cl) { p.Children.Add(new ClipInspector(main, cl, rel, this)); } else if (a is AnimatorController) p.Children.Add(new Btn("workflow", L.T("Open"), () => main.OpenAnimator(rel), true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); else if (a is Star3D.Tilemaps.RuleTile rt) p.Children.Add(new RuleInspector(this, rt, () => { Project.Current.SaveAsset(rt); foreach (var g in EditorState.All()) g.GetComponent<Star3D.Tilemaps.Tilemap>()?.RefreshAllTiles(); main.View.Redraw(); })); else if (a is Star3D.Tilemaps.TilePalette) p.Children.Add(new Btn("paintbrush", L.T("Paint with it"), () => { main.Show("Tiles"); main.Tiles.Open(rel); }, true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); else if (a is Star3D.Timeline.TimelineAsset tla) p.Children.Add(new Btn("clapperboard", L.T("Open"), () => main.OpenTimeline(tla), true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); else if (a is Star3D.InputSystem.InputActionAsset) p.Children.Add(new Btn("gamepad-2", L.T("Open"), () => main.OpenActions(rel), true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); else if (a is Star3D.Video.VideoClip vc) p.Children.Add(new VideoView(vc, rel)); else if (a is Material mt0) { int at0 = p.Children.Count; var top0 = ShaderRows(mt0, o => Fill(mt0, o)); p.Children.Insert(at0, top0); VariantRows(p, mt0, rel); } else if (a is Shader sh0) { p.Children.Add(new Btn("pencil", L.T("Edit the shader"), () => { if (rel.EndsWith(".shadergraph")) main.Graph.Open(rel); else main.OpenCode(rel); }, true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); p.Children.Add(new Btn("palette", L.T("Make a material with it"), () => { var f = Project.Current.CreateFile(rel[..rel.LastIndexOf('/')], sh0.name, ".mat", Json.Block(new Material(sh0) { surface = sh0.kind }, SceneFile.AssetRef).ToJsonString(Json.Pretty)); EditorState.SelectFile(f); }, back: C.Raised) { Margin = new(12, 0), HorizontalAlignment = HorizontalAlignment.Left }); if (sh0.Problem != null) { var t = Ui.Text(sh0.Problem, 13, C.Warn); t.Margin = new(12, 6); p.Children.Add(t); } } else if (a is TerrainLayer) Fill(a); else if (a is Material or ScriptableObject or RenderTexture or PhysicsMaterial or PhysicsMaterial2D or AvatarMask or AnimatorOverrideController) Fill(a); else if (a is AudioClip ac) { p.Children.Add(new SoundView(ac)); p.Children.Add(Rows(ac.settings, () => { Project.Current.SaveSound(rel, ac); Dispatcher.UIThread.Post(Build); }, null)); } else if (a is Star3D.Audio.AudioMixer) p.Children.Add(new Btn("sliders-horizontal", L.T("Open"), () => main.OpenMixer(rel), true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); else if (a is Font fo) { var ft = Ui.Text(L.T("Letters this font lacks are looked for in these fonts"), 13, C.Dim); ft.Margin = new(12, 4); p.Children.Add(ft); p.Children.Add(Rows(fo, () => { Project.Current.SaveFont(rel, fo); EditorState.SwapAssets(); }, n => n == "fallbacks")); } else if (a is Texture2D tx) { try { p.Children.Add(new Avalonia.Controls.Image { Source = Thumbs.Get(rel, 512), MaxHeight = 260, Margin = new(12), Stretch = Stretch.Uniform }); } catch (Exception) { } p.Children.Add(new TextBlock { Text = $"{tx.width} × {tx.height}", Foreground = C.Dim, Margin = new(12, 0), FontSize = S.Pt(13), LineHeight = S.Pt(13) * 1.65, FlowDirection = FlowDirection.LeftToRight }); var f = Project.Current.Full(rel); void Meta(string k, string val) { var m = Project.Meta(f) ?? new(); m[k] = val; Project.Write(f + ".meta", m.ToJsonString()); Assets.Forget(a.guid); EditorState.SwapAssets(); EditorState.SelectFile(rel); } string M(string k, string d) => (string)Project.Meta(f)?[k] ?? d; void Choice(string label, string k, string d, params (string id, string name)[] o) => p.Children.Add(new Row(Ui.Text(label, 14, C.Dim), Pick(() => o.First(x => x.id == M(k, d)).name, b => Ui.Menu(b, o.Select(x => new MenuItem2(x.name, () => Meta(k, x.id), null, M(k, d) == x.id)).ToArray(), label)), 120)); if (M("type", "color") == "sprite") { var wr = new WrapPanel { Margin = new(10, 8), ItemSpacing = 8, LineSpacing = 6 }; wr.Children.Add(new Btn("scissors", L.T("Sprite Editor"), () => main.OpenSprites(rel), true)); wr.Children.Add(new Btn("plus", L.T("Add to scene"), () => main.PlaceSprite(tx), back: C.Raised)); if (tx.sprites.Count > 1) wr.Children.Add(new Btn("film", L.T("Make an animation"), () => main.AnimateSprites(tx), back: C.Raised)); p.Children.Add(wr); var ti = Ui.Text(L.F("{0} sprites", tx.sprites.Count), 13, C.Dim); ti.Margin = new(12, 2); p.Children.Add(ti); } Choice(L.T("Texture type"), "type", "color", ("color", L.T("Colour")), ("sprite", L.T("Sprite (2D)")), ("normal", L.T("Normal map")), ("data", L.T("Data"))); Choice(L.T("Filter"), "filter", M("type", "color") == "sprite" ? "Bilinear" : "Trilinear", ("Point", "Point"), ("Bilinear", "Bilinear"), ("Trilinear", "Trilinear")); Choice(L.T("Wrap"), "wrap", M("type", "color") == "sprite" ? "Clamp" : "Repeat", ("Repeat", "Repeat"), ("Clamp", "Clamp"), ("Mirror", "Mirror")); } else if (rel.EndsWith(".cs")) p.Children.Add(new Btn("code", L.T("Edit script"), () => main.OpenCode(rel), true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); else if (rel.EndsWith(".scene")) p.Children.Add(new Btn("folder-open", L.T("Open"), () => main.OpenScene(rel), true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); else if (a is Prefab pf) p.Children.Add(new Btn("plus", L.T("Add"), () => main.PlacePrefab(pf), true) { Margin = new(12), HorizontalAlignment = HorizontalAlignment.Left }); return Ui.Scroll(p); }
+    private Control FileView(string rel)
+{
+    StackPanel p = new StackPanel
+    {
+        Margin = new Thickness(0.0, 0.0, 0.0, 24.0)
+    };
+    TextBlock textBlock = Ui.Text(Path.GetFileName(rel), 16.0, null, wrap: true, FontWeight.DemiBold);
+    textBlock.Margin = new Thickness(12.0, 10.0, 12.0, 6.0);
+    p.Children.Add(textBlock);
+    Asset selectedAsset = EditorState.SelectedAsset;
+    if (selectedAsset is ModelAsset a)
+    {
+        p.Children.Clear();
+        p.Children.Add(new ModelInspector(main, a, rel, this));
+    }
+    else if (selectedAsset is AnimationClip c)
+    {
+        p.Children.Add(new ClipInspector(main, c, rel, this));
+    }
+    else if (selectedAsset is AnimatorController)
+    {
+        p.Children.Add(new Btn("workflow", L.T("Open"), () =>
+        {
+            main.OpenAnimator(rel);
+        }, primary: true)
+        {
+            Margin = new Thickness(12.0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        });
+    }
+    else
+    {
+        RuleTile rt = selectedAsset as RuleTile;
+        if ((object)rt != null)
+        {
+            p.Children.Add(new RuleInspector(this, rt, () =>
+            {
+                Project.Current.SaveAsset(rt);
+                foreach (GameObject item2 in EditorState.All())
+                {
+                    item2.GetComponent<Tilemap>()?.RefreshAllTiles();
+                }
+                main.View.Redraw();
+            }));
+        }
+        else if (selectedAsset is LocalizationTableCollection x)
+        {
+            p.Children.Add(new TableInspector(main, x));
+        }
+        else if (selectedAsset is TilePalette)
+        {
+            p.Children.Add(new Btn("paintbrush", L.T("Paint with it"), () =>
+            {
+                main.Show("Tiles");
+                main.Tiles.Open(rel);
+            }, primary: true)
+            {
+                Margin = new Thickness(12.0),
+                HorizontalAlignment = HorizontalAlignment.Left
+            });
+        }
+        else
+        {
+            TimelineAsset tla = selectedAsset as TimelineAsset;
+            if ((object)tla != null)
+            {
+                p.Children.Add(new Btn("clapperboard", L.T("Open"), () =>
+                {
+                    main.OpenTimeline(tla);
+                }, primary: true)
+                {
+                    Margin = new Thickness(12.0),
+                    HorizontalAlignment = HorizontalAlignment.Left
+                });
+            }
+            else if (selectedAsset is InputActionAsset)
+            {
+                p.Children.Add(new Btn("gamepad-2", L.T("Open"), () =>
+                {
+                    main.OpenActions(rel);
+                }, primary: true)
+                {
+                    Margin = new Thickness(12.0),
+                    HorizontalAlignment = HorizontalAlignment.Left
+                });
+            }
+            else if (selectedAsset is VideoClip c2)
+            {
+                p.Children.Add(new VideoView(c2, rel));
+            }
+            else
+            {
+                Material mt0 = selectedAsset as Material;
+                if ((object)mt0 != null)
+                {
+                    int count = p.Children.Count;
+                    Control item = ShaderRows(mt0, (Func<string, bool> o) =>
+                    {
+                        Fill(mt0, o);
+                    });
+                    p.Children.Insert(count, item);
+                    VariantRows(p, mt0, rel);
+                }
+                else if (selectedAsset is ComputeShader)
+                {
+                    p.Children.Add(new Btn("pencil", L.T("Edit the shader"), () =>
+                    {
+                        main.OpenCode(rel);
+                    }, primary: true)
+                    {
+                        Margin = new Thickness(12.0),
+                        HorizontalAlignment = HorizontalAlignment.Left
+                    });
+                }
+                else
+                {
+                    Shader sh0 = selectedAsset as Shader;
+                    if ((object)sh0 != null)
+                    {
+                        p.Children.Add(new Btn("pencil", L.T("Edit the shader"), () =>
+                        {
+                            if (rel.EndsWith(".shadergraph"))
+                            {
+                                main.Graph.Open(rel);
+                            }
+                            else
+                            {
+                                main.OpenCode(rel);
+                            }
+                        }, primary: true)
+                        {
+                            Margin = new Thickness(12.0),
+                            HorizontalAlignment = HorizontalAlignment.Left
+                        });
+                        p.Children.Add(new Btn("palette", L.T("Make a material with it"), () =>
+                        {
+                            EditorState.SelectFile(Project.Current.CreateFile(rel.Substring(0, rel.LastIndexOf('/')), sh0.name, ".mat", Json.Block(new Material(sh0)
+                            {
+                                surface = sh0.kind
+                            }, SceneFile.AssetRef).ToJsonString(Json.Pretty)));
+                        }, primary: false, danger: false, null, C.Raised)
+                        {
+                            Margin = new Thickness(12.0, 0.0),
+                            HorizontalAlignment = HorizontalAlignment.Left
+                        });
+                        if (sh0.Problem != null)
+                        {
+                            TextBlock textBlock2 = Ui.Text(sh0.Problem, 13.0, C.Warn);
+                            textBlock2.Margin = new Thickness(12.0, 6.0);
+                            p.Children.Add(textBlock2);
+                        }
+                    }
+                    else if (selectedAsset is TerrainLayer)
+                    {
+                        Fill(selectedAsset);
+                    }
+                    else if ((selectedAsset is Material || selectedAsset is ScriptableObject || selectedAsset is RenderTexture || selectedAsset is PhysicsMaterial || selectedAsset is PhysicsMaterial2D || selectedAsset is AvatarMask || selectedAsset is AnimatorOverrideController) ? true : false)
+                    {
+                        Fill(selectedAsset);
+                    }
+                    else
+                    {
+                        AudioClip ac = selectedAsset as AudioClip;
+                        if ((object)ac != null)
+                        {
+                            p.Children.Add(new SoundView(ac));
+                            p.Children.Add(Rows(ac.settings, () =>
+                            {
+                                Project.Current.SaveSound(rel, ac);
+                                Avalonia.Threading.Dispatcher.UIThread.Post(Build);
+                            }));
+                        }
+                        else if (selectedAsset is AudioMixer)
+                        {
+                            p.Children.Add(new Btn("sliders-horizontal", L.T("Open"), () =>
+                            {
+                                main.OpenMixer(rel);
+                            }, primary: true)
+                            {
+                                Margin = new Thickness(12.0),
+                                HorizontalAlignment = HorizontalAlignment.Left
+                            });
+                        }
+                        else
+                        {
+                            Font fo = selectedAsset as Font;
+                            if ((object)fo != null)
+                            {
+                                TextBlock textBlock3 = Ui.Text(L.T("Letters this font lacks are looked for in these fonts"), 13.0, C.Dim);
+                                textBlock3.Margin = new Thickness(12.0, 4.0);
+                                p.Children.Add(textBlock3);
+                                p.Children.Add(Rows(fo, () =>
+                                {
+                                    Project.Current.SaveFont(rel, fo);
+                                    EditorState.SwapAssets();
+                                }, (string n) => n == "fallbacks"));
+                            }
+                            else if (GameFiles.IsImage(rel))
+                            {
+                                p.Children.Add(new TextureInspector(main, selectedAsset, rel, this));
+                            }
+                            else if (rel.EndsWith(".cs"))
+                            {
+                                p.Children.Add(new Btn("code", L.T("Edit script"), () =>
+                                {
+                                    main.OpenCode(rel);
+                                }, primary: true)
+                                {
+                                    Margin = new Thickness(12.0),
+                                    HorizontalAlignment = HorizontalAlignment.Left
+                                });
+                            }
+                            else if (rel.EndsWith(".scene"))
+                            {
+                                p.Children.Add(new Btn("folder-open", L.T("Open"), () =>
+                                {
+                                    main.OpenScene(rel);
+                                }, primary: true)
+                                {
+                                    Margin = new Thickness(12.0),
+                                    HorizontalAlignment = HorizontalAlignment.Left
+                                });
+                            }
+                            else
+                            {
+                                Prefab pf = selectedAsset as Prefab;
+                                if ((object)pf != null)
+                                {
+                                    p.Children.Add(new Btn("plus", L.T("Add"), () =>
+                                    {
+                                        main.PlacePrefab(pf);
+                                    }, primary: true)
+                                    {
+                                        Margin = new Thickness(12.0),
+                                        HorizontalAlignment = HorizontalAlignment.Left
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (selectedAsset is VisualTreeAsset || selectedAsset is StyleSheet)
+    {
+        p.Children.Add(new Btn("pencil", L.T("Edit"), () =>
+        {
+            main.OpenCode(rel);
+        }, primary: true)
+        {
+            Margin = new Thickness(12.0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        });
+    }
+    if (selectedAsset != null || rel.EndsWith(".scene"))
+    {
+        p.Children.Add(Named(rel));
+    }
+    return Ui.Scroll(p);
+    void Fill(Asset asset, Func<string, bool> only = null)
+    {
+        (new object[1])[0] = asset;
+        StackPanel stackPanel = new StackPanel();
+        Field[] array = Field.Of(asset.GetType());
+        foreach (Field f in array)
+        {
+            if (!f.Hidden && (only == null || only(f.Name)))
+            {
+                Slot slot = new Slot(() => new object[1] { f.Read(asset) }, (object o, bool _) =>
+                {
+                    f.Write(asset, o);
+                    main.View.Redraw();
+                }, f.Type, null, "")
+                {
+                    Saved = () =>
+                    {
+                        if (!EditorState.Playing)
+                        {
+                            Project.Current.SaveAsset(asset);
+                        }
+                    }
+                };
+                Slot v = new Slot(() => new object[1] { f.Read(asset) }, (object o, bool _) =>
+                {
+                    f.Write(asset, o);
+                    main.View.Redraw();
+                }, f.Type, f, "")
+                {
+                    Saved = slot.Saved
+                };
+                stackPanel.Children.Add(Make(Label(f.Name), v));
+            }
+        }
+        p.Children.Add(stackPanel);
+    }
+}
 }
 /// Number fields in one line, or in two columns or one when they would be too narrow to read.
 sealed class VecPanel : Panel { int cols; double h; protected override Size MeasureOverride(Size a) { int n = Children.Count; double w = double.IsInfinity(a.Width) ? 300 : a.Width, min = 78 * Math.Min(S.Scale, 2); cols = n; while (cols > 1 && w / cols < min) cols = cols == 4 ? 2 : cols - 1; if (n == 3 && cols == 2) cols = 1; h = 0; foreach (var c in Children) { c.Measure(new(Math.Max(0, (w + 4) / cols - 4), double.PositiveInfinity)); h = Math.Max(h, c.DesiredSize.Height); } return new(w, (h + 2) * Math.Ceiling((double)n / cols)); } protected override Size ArrangeOverride(Size a) { FlowDirection = FlowDirection.LeftToRight; double w = (a.Width + 4) / Math.Max(1, cols); for (int i = 0; i < Children.Count; i++) Children[i].Arrange(new(i % cols * w, i / cols * (h + 2), Math.Max(0, w - 4), h)); return a; } }

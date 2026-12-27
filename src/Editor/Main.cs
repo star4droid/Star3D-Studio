@@ -1,5 +1,5 @@
-using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Interactivity; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Platform.Storage; using Avalonia.Threading; using Avalonia.VisualTree; using Avalonia.Input.Platform;
-namespace Star3D.Editor;
+using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Interactivity; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Platform.Storage; using Avalonia.Threading; using Avalonia.VisualTree; using Avalonia.Input.Platform; using System; using System.Collections.Generic; using System.Linq; using System.IO; using System.Text.Json.Nodes; using System.Threading.Tasks; using Star3D.InputSystem; using Star3D.Playables; using Star3D.Timeline; using Star3D.UI; using UnityEditor;
+namespace Star3D.Editor; using Key = Avalonia.Input.Key;
 using InputActionAsset = Star3D.InputSystem.InputActionAsset; using Grid = Avalonia.Controls.Grid;
 using Rect = Avalonia.Rect; using Application = Star3D.Application; using Input = Star3D.Input; using Bounds = Star3D.Bounds;
 public class App : Avalonia.Application {
@@ -39,22 +39,384 @@ sealed class CardGrid : Panel { public CardGrid() { Margin = new(12, 4, 12, 24);
 sealed class Dock : Grid { public readonly List<(string id, string icon, Control body)> Tabs = new(); readonly Dictionary<string, Btn> btns = new(); readonly ContentControl body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch }; public string Current { get; private set; } public Btn Extra; bool slim; readonly Func<string, string> badge; Bar bar; public Action Changed;
     public Dock(Func<string, string> badge) { this.badge = badge; RowDefinitions = new("Auto,*"); Background = C.Panel; } public void ShowBody(bool on, bool bare = false) { body.IsVisible = on; if (bar != null) bar.IsVisible = !bare; } public void BorderSide(bool side, bool rtl) { }
     public void Set((string, string, Control)[] t, Btn extra, bool clear = false) { Children.Clear(); body.Content = null; bar?.Children.Clear(); Tabs.Clear(); btns.Clear(); Tabs.AddRange(t); Extra = extra; if (clear) return; var l = new List<Control>(); foreach (var (id, icon, _) in Tabs) { var b = new Btn(icon, L.T(id), () => Show(id)); btns[id] = b; l.Add(b); } bar = new Bar(l.ToArray()) { Background = C.Panel }; var top = new Grid { ColumnDefinitions = new("*,Auto") }; top.Children.Add(bar); if (extra != null) { (extra.Parent as Panel)?.Children.Remove(extra); SetColumn(extra, 1); top.Children.Add(extra); } Children.Add(new Border { Child = top, BorderBrush = C.Line, BorderThickness = new(0, 0, 0, 1), Padding = new(4, 0) }); SetRow(body, 1); Children.Add(body); Show(Tabs.Any(x => x.id == Current) ? Current : Tabs[0].id); } public bool Has(string id) => Tabs.Any(t => t.id == id); public void Show(string id) { Current = id; body.Content = Tabs.First(t => t.id == id).body; foreach (var (k, b) in btns) b.Selected = k == id; Badges(); Changed?.Invoke(); } static readonly Dictionary<(string, double), double> widths = new(); static double Wide(string t) { if (widths.TryGetValue((t, S.Scale), out var w)) return w; var x = Ui.Text(t, 14); x.FontFamily = C.Font; x.Measure(Size.Infinity); return widths[(t, S.Scale)] = Math.Ceiling(x.DesiredSize.Width) + 1; }
-    protected override Size MeasureOverride(Size a) { double ic = 22 * Math.Min(S.Scale, 1.5), full = btns.Values.Sum(b => Wide(b.Label.Text) + ic + 38) + (Extra != null ? S.Hit : 0) + 10; slim = full > a.Width; foreach (var (k, b) in btns) { bool on = !slim || k == Current; if (b.Label.IsVisible == on) continue; b.Label.IsVisible = on; b.Padding = on ? new(14, 4) : new(0); } return base.MeasureOverride(a); } public void Badges() { InvalidateMeasure(); foreach (var (k, b) in btns) { var s = L.T(k) + badge(k); if (b.Label.Text != s) { b.Label.Text = s; bar.InvalidateMeasure(); } } } }
+    protected override Size MeasureOverride(Size a)
+{
+    double ic = 22.0 * Math.Min(S.Scale, 1.5);
+    double num = btns.Values.Sum((Btn b) => Wide(b.Label.Text) + ic + 38.0) + ((Extra != null) ? 48.0 : 0.0) + 10.0;
+    slim = num > a.Width;
+    foreach (var (text2, btn2) in btns)
+    {
+        bool flag = !slim || (text2 == Current && Wide(btn2.Label.Text) + ic + 38.0 + 48.0 * (double)((Extra == null) ? 1 : 2) + 14.0 < a.Width);
+        if (btn2.Label.IsVisible != flag)
+        {
+            btn2.Label.IsVisible = flag;
+            btn2.Padding = (flag ? new Thickness(14.0, 4.0) : new Thickness(0.0));
+        }
+    }
+    return base.MeasureOverride(a);
+} public void Badges() { InvalidateMeasure(); foreach (var (k, b) in btns) { var s = L.T(k) + badge(k); if (b.Label.Text != s) { b.Label.Text = s; bar.InvalidateMeasure(); } } } }
 sealed class Main : UserControl, IDisposable {
     public readonly SceneView View = new(); readonly Root root; readonly Grid grid = new(); readonly Dock a, b, low; readonly HierarchyPanel tree; readonly InspectorPanel insp; readonly ProjectPanel files; readonly ConsolePanel console; readonly AnimationPanel anim; readonly TimelinePanel seq; public InspectorPanel Insp => insp; readonly TilePanel tiles; readonly ShapePanel shape; readonly LandPanel land; readonly GraphPanel graph; readonly ProfilerPanel prof; readonly VisualPanel vis; public VisualPanel Visual => vis; public GraphPanel Graph => graph; public LandPanel Land => land; public ShapePanel Shape => shape; public TilePanel Tiles => tiles; public AnimationPanel Anim => anim; public TimelinePanel Seq => seq; UserControl page; readonly Border top = new() { Background = C.Panel }, viewBox = new() { ClipToBounds = true, Background = C.Field }; readonly Dictionary<Tool, Btn> tools = new(); Btn sizeB, play, pause, undo, redo, mode, local, snap, gridB, flat, hide, step; TextBlock title, stats, notice; Border status; Grid viewGrid; readonly ContentControl over = new() { IsVisible = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch }; /// Puts a page over the editor. The editor stays in place under it: taking the scene out would destroy its drawing.
     void Cover(Control c) { over.Content = c; over.IsVisible = c != null; grid.IsVisible = c == null; if (c == null) View.Redraw(); }
     bool panel = true; double frac = .46; readonly Border grip; string layout; CodePage codePage; bool disposed; Bar toolBar;
-    public Main(Root r) { root = r; console = new(this); tree = new(this); insp = new(this); files = new(this); anim = new(this); seq = new(this); tiles = new(this); shape = new(this); land = new(this); graph = new(this); prof = new(this); vis = new(this); Dbg.Changed += Halted; string Badge(string id) => id == "Console" && console.Errors > 0 ? $" ({console.Errors})" : ""; a = new(Badge); b = new(Badge); low = new(Badge); foreach (var dk in new[] { a, low }) dk.Changed += () => { tiles.Showing(dk.Current == "Tiles"); shape.Showing(dk.Current == "Shape"); land.Showing(dk.Current == "Terrain"); graph.Showing(dk.Current == "Shader"); prof.Showing(dk.Current == "Profiler"); vis.Showing(dk.Current == "Visual"); }; hide = new Btn("chevron-down", null, () => { panel = !panel; Relayout(); }, tip: L.T("Hide panel")); grip = new Border { Background = C.Clear, Height = 14, Cursor = new Cursor(StandardCursorType.SizeNorthSouth), VerticalAlignment = VerticalAlignment.Top, Child = new Border { Width = 44, Height = 4, CornerRadius = new(2), Background = C.Line, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }; Drag(); Build(); foreach (var c in new Control[] { viewBox, a, b, low, top, grip }) grid.Children.Add(c); Content = new Grid { Children = { grid, over } }; SizeChanged += (_, _) => Relayout(); EditorState.PlayChanged += Paint; EditorState.UndoChanged += Paint; EditorState.DirtyChanged += Paint; EditorState.SelectionChanged += OnSelect; Project.Current.CompileStarted += Paint; Project.Current.Compiled += Built; View.Frame += Frame; Star3D.UI.TouchScreenKeyboard.opened += Typing; Star3D.UI.TouchScreenKeyboard.closed += Typed; } TypeBar typeBar; void Typed(Star3D.UI.TouchScreenKeyboard k) => Dispatcher.UIThread.Post(() => { if (typeBar == null) return; viewGrid.Children.Remove(typeBar); typeBar = null; View.Focus(); Relayout(); }); void Typing(Star3D.UI.TouchScreenKeyboard k) => Dispatcher.UIThread.Post(() => { if (typeBar != null) viewGrid.Children.Remove(typeBar); if (!k.active) { typeBar = null; return; } typeBar = new TypeBar(k, () => { }); viewGrid.Children.Add(typeBar); Relayout(); });
-    public void Dispose() { disposed = true; Profiler.on = false; Dbg.Changed -= Halted; land.Flush(); graph.Flush(); vis.Flush(); seq.Dispose(); EditorState.Unhook(); Star3D.UI.TouchScreenKeyboard.opened -= Typing; Star3D.UI.TouchScreenKeyboard.closed -= Typed; Project.Current.CompileStarted -= Paint; Project.Current.Compiled -= Built; console.Dispose(); insp.Dispose(); }
-    public async void Start(bool open = true) { if (open) { var last = (string)Project.Current.Settings["last"]; if (last == null || !File.Exists(Project.Current.Full(last))) last = Project.Current.AllFiles.FirstOrDefault(f => f.EndsWith(".scene")); Stops_.Load(); await Compile(); if (last == null) last = Project.Current.CreateFile("Assets/Scenes", "Main", ".scene", SceneFile.Write(Project.DefaultScene())); EditorState.OpenScene(last); } Paint(); Relayout(); }
+    public Main(Root r)
+{
+    root = r;
+    console = new ConsolePanel(this);
+    tree = new HierarchyPanel(this);
+    insp = new InspectorPanel(this);
+    files = new ProjectPanel(this);
+    anim = new AnimationPanel(this);
+    seq = new TimelinePanel(this);
+    tiles = new TilePanel(this);
+    shape = new ShapePanel(this);
+    land = new LandPanel(this);
+    graph = new GraphPanel(this);
+    prof = new ProfilerPanel(this);
+    vis = new VisualPanel(this);
+    Dbg.Changed += Halted;
+    a = new Dock(Badge);
+    b = new Dock(Badge);
+    low = new Dock(Badge);
+    Dock[] array = new Dock[2] { a, low };
+    foreach (Dock dk in array)
+    {
+        Dock dock = dk;
+        dock.Changed = (Action)Delegate.Combine(dock.Changed, (Action)(() =>
+        {
+            tiles.Showing(dk.Current == "Tiles");
+            shape.Showing(dk.Current == "Shape");
+            land.Showing(dk.Current == "Terrain");
+            graph.Showing(dk.Current == "Shader");
+            prof.Showing(dk.Current == "Profiler");
+            vis.Showing(dk.Current == "Visual");
+        }));
+    }
+    hide = new Btn("chevron-down", null, () =>
+    {
+        panel = !panel;
+        Relayout();
+    }, primary: false, danger: false, L.T("Hide panel"));
+    grip = new Border
+    {
+        Background = C.Clear,
+        Height = 14.0,
+        Cursor = new Avalonia.Input.Cursor(StandardCursorType.SizeNorthSouth),
+        VerticalAlignment = VerticalAlignment.Top,
+        Child = new Border
+        {
+            Width = 44.0,
+            Height = 4.0,
+            CornerRadius = new CornerRadius(2.0),
+            Background = C.Line,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        }
+    };
+    Drag();
+    Build();
+    Control[] array2 = new Control[6] { viewBox, a, b, low, top, grip };
+    foreach (Control item in array2)
+    {
+        grid.Children.Add(item);
+    }
+    Content = new Avalonia.Controls.Grid
+    {
+        Children = 
+        {
+            (Control)grid,
+            (Control)over
+        }
+    };
+    SizeChanged += (object? _, SizeChangedEventArgs _) =>
+    {
+        Relayout();
+    };
+    EditorState.PlayChanged += Paint;
+    EditorState.UndoChanged += Paint;
+    EditorState.DirtyChanged += Paint;
+    EditorState.SelectionChanged += OnSelect;
+    Project.Current.CompileStarted += Paint;
+    Project.Current.Compiled += Built;
+    View.Frame += Frame;
+    TouchScreenKeyboard.opened += Typing;
+    TouchScreenKeyboard.closed += Typed;
+    string Badge(string id)
+    {
+        if (id == "Console" && console.Errors > 0)
+        {
+            return $" ({console.Errors})";
+        }
+        return "";
+    }
+} TypeBar typeBar; void Typed(Star3D.UI.TouchScreenKeyboard k) => Dispatcher.UIThread.Post(() => { if (typeBar == null) return; viewGrid.Children.Remove(typeBar); typeBar = null; View.Focus(); Relayout(); }); void Typing(Star3D.UI.TouchScreenKeyboard k) => Dispatcher.UIThread.Post(() => { if (typeBar != null) viewGrid.Children.Remove(typeBar); if (!k.active) { typeBar = null; return; } typeBar = new TypeBar(k, () => { }); viewGrid.Children.Add(typeBar); Relayout(); });
+    public void Dispose()
+{
+    disposed = true;
+    Profiler.on = false;
+    Dbg.Changed -= Halted;
+    land.Flush();
+    graph.Flush();
+    vis.Flush();
+    seq.Dispose();
+    EditorState.Unhook();
+    TouchScreenKeyboard.opened -= Typing;
+    TouchScreenKeyboard.closed -= Typed;
+    Project.Current.CompileStarted -= Paint;
+    Project.Current.Compiled -= Built;
+    Scripted.Stop();
+    console.Dispose();
+    insp.Dispose();
+}
+    public async void Start(bool open = true)
+{
+    if (open)
+    {
+        string last = (string?)Project.Current.Settings["last"];
+        if (last == null || !File.Exists(Project.Current.Full(last)))
+        {
+            last = Project.Current.AllFiles.FirstOrDefault((string f) => f.EndsWith(".scene"));
+        }
+        Stops_.Load();
+        Scripted.Start(this);
+        await Compile();
+        if (last == null)
+        {
+            last = Project.Current.CreateFile("Assets/Scenes", "Main", ".scene", SceneFile.Write(Project.DefaultScene()));
+        }
+        EditorState.OpenScene(last);
+    }
+    else
+    {
+        Scripted.Start(this);
+    }
+    Paint();
+    Relayout();
+}
     void Drag() { double y = 0, f = 0; bool on = false; grip.Background = C.Clear; grip.Height = 26; grip.Margin = new(0, -14, 0, 0); grip.Child = new Border { Background = C.Panel, Height = 12, VerticalAlignment = VerticalAlignment.Bottom, Child = grip.Child is { } line && (grip.Child = null) == null ? line : null }; grip.PointerPressed += (_, e) => { on = true; y = e.GetPosition(this).Y; f = frac; e.Pointer.Capture(grip); e.Handled = true; }; grip.PointerMoved += (_, e) => { if (!on) return; double h = Math.Max(1, Bounds.Height); frac = Math.Clamp(f - (e.GetPosition(this).Y - y) / h, .2, .8); Relayout(); }; grip.PointerReleased += (_, _) => on = false; grip.PointerCaptureLost += (_, _) => on = false; }
-    void Build() { Btn menu = null; menu = new Btn("menu", null, () => Ui.Menu(menu, MainMenu(), Project.Current.Name), tip: L.T("Menu")); play = new Btn("play", null, TogglePlay, tip: L.T("Play")); pause = new Btn("pause", null, () => { EditorState.Paused = !EditorState.Paused; Paint(); View.Redraw(); }, tip: L.T("Pause")); step = new Btn("skip-forward", null, () => { Runtime.Tick(1 / 60f); View.Redraw(); }, tip: L.T("Step")); undo = new Btn("undo-2", null, EditorState.Undo, tip: L.T("Undo")); redo = new Btn("redo-2", null, EditorState.Redo, tip: L.T("Redo")); mode = new Btn("gamepad-2", null, () => { View.Game = !View.Game; Paint(); View.Redraw(); }, tip: L.T("Game")); sizeB = null; sizeB = new Btn("smartphone", null, () => Ui.Menu(sizeB, SceneView.Sizes.Select((s, i) => new MenuItem2(i == 0 ? L.T("Fill the view") : s.n + (i == 7 ? "" : "  " + L.T(s.w > s.h ? "Landscape" : "Portrait")), () => { View.SizeAt = i; Project.Current.Settings["gameSize"] = i; Project.Current.SaveSettings(); View.Redraw(); }, null, View.SizeAt == i)).ToArray(), L.T("Screen shape")), tip: L.T("Screen shape")); View.SizeAt = (int?)(Project.Current.Settings["gameSize"] as System.Text.Json.Nodes.JsonValue) ?? 0; var save = new Btn("save", null, Save, tip: L.T("Save")); title = Ui.Text("", 14, C.Dim, false); title.Margin = new(6, 0); title.MaxWidth = 260; Btn add = null; add = new Btn("plus", null, () => Ui.Menu(add, Ops.CreateMenu(this, null), L.T("Create")), tip: L.T("Create")); top.Child = new Bar().Pin(menu, play, undo).With(redo, add, save, mode, sizeB, pause, step, title); top.Padding = new(4, 0); top.BorderBrush = C.Line; top.BorderThickness = new(0, 0, 0, 1);
-        void T(Tool t, string i) => tools[t] = new Btn(i, null, () => SetTool(t), tip: L.T(t.ToString())); T(Tool.Hand, "hand"); T(Tool.Move, "move"); T(Tool.Rotate, "rotate-3d"); T(Tool.Scale, "scaling"); T(Tool.Rect, "frame"); local = new Btn("axis-3d", null, () => { if (View.Tool == Tool.Rect) View.Holds = !View.Holds; else View.Local = !View.Local; Paint(); View.Redraw(); }, tip: L.T("Local axes")); snap = new Btn("magnet", null, () => { View.Snap = !View.Snap; Paint(); }, tip: L.T("Snap")); gridB = new Btn("grid-3x3", null, () => { View.ShowGrid = !View.ShowGrid; Paint(); View.Redraw(); }, tip: L.T("Grid")); var focus = new Btn("focus", null, View.FocusOn, tip: L.T("Focus")); flat = new Btn(null, "2D", () => { View.Flat = !View.Flat; Paint(); }, tip: L.T("2D view")); toolBar = new Bar { Vertical = true }.Pin(tools.Where(x => x.Key != Tool.Rect).Select(x => (Control)x.Value).Append(flat).ToArray()).With(tools[Tool.Rect], focus, new Btn("eye", null, () => ViewOptions.Open(this), tip: L.T("View options")), local, snap, gridB); stats = Ui.Text("", 12, C.Text, false); stats.FlowDirection = FlowDirection.LeftToRight; notice = Ui.Text("", 14); status = new Border { Background = C.Raised, CornerRadius = new(8), Padding = new(12, 6), Margin = new(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Child = notice, IsVisible = false, IsHitTestVisible = false }; viewGrid = new Grid(); viewGrid.Children.Add(View); viewGrid.Children.Add(new Border { Child = toolBar, Background = C.Hex("#D924282F"), CornerRadius = new(10), Margin = new(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Name = "tools" }); viewGrid.Children.Add(new Border { Child = stats, Background = C.Hex("#B316181C"), CornerRadius = new(6), Padding = new(8, 2), Margin = new(6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Name = "stats", IsVisible = false }); viewGrid.Children.Add(Ball = new AxisBall(View) { Name = "ball" }); var seen = new Border { Name = "seen", BorderBrush = C.Line, BorderThickness = new(1.5), IsHitTestVisible = false, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, FlowDirection = FlowDirection.LeftToRight }; viewGrid.Children.Add(seen); View.SeenChanged += () => { bool on = View.Seen != null && !View.Game && View.Preview == null; seen.IsVisible = on; if (!on) return; var r = View.SeenAt; bool rtl = viewGrid.FlowDirection == FlowDirection.RightToLeft; seen.Width = r.Width + 3; seen.Height = r.Height + 3; seen.Margin = new(rtl ? View.Bounds.Width - r.Right - 1.5 : r.X - 1.5, r.Y - 1.5, 0, 0); var sn = Ui.Text(View.Seen.name, 11.5, C.Text, false); sn.Margin = new(5, 1); seen.Child = new Border { Child = sn, Background = C.Hex("#A014171C"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; }; viewGrid.SizeChanged += (_, _) => PlaceBall(); viewGrid.Children.Add(status); viewGrid.Children.Add(View.Particles = new ParticleBar(this)); viewGrid.Children.Add(new Border { Name = "preview", IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(6), CornerRadius = new(10), Background = C.Hex("#D924282F"), Child = new Btn("x", L.T("Preview"), () => View.Look(null), tip: L.T("Close the preview")) }); View.PreviewChanged += Paint; viewBox.Child = viewGrid; }
+    private void Build()
+{
+    Btn menu = null;
+    menu = new Btn("menu", null, () =>
+    {
+        Ui.Menu(menu, MainMenu(), Project.Current.Name);
+    }, primary: false, danger: false, L.T("Menu"));
+    play = new Btn("play", null, TogglePlay, primary: false, danger: false, L.T("Play"));
+    pause = new Btn("pause", null, () =>
+    {
+        EditorState.Paused = !EditorState.Paused;
+        Paint();
+        View.Redraw();
+    }, primary: false, danger: false, L.T("Pause"));
+    step = new Btn("skip-forward", null, () =>
+    {
+        Runtime.Tick(1f / 60f);
+        View.Redraw();
+    }, primary: false, danger: false, L.T("Step"));
+    undo = new Btn("undo-2", null, EditorState.Undo, primary: false, danger: false, L.T("Undo"));
+    redo = new Btn("redo-2", null, EditorState.Redo, primary: false, danger: false, L.T("Redo"));
+    mode = new Btn("gamepad-2", null, () =>
+    {
+        View.Game = !View.Game;
+        Paint();
+        View.Redraw();
+    }, primary: false, danger: false, L.T("Game"));
+    sizeB = null;
+    sizeB = new Btn("smartphone", null, () =>
+    {
+        Ui.Menu(sizeB, SceneView.Sizes.Select(((string n, int w, int h) s, int i) => new MenuItem2((i == 0) ? L.T("Fill the view") : (s.n + ((i == 7) ? "" : ("  " + L.T((s.w > s.h) ? "Landscape" : "Portrait")))), () =>
+        {
+            View.SizeAt = i;
+            Project.Current.Settings["gameSize"] = i;
+            Project.Current.SaveSettings();
+            View.Redraw();
+        }, null, View.SizeAt == i)).ToArray(), L.T("Screen shape"));
+    }, primary: false, danger: false, L.T("Screen shape"));
+    View.SizeAt = ((int?)(JsonNode?)(Project.Current.Settings["gameSize"] as JsonValue)).GetValueOrDefault();
+    Btn btn = new Btn("save", null, Save, primary: false, danger: false, L.T("Save"));
+    title = Ui.Text("", 14.0, C.Dim, wrap: false);
+    title.Margin = new Thickness(6.0, 0.0);
+    title.MaxWidth = 260.0;
+    Btn add = null;
+    add = new Btn("plus", null, () =>
+    {
+        Ui.Menu(add, Ops.CreateMenu(this, null), L.T("Create"));
+    }, primary: false, danger: false, L.T("Create"));
+    top.Child = new Bar().Pin(menu, play, undo).With(redo, add, btn, mode, sizeB, pause, step, title);
+    top.Padding = new Thickness(4.0, 0.0);
+    top.BorderBrush = C.Line;
+    top.BorderThickness = new Thickness(0.0, 0.0, 0.0, 1.0);
+    T(Tool.Hand, "hand");
+    T(Tool.Move, "move");
+    T(Tool.Rotate, "rotate-3d");
+    T(Tool.Scale, "scaling");
+    T(Tool.Rect, "frame");
+    local = new Btn("axis-3d", null, () =>
+    {
+        if (View.Tool == Tool.Rect)
+        {
+            View.Holds = !View.Holds;
+        }
+        else
+        {
+            View.Local = !View.Local;
+        }
+        Paint();
+        View.Redraw();
+    }, primary: false, danger: false, L.T("Local axes"));
+    snap = new Btn("magnet", null, () =>
+    {
+        View.Snap = !View.Snap;
+        Paint();
+    }, primary: false, danger: false, L.T("Snap"));
+    gridB = new Btn("grid-3x3", null, () =>
+    {
+        View.ShowGrid = !View.ShowGrid;
+        Paint();
+        View.Redraw();
+    }, primary: false, danger: false, L.T("Grid"));
+    Btn btn2 = new Btn("focus", null, View.FocusOn, primary: false, danger: false, L.T("Focus"));
+    flat = new Btn(null, "2D", () =>
+    {
+        View.Flat = !View.Flat;
+        Paint();
+    }, primary: false, danger: false, L.T("2D view"));
+    toolBar = new Bar
+    {
+        Vertical = true
+    }.Pin(tools.Where((KeyValuePair<Tool, Btn> x) => x.Key != Tool.Rect).Select((Func<KeyValuePair<Tool, Btn>, Control>)((KeyValuePair<Tool, Btn> x) => x.Value)).Append(flat)
+        .ToArray()).With(tools[Tool.Rect], btn2, new Btn("eye", null, () =>
+    {
+        ViewOptions.Open(this);
+    }, primary: false, danger: false, L.T("View options")), local, snap, gridB);
+    stats = Ui.Text("", 12.0, C.Text, wrap: false);
+    stats.FlowDirection = FlowDirection.LeftToRight;
+    notice = Ui.Text("");
+    status = new Border
+    {
+        Background = C.Raised,
+        CornerRadius = new CornerRadius(8.0),
+        Padding = new Thickness(12.0, 6.0),
+        Margin = new Thickness(8.0),
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top,
+        Child = notice,
+        IsVisible = false,
+        IsHitTestVisible = false
+    };
+    viewGrid = new Avalonia.Controls.Grid();
+    viewGrid.Children.Add(View);
+    viewGrid.Children.Add(new SceneWords(View));
+    viewGrid.Children.Add(strip = new Strip(viewGrid)
+    {
+        Child = toolBar,
+        Background = C.Hex("#D924282F"),
+        CornerRadius = new CornerRadius(10.0),
+        Margin = new Thickness(6.0),
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Top,
+        Name = "tools"
+    });
+    strip.Moved = PlaceBall;
+    viewGrid.Children.Add(new Border
+    {
+        Child = stats,
+        Background = C.Hex("#B316181C"),
+        CornerRadius = new CornerRadius(6.0),
+        Padding = new Thickness(8.0, 2.0),
+        Margin = new Thickness(6.0),
+        HorizontalAlignment = HorizontalAlignment.Right,
+        VerticalAlignment = VerticalAlignment.Bottom,
+        IsHitTestVisible = false,
+        Name = "stats",
+        IsVisible = false
+    });
+    viewGrid.Children.Add(Ball = new AxisBall(View)
+    {
+        Name = "ball"
+    });
+    Border seen = new Border
+    {
+        Name = "seen",
+        BorderBrush = C.Line,
+        BorderThickness = new Thickness(1.5),
+        IsHitTestVisible = false,
+        IsVisible = false,
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Top,
+        FlowDirection = FlowDirection.LeftToRight
+    };
+    viewGrid.Children.Add(seen);
+    View.SeenChanged += () =>
+    {
+        bool flag = View.Seen != null && !View.Game && View.Preview == null;
+        seen.IsVisible = flag;
+        if (flag)
+        {
+            Avalonia.Rect seenAt = View.SeenAt;
+            bool flag2 = viewGrid.FlowDirection == FlowDirection.RightToLeft;
+            seen.Width = seenAt.Width + 3.0;
+            seen.Height = seenAt.Height + 3.0;
+            seen.Margin = new Thickness(flag2 ? (View.Bounds.Width - seenAt.Right - 1.5) : (seenAt.X - 1.5), seenAt.Y - 1.5, 0.0, 0.0);
+            TextBlock textBlock = Ui.Text(View.Seen.name, 11.5, C.Text, wrap: false);
+            textBlock.Margin = new Thickness(5.0, 1.0);
+            seen.Child = new Border
+            {
+                Child = textBlock,
+                Background = C.Hex("#A014171C"),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top
+            };
+        }
+    };
+    viewGrid.SizeChanged += (object? _, SizeChangedEventArgs _) =>
+    {
+        PlaceBall();
+    };
+    viewGrid.Children.Add(status);
+    viewGrid.Children.Add(View.Particles = new ParticleBar(this));
+    viewGrid.Children.Add(new Border
+    {
+        Name = "preview",
+        IsVisible = false,
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Top,
+        Margin = new Thickness(6.0),
+        CornerRadius = new CornerRadius(10.0),
+        Background = C.Hex("#D924282F"),
+        Child = new Btn("x", L.T("Preview"), () =>
+        {
+            View.Look(null);
+        }, primary: false, danger: false, L.T("Close the preview"))
+    });
+    View.PreviewChanged += Paint;
+    viewBox.Child = viewGrid;
+    void T(Tool t, string i)
+    {
+        tools[t] = new Btn(i, null, () =>
+        {
+            SetTool(t);
+        }, primary: false, danger: false, L.T(t.ToString()));
+    }
+}
     public void SetTool(Tool t) { View.Tool = t; Paint(); View.Redraw(); } bool showStats; void Frame() { if (showStats || EditorState.Playing) { var s = RenderPipeline.stats; stats.Text = $"{View.Fps:0} fps   batches {s.batches}   tris {(s.triangles < 1000 ? s.triangles.ToString() : (s.triangles / 1000f).ToString("0.0") + "k")}"; } if (View.Game) Notice(); }
     void Notice() { string s = Project.Current.Compiling ? L.T("Compiling scripts...") : View.Error ?? (View.Game && View.NoCamera ? L.T("There is no camera in the scene") : null); status.IsVisible = s != null; if (s != null && notice.Text != s) notice.Text = s; }
     Border haltBar; void Halted() => Dispatcher.UIThread.Post(() => { if (disposed) return; if (Dbg.now is { } h) { if (haltBar == null) { haltBar = new Border { Background = C.Hex("#F0292E36"), CornerRadius = new(10), Margin = new(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, BorderBrush = C.Hex("#FFD54A"), BorderThickness = new(1.5) }; viewGrid.Children.Add(haltBar); } var t = Ui.Text(L.T("The game stands still"), 13.5); t.Margin = new(10, 0); t.VerticalAlignment = VerticalAlignment.Center; haltBar.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { t, new Btn("play", null, () => Dbg.Go(StepMode.Run), tip: L.T("Go on")), new Btn("file-code", null, () => { if (Dbg.now is { at.file: not null } x) { if (x.at.file.EndsWith(".vgraph")) vis.Open(x.at.file, x.at.line); else OpenCode(x.at.file, x.at.line); } }, tip: L.T("Show the line")) } }; haltBar.IsVisible = true; if (h.at.file?.EndsWith(".vgraph") == true) vis.Open(h.at.file, h.at.line); else if (h.at.file != null && Project.Current.AllFiles.Contains(h.at.file)) OpenCode(h.at.file, h.at.line); } else if (haltBar != null) haltBar.IsVisible = false; });
     public AxisBall Ball; bool showBall = Prefs.Get("ball") != "0"; public bool ShowBall { get => showBall; set { showBall = value; Prefs.Set("ball", value ? "1" : "0"); PlaceBall(); } } public bool ShowStats { get => showStats; set { showStats = value; Paint(); } } public void Refresh() { PlaceBall(); Paint(); }
-    void PlaceBall() { if (Ball == null) return; bool rtl = viewGrid.FlowDirection == FlowDirection.RightToLeft; Ball.HorizontalAlignment = rtl ? HorizontalAlignment.Right : HorizontalAlignment.Left; Ball.Margin = rtl ? new(0, 6, 6, 0) : new(S.Hit + 14, 6, 0, 0); Ball.IsVisible = showBall && !View.Game && View.Preview == null && !View.Flat && viewGrid.Bounds.Height > 150 && viewGrid.Bounds.Width > 230; }
+    private void PlaceBall()
+{
+    if (Ball != null)
+    {
+        bool flag = viewGrid.FlowDirection == FlowDirection.RightToLeft;
+        Ball.HorizontalAlignment = ((!flag) ? HorizontalAlignment.Left : HorizontalAlignment.Right);
+        Avalonia.Rect rect = strip?.Box ?? default(Avalonia.Rect);
+        double num = ((Ball.Bounds.Width > 0.0) ? Ball.Bounds.Width : 92.0);
+        double width = viewGrid.Bounds.Width;
+        bool flag2 = rect.Width > 0.0 && rect.Y < num + 20.0;
+        Ball.Margin = (flag ? new Thickness(0.0, 6.0, (flag2 && rect.Right > width - num - 12.0) ? Math.Min(width - rect.X + 8.0, Math.Max(6.0, width - num)) : 6.0, 0.0) : new Thickness((flag2 && rect.X < num + 12.0) ? Math.Min(rect.Right + 8.0, Math.Max(6.0, width - num)) : 6.0, 6.0, 0.0, 0.0));
+        Ball.IsVisible = showBall && !View.Game && View.Preview == null && !View.Flat && viewGrid.Bounds.Height > 150.0 && viewGrid.Bounds.Width > 230.0;
+    }
+}
     void Paint() { if (disposed) return; PlaceBall(); if (View.Game || View.Preview != null) foreach (var sc in viewGrid.Children) if (sc.Name == "seen") sc.IsVisible = false; bool p = EditorState.Playing; if (p) View.Particles.IsVisible = false; Swap(play, p ? "square" : "play"); play.Selected = p; play.Command = L.T(p ? "Stop" : "Play"); pause.Selected = EditorState.Paused; pause.Off = !p; step.Off = !(p && EditorState.Paused); mode.Selected = View.Game; undo.Off = p || EditorState.UndoLabel == null; redo.Off = p || EditorState.RedoLabel == null; foreach (var (t, x) in tools) x.Selected = View.Tool == t && !(View.Tool2 is LandPanel); bool rt = View.Tool == Tool.Rect; local.Selected = rt ? View.Holds : View.Local; Swap(local, rt ? "crosshair" : "axis-3d"); local.Command = L.T(rt ? "Pivot and anchors" : "Local axes"); ToolTip.SetTip(local, local.Command); snap.Selected = View.Snap; gridB.Selected = View.ShowGrid; flat.Selected = View.Flat; title.Text = (EditorState.Dirty ? "● " : "") + Path.GetFileNameWithoutExtension(EditorState.ScenePath ?? ""); foreach (var c in viewGrid.Children) { if (c.Name == "tools") c.IsVisible = !View.Game && View.Preview == null; if (c.Name == "stats") c.IsVisible = p || showStats; if (c.Name == "preview") c.IsVisible = View.Preview != null && !p; } top.BorderBrush = p ? C.Accent : C.Line; Notice(); (top.Child as Bar)?.InvalidateMeasure(); } static void Swap(Btn b, string icon) { if ((string)b.Tag == icon) return; b.Tag = icon; ((Panel)b.Child).Children[0] = new Icon(icon); }
     void OnSelect() { if (View.Preview != null && EditorState.SelectedFile != View.Preview.name) View.Look(null); if (b.Tabs.Count == 0 && EditorState.Active != null && a.Current == "Project") a.Show("Inspector"); }
     /// Chooses the arrangement for the space there is right now. Panels are moved, never rebuilt, so nothing typed or scrolled is lost.
@@ -74,14 +436,209 @@ sealed class Main : UserControl, IDisposable {
     public async Task NewScript(string name, string folder, long[] attach) { Directory.CreateDirectory(Project.Current.Full(folder)); var p = Project.Current.CreateFile(folder, name, ".cs", ScriptTemplate); await Compile(); var cls = Path.GetFileNameWithoutExtension(p); if (attach is { Length: > 0 } && Types.Find(cls) is { } t) { EditorState.Do(L.T("Add component"), () => { foreach (var g in EditorState.All().Where(g => attach.Contains(g.fileId)).ToArray()) g.AddComponent(t); }); insp.Build(); } OpenCode(p); }
     const string ScriptTemplate = "using UnityEngine;\n\npublic class #NAME# : MonoBehaviour\n{\n    void Start()\n    {\n        \n    }\n\n    void Update()\n    {\n        \n    }\n}\n";
     public void OpenCode(string rel, int line = 0) { if (rel.EndsWith(".vgraph")) { vis.Open(rel); if (vis.Graph?.At(line) is > 0 and var bx) vis.Open(rel, bx); return; } if (codePage == null) { codePage = new CodePage(this); Cover(codePage); } codePage.Open(rel, line); } public void CloseCode() { if (codePage == null) return; bool changed = codePage.Store(); codePage = null; Cover(null); Relayout(); if (changed || Project.Current.ScriptsBroken) _ = Compile(); }
-    public void OpenAnimator(string rel) { View.Look(null); ClosePage(); page = new AnimatorPage(this, rel); Cover(page); } public void OpenMixer(string rel) { View.Look(null); ClosePage(true); page = new MixerPage(this, rel); Cover(page); } public void OpenTimeline(Star3D.Timeline.TimelineAsset a) { if (a == null) return; View.Look(null); Show("Timeline"); seq.Open(a); } public void OpenTimeline(Star3D.Playables.PlayableDirector d) { View.Look(null); Show("Timeline"); EditorState.Select(d.gameObject); seq.Load(); } public void OpenActions(string rel) { View.Look(null); ClosePage(true); if (Assets.Get(Project.Current.GuidOf(rel)) is not InputActionAsset) { Ui.Toast(L.T("This file could not be read")); return; } page = new ActionsPage(this, rel); Cover(page); } public async void OpenSprites(string rel) { if (Project.Meta(Project.Current.Full(rel)) is var mt && (string)mt?["type"] != "sprite") Project.Current.SaveSheet(rel, new()); View.Look(null); ClosePage(true); page = new SpritePage(this, rel); Cover(page); await Task.CompletedTask; } public UserControl Page => page; bool leaving; public async void ClosePage(bool sure = false) { if (page == null || leaving) return; if (!sure && page is SplitPage sp) { leaving = true; try { if (!await sp.MayClose()) return; } finally { leaving = false; } if (page == null) return; } page = null; Cover(null); insp.Build(); Relayout(); } public void OpenAnimation(AnimationClip c) { View.Look(null); Show("Animation"); anim.Open(c); }
+    public void OpenAnimator(string rel) { View.Look(null); ClosePage(); page = new AnimatorPage(this, rel); Cover(page); } public void OpenMixer(string rel) { View.Look(null); ClosePage(true); page = new MixerPage(this, rel); Cover(page); } public void OpenTimeline(Star3D.Timeline.TimelineAsset a) { if (a == null) return; View.Look(null); Show("Timeline"); seq.Open(a); } public void OpenTimeline(Star3D.Playables.PlayableDirector d) { View.Look(null); Show("Timeline"); EditorState.Select(d.gameObject); seq.Load(); } public void OpenActions(string rel) { View.Look(null); ClosePage(true); if (Assets.Get(Project.Current.GuidOf(rel)) is not InputActionAsset) { Ui.Toast(L.T("This file could not be read")); return; } page = new ActionsPage(this, rel); Cover(page); } public async void OpenSprites(string rel) { if (Project.Meta(Project.Current.Full(rel)) is var mt && (string)mt?["type"] != "sprite") Project.Current.SaveSheet(rel, new()); View.Look(null); ClosePage(true); page = new SpritePage(this, rel); Cover(page); await Task.CompletedTask; } public UserControl Page => page; bool leaving; public async void ClosePage(bool sure = false)
+{
+    if (page == null || leaving)
+    {
+        return;
+    }
+    if (!sure && page is SplitPage splitPage)
+    {
+        leaving = true;
+        try
+        {
+            if (!(await splitPage.MayClose()))
+            {
+                return;
+            }
+        }
+        finally
+        {
+            leaving = false;
+        }
+        if (page == null)
+        {
+            return;
+        }
+    }
+    UserControl userControl = page;
+    page = null;
+    if (userControl is WindowPage windowPage)
+    {
+        windowPage.Window.Close();
+    }
+    Cover(null);
+    insp.Build();
+    Relayout();
+} public void OpenAnimation(AnimationClip c) { View.Look(null); Show("Animation"); anim.Open(c); }
     public async void OpenScene(string rel) { if (EditorState.Dirty) { var r = await AskSave(); if (r == null) return; if (r == true) EditorState.Save(); } EditorState.OpenScene(rel); Paint(); } static Task<bool?> AskSave() { var t = new TaskCompletionSource<bool?>(); Control top = null; var x = Ui.Text(L.T("The scene has changes that are not saved.")); x.Margin = new(16, 8); top = Ui.Sheet(L.T("Save changes?"), Ui.Scroll(x), [new Btn(null, L.T("Cancel"), () => Ui.Close(top)), new Btn(null, L.T("Don't save"), () => { t.TrySetResult(false); Ui.Close(top); }), new Btn(null, L.T("Save"), () => { t.TrySetResult(true); Ui.Close(top); }, true)], closed: () => t.TrySetResult(null)); return t.Task; }
     public void PlaceSprite(Texture2D t, Sprite s = null) { s ??= t.sprites.FirstOrDefault(); if (s == null) return; View.Look(null); EditorState.Do(L.T("Add"), () => { var g = new GameObject(s.name); g.AddComponent<SpriteRenderer>().sprite = s; g.transform.position = View.DropPoint; EditorState.Select(g); }); }
     /// A clip that shows the sprites of a picture one after another, on a new object that plays it.
     public async void AnimateSprites(Texture2D t) { var n = await Ui.Ask(L.T("New clip"), t.name, L.T("Create"), L.T("Name")); if (string.IsNullOrEmpty(n)) return; n = string.Concat(n.Split(Path.GetInvalidFileNameChars())); var p = Project.Current; Directory.CreateDirectory(p.Full("Assets/Animations")); const float fps = 12; int k = t.sprites.Count; var tr = new Track { type = "SpriteRenderer", property = "sprite", kind = TrackKind.Float, step = true, refs = t.sprites.Cast<Star3D.Object>().ToList(), times = Enumerable.Range(0, k + 1).Select(i => i / fps).ToArray(), values = Enumerable.Range(0, k + 1).Select(i => (float)Math.Min(i, k - 1)).ToArray(), tangents = new float[(k + 1) * 2] }; var clip = new AnimationClip { length = k / fps, loopTime = true, frameRate = fps }; clip.tracks.Add(tr); var f = p.CreateFile("Assets/Animations", n, ".anim", Json.Block(clip, SceneFile.AssetRef).ToJsonString()); var c = (AnimationClip)Assets.Get(p.GuidOf(f)); var nk = AnimatorController.Empty(); nk.AddState(c.name, c); var kf = p.CreateFile("Assets/Animations", n, ".controller", Json.Block(nk, SceneFile.AssetRef).ToJsonString(Json.Pretty)); EditorState.Do(L.T("Add"), () => { var g = new GameObject(n); g.AddComponent<SpriteRenderer>().sprite = t.sprites[0]; g.AddComponent<Animator>().runtimeAnimatorController = (RuntimeAnimatorController)Assets.Get(p.GuidOf(kf)); g.transform.position = View.DropPoint; EditorState.Select(g); }); }
     public void PlacePrefab(Prefab p) { View.Look(null); EditorState.Do(L.T("Add"), () => { var g = Object.Instantiate(p.Root); g.name = p.name; g.transform.position = View.DropPoint; EditorState.Select(g); }); }
     public bool Back() { if (codePage != null) { CloseCode(); return true; } if (page != null) { ClosePage(); return true; } if (View.Preview != null) { View.Look(null); return true; } if (EditorState.Playing) { TogglePlay(); return true; } if (View.Game) { View.Game = false; Paint(); View.Redraw(); return true; } Leave(); return true; } async void Leave() { if (EditorState.Dirty) { var r = await AskSave(); if (r == null) return; if (r == true) EditorState.Save(); } root.CloseProject(); }
-    MenuItem2[] MainMenu() => [new(L.T("Save"), Save, "save", Off: EditorState.Playing), new(L.T("Undo") + (EditorState.UndoLabel is { } u ? ": " + u : ""), EditorState.Undo, "undo-2", Off: EditorState.UndoLabel == null || EditorState.Playing), new(L.T("Redo") + (EditorState.RedoLabel is { } r ? ": " + r : ""), EditorState.Redo, "redo-2", Off: EditorState.RedoLabel == null || EditorState.Playing), null, new(L.T("Create"), null, "plus", Sub: Ops.CreateMenu(this, null)), new(L.T("Scene settings"), () => Settings.Scene(this), "sun"), new(L.T("Lighting"), () => Lighting.Open(this), "lightbulb"), new(L.T("Scenes in the game"), () => Settings.Scenes(this), "layers"), new(L.T("Animator"), () => { var k = EditorState.Active?.GetComponentInParent<Animator>()?.runtimeAnimatorController; var f = k?.guid != null ? Project.Current.PathOf(k.guid) : null; if (f != null && f.EndsWith(".controller")) OpenAnimator(f); else Picker.List(L.T("Animator"), Project.Current.AllFiles.Where(x => x.EndsWith(".controller")).Select(x => (Path.GetFileNameWithoutExtension(x), x, "workflow", (Action)(() => OpenAnimator(x)))).ToList()); }, "workflow"), new(L.T("Find in scripts"), () => FindScripts(), "search"), new(L.T("Statistics"), () => { showStats = !showStats; Paint(); View.Redraw(); }, "gauge", showStats), new(L.T("Navigation"), null, "map", Sub: [new(L.T("Bake all surfaces"), () => _ = NavOps.BakeAll(this), "hammer"), new(L.T("Agents and areas"), () => NavSettings.Open(this), "person-standing"), new(L.T("Show walkable surfaces"), () => { NavPicture.Always = !NavPicture.Always; View.Redraw(); }, "eye", NavPicture.Always)]), null, new(L.T("Publish the game"), () => Publish.Open(this), "package", Off: EditorState.Playing), new(L.T("Quality levels"), () => Publish.Quality(this), "gauge"), new(L.T("Project settings"), () => Settings.Game(this), "sliders-horizontal"), new(L.T("Settings"), () => Settings.Open(root), "settings"), new(L.T("Share project"), () => Ops.Export(this, Project.Current.Root), "share-2"), new(L.T("Close project"), Leave, "house")];
+    private MenuItem2[] MainMenu()
+{
+    MenuItem2[] array = MainMenu_();
+    MenuItem2[] array2 = Scripted.Menus("", (string p) => p.Contains('/') && !p.StartsWith("GameObject/") && !p.StartsWith("Assets/") && !p.StartsWith("CONTEXT/") && !p.StartsWith("Component/"));
+    int num = 0;
+    MenuItem2[] array3 = new MenuItem2[array.Length + array2.Length];
+    ReadOnlySpan<MenuItem2> readOnlySpan = new ReadOnlySpan<MenuItem2>(array);
+    readOnlySpan.CopyTo(new Span<MenuItem2>(array3).Slice(num, readOnlySpan.Length));
+    num += readOnlySpan.Length;
+    ReadOnlySpan<MenuItem2> readOnlySpan2 = new ReadOnlySpan<MenuItem2>(array2);
+    readOnlySpan2.CopyTo(new Span<MenuItem2>(array3).Slice(num, readOnlySpan2.Length));
+    num += readOnlySpan2.Length;
+    return array3;
+}
     async void FindScripts() { var q = await Ui.Ask(L.T("Find in scripts"), "", L.T("Find")); if (string.IsNullOrEmpty(q)) return; var l = new List<(string, string, string, Action)>(); foreach (var f in Project.Current.AllFiles.Where(f => f.EndsWith(".cs"))) { int n = 0; foreach (var s in File.ReadLines(Project.Current.Full(f))) { n++; if (s.Contains(q, StringComparison.OrdinalIgnoreCase) && l.Count < 2000) { int ln = n; l.Add((s.Trim(), $"{Path.GetFileName(f)}:{ln}", "file-code", () => OpenCode(f, ln))); } } } Picker.List($"{q} ({l.Count})", l); }
+
+    private Strip strip;
+
+    public void OpenWindow(EditorWindow w)
+    {
+        if (page is WindowPage { Window: { } window } && (object)window == w)
+        {
+            Scripted.Again?.Invoke();
+            return;
+        }
+        View.Look(null);
+        ClosePage(sure: true);
+        page = new WindowPage(this, w);
+        Cover(page);
+    }
+
+    public void CloseWindow(EditorWindow w)
+    {
+        if (page is WindowPage windowPage && (object)windowPage.Window == w)
+        {
+            ClosePage(sure: true);
+        }
+    }
+
+    public void Reopen()
+    {
+        if (page is WindowPage)
+        {
+            ClosePage(sure: true);
+        }
+        Insp.Build();
+    }
+
+    public void OpenAny(string f)
+    {
+        files.Open(f);
+    }
+
+    private MenuItem2[] MainMenu_()
+    {
+        MenuItem2[] array = new MenuItem2[19]
+        {
+            new MenuItem2(L.T("Save"), Save, "save", Checked: false, EditorState.Playing),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+        };
+        string text = L.T("Undo");
+        string undoLabel = EditorState.UndoLabel;
+        array[1] = new MenuItem2(text + ((undoLabel != null) ? (": " + undoLabel) : ""), EditorState.Undo, "undo-2", Checked: false, EditorState.UndoLabel == null || EditorState.Playing);
+        string text2 = L.T("Redo");
+        string redoLabel = EditorState.RedoLabel;
+        array[2] = new MenuItem2(text2 + ((redoLabel != null) ? (": " + redoLabel) : ""), EditorState.Redo, "redo-2", Checked: false, EditorState.RedoLabel == null || EditorState.Playing);
+        array[4] = new MenuItem2(L.T("Create"), null, "plus", Checked: false, Off: false, Danger: false, Ops.CreateMenu(this, null));
+        array[5] = new MenuItem2(L.T("Scene settings"), () =>
+        {
+            Settings.Scene(this);
+        }, "sun");
+        array[6] = new MenuItem2(L.T("Lighting"), () =>
+        {
+            Lighting.Open(this);
+        }, "lightbulb");
+        array[7] = new MenuItem2(L.T("Scenes in the game"), () =>
+        {
+            Settings.Scenes(this);
+        }, "layers");
+        array[8] = new MenuItem2(L.T("Animator"), () =>
+        {
+            RuntimeAnimatorController runtimeAnimatorController = EditorState.Active?.GetComponentInParent<Animator>()?.runtimeAnimatorController;
+            string text3 = (((object)runtimeAnimatorController != null && runtimeAnimatorController.guid != null) ? Project.Current.PathOf(runtimeAnimatorController.guid) : null);
+            if (text3 != null && text3.EndsWith(".controller"))
+            {
+                OpenAnimator(text3);
+            }
+            else
+            {
+                Picker.List(L.T("Animator"), (from x in Project.Current.AllFiles
+                    where x.EndsWith(".controller")
+                    select ((string, string x, string, Action))(Path.GetFileNameWithoutExtension(x), x: x, "workflow", () =>
+                    {
+                        OpenAnimator(x);
+                    })).ToList());
+            }
+        }, "workflow");
+        array[9] = new MenuItem2(L.T("Find in scripts"), () =>
+        {
+            FindScripts();
+        }, "search");
+        array[10] = new MenuItem2(L.T("Statistics"), () =>
+        {
+            showStats = !showStats;
+            Paint();
+            View.Redraw();
+        }, "gauge", showStats);
+        array[11] = new MenuItem2(L.T("Navigation"), null, "map", Checked: false, Off: false, Danger: false, new MenuItem2[3]
+        {
+            new MenuItem2(L.T("Bake all surfaces"), () =>
+            {
+                NavOps.BakeAll(this);
+            }, "hammer"),
+            new MenuItem2(L.T("Agents and areas"), () =>
+            {
+                NavSettings.Open(this);
+            }, "person-standing"),
+            new MenuItem2(L.T("Show walkable surfaces"), () =>
+            {
+                NavPicture.Always = !NavPicture.Always;
+                View.Redraw();
+            }, "eye", NavPicture.Always)
+        });
+        array[13] = new MenuItem2(L.T("Publish the game"), () =>
+        {
+            Publish.Open(this);
+        }, "package", Checked: false, EditorState.Playing);
+        array[14] = new MenuItem2(L.T("Quality levels"), () =>
+        {
+            Publish.Quality(this);
+        }, "gauge");
+        array[15] = new MenuItem2(L.T("Project settings"), () =>
+        {
+            Settings.Game(this);
+        }, "sliders-horizontal");
+        array[16] = new MenuItem2(L.T("Settings"), () =>
+        {
+            Settings.Open(root);
+        }, "settings");
+        array[17] = new MenuItem2(L.T("Share project"), () =>
+        {
+            Ops.Export(this, Project.Current.Root);
+        }, "share-2");
+        array[18] = new MenuItem2(L.T("Close project"), Leave, "house");
+        return array;
+    }
 }
 static class DockX { public static Bar With(this Bar b, params Control[] c) { foreach (var x in c) b.Append(x); return b; } }

@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Engine/Engine.csproj"/>
-    <Compile Include="../Editor.Android/Hardware.cs" Link="Hardware.cs"/><Compile Include="../Editor.Android/PhoneVideo.cs" Link="PhoneVideo.cs"/>
+    <Compile Include="../Editor.Android/Hardware.cs" Link="Hardware.cs"/><Compile Include="../Editor.Android/PhoneVideo.cs" Link="PhoneVideo.cs"/><Compile Include="../Editor.Android/Restored/Studio.cs" Link="Studio.cs"/>
     <AndroidResource Include="Resources/**/*"/>
     <AndroidNativeLibrary Include="../../native/lib/arm64-v8a/libstar3dphys.so" Abi="arm64-v8a"/>
     <!-- what scripts may call must survive trimming -->

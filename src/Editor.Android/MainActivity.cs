@@ -1,4 +1,4 @@
-using Android.App; using Android.Content.PM; using Android.Content.Res; using Android.OS; using Android.Runtime; using Android.Views; using Avalonia; using Avalonia.Android; using Star3D.Editor;
+using Android.App; using Android.Content.PM; using Android.Content.Res; using Android.OS; using Android.Runtime; using Android.Views; using Avalonia; using Avalonia.Android; using Star3D.Editor; using System; using System.IO; using Android.Content; using Android.Net; using Star3D.Video;
 namespace Star3D.Studio;
 using ScreenOrientation = Android.Content.PM.ScreenOrientation;
 [Android.App.Application]
@@ -16,11 +16,122 @@ public class StudioApplication : AvaloniaAndroidApplication<Star3D.Editor.App> {
 [Activity(Exported = false, Theme = "@style/Studio", LaunchMode = LaunchMode.SingleTask, WindowSoftInputMode = SoftInput.AdjustResize, ResizeableActivity = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.Density | ConfigChanges.FontScale | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.UiMode | ConfigChanges.Locale | ConfigChanges.LayoutDirection)]
 public class MainActivity : AvaloniaMainActivity {
-    protected override void OnCreate(Bundle state) { ((StudioApplication)Application).Ready(); base.OnCreate(state); hard = new Hardware(this); Publish.Kit = () => Assets.Open("player.kit"); Publish.Own = () => File.OpenRead(ApplicationInfo.SourceDir); Publish.KeysDir = Path.Combine(FilesDir.AbsolutePath, "keys"); Publish.Work = Path.Combine(CacheDir.AbsolutePath, "publish"); Publish.Install = f => new Installer(this).Go(f); Host.openUrl = u => RunOnUiThread(() => { try { StartActivity(new Android.Content.Intent(Android.Content.Intent.ActionView, Android.Net.Uri.Parse(u))); } catch (Android.Content.ActivityNotFoundException) { } }); Hardware.Listen_ = () => Star3D.Editor.EditorState.Playing || Star3D.Editor.App.Listening; Star3D.Editor.App.Turn = x => RequestedOrientation = x switch { "tall" => ScreenOrientation.SensorPortrait, "wide" => ScreenOrientation.SensorLandscape, _ => ScreenOrientation.Unspecified }; Star3D.Editor.App.Turn(Star3D.Editor.App.TurnWas); Star3D.Video.VideoPlayer.create = () => new PhoneVideo(); Star3D.Video.VideoPlayer.probe = PhoneVideo.Probe; Star3D.Editor.App.VideoPicture = PhoneVideo.Picture; if (OperatingSystem.IsAndroidVersionAtLeast(28)) { var a = Window.Attributes; a.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges; Window.Attributes = a; } }
-    public override void OnConfigurationChanged(Configuration c) { base.OnConfigurationChanged(c); Star3D.Editor.App.TextScale(c.FontScale); }
-    protected override void OnResume() { base.OnResume(); Installer.Again(this); hard?.Front(true); hard?.Check(); Star3D.Sound.Active(true); new Handler(Looper.MainLooper).PostDelayed(Stops.Fine, 5000); pulse ??= new Handler(Looper.MainLooper); pulse.RemoveCallbacksAndMessages(null); Beat(0); }
+    protected override void OnCreate(Bundle state)
+{
+    ((StudioApplication)(object)((Activity)this).Application).Ready();
+    ((AvaloniaActivity)this).OnCreate(state);
+    hard = new Hardware((Activity)(object)this);
+    senses = new Senses((Activity)(object)this, () =>
+    {
+        View decorView = ((Activity)(object)this).Window.DecorView;
+        return (x: (float)Screen.width / (float)Math.Max(1, decorView.Width), y: (float)Screen.height / (float)Math.Max(1, decorView.Height), w: decorView.Width, h: decorView.Height);
+    });
+    Host.turns = null;
+    Publish.Kit = () => ((Context)(object)this).Assets.Open("player.kit");
+    Publish.Own = () => File.OpenRead(((Context)(object)this).ApplicationInfo.SourceDir);
+    Publish.KeysDir = Path.Combine(((Context)(object)this).FilesDir.AbsolutePath, "keys");
+    Publish.Work = Path.Combine(((Context)(object)this).CacheDir.AbsolutePath, "publish");
+    Publish.Install = (string f) =>
+    {
+        new Installer((Activity)(object)this).Go(f);
+    };
+    Host.openUrl = (string u) =>
+    {
+        ((Activity)this).RunOnUiThread((Action)(() =>
+        {
+            try
+            {
+                ((Context)(object)this).StartActivity(new Intent("android.intent.action.VIEW", Android.Net.Uri.Parse(u)));
+            }
+            catch (ActivityNotFoundException)
+            {
+            }
+        }));
+    };
+    Hardware.Listen_ = () => EditorState.Playing || App.Listening;
+    App.Turn = (string x) =>
+    {
+        Android.Content.PM.ScreenOrientation requestedOrientation = ((x == "tall") ? Android.Content.PM.ScreenOrientation.SensorPortrait : ((!(x == "wide")) ? Android.Content.PM.ScreenOrientation.Unspecified : Android.Content.PM.ScreenOrientation.SensorLandscape));
+        ((Activity)(object)this).RequestedOrientation = requestedOrientation;
+    };
+    App.Turn(App.TurnWas);
+    VideoPlayer.create = () => new PhoneVideo();
+    VideoPlayer.probe = PhoneVideo.Probe;
+    App.VideoPicture = PhoneVideo.Picture;
+    if (OperatingSystem.IsAndroidVersionAtLeast(28))
+    {
+        WindowManagerLayoutParams attributes = ((Activity)(object)this).Window.Attributes;
+        attributes.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges;
+        ((Activity)(object)this).Window.Attributes = attributes;
+    }
+}
+    public override void OnConfigurationChanged(Configuration c)
+{
+    ((Activity)this).OnConfigurationChanged(c);
+    Bars();
+    App.TextScale(c.FontScale);
+}
+    protected override void OnResume()
+{
+    ((AvaloniaMainActivity)this).OnResume();
+    Bars();
+    Installer.Again((Activity)(object)this);
+    hard?.Front(yes: true);
+    hard?.Check();
+    Sound.Active(on: true);
+    new Handler(Looper.MainLooper).PostDelayed(Stops.Fine, 5000L);
+    if (pulse == null)
+    {
+        pulse = new Handler(Looper.MainLooper);
+    }
+    pulse.RemoveCallbacksAndMessages(null);
+    Beat(0);
+}
     Hardware hard; public override bool DispatchKeyEvent(KeyEvent e) => hard?.Key(e) == true || base.DispatchKeyEvent(e); public override bool DispatchGenericMotionEvent(MotionEvent e) => hard?.Motion(e) == true || base.DispatchGenericMotionEvent(e);
     Handler pulse; /// Some phones drop what the surface shows while nothing changes, so it is drawn again now and then, and quickly after coming back.
     void Beat(int n) { Star3D.Editor.App.Pulse(n); Again(Window?.DecorView); pulse.PostDelayed(() => Beat(n + 1), n < 8 ? 120 : 600); } static void Again(View v) { if (v == null) return; v.Invalidate(); if (v is ViewGroup g) for (int i = 0; i < g.ChildCount; i++) Again(g.GetChildAt(i)); }
     protected override void OnPause() { hard?.Front(false); Star3D.Sound.Active(false); pulse?.RemoveCallbacksAndMessages(null); Star3D.Editor.App.Leaving(); base.OnPause(); }
+
+    private Senses senses;
+
+    private void Bars()
+    {
+        bool flag = ((Context)(object)this).Resources.Configuration.Orientation == Orientation.Landscape;
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            IWindowInsetsController insetsController = ((Activity)(object)this).Window.InsetsController;
+            if (insetsController != null)
+            {
+                insetsController.SystemBarsBehavior = 2;
+                if (flag)
+                {
+                    insetsController.Hide(WindowInsets.Type.SystemBars());
+                }
+                else
+                {
+                    insetsController.Show(WindowInsets.Type.SystemBars());
+                }
+            }
+        }
+        else
+        {
+            SystemUiFlags systemUiFlags = SystemUiFlags.LayoutFlags | SystemUiFlags.LayoutStable;
+            ((Activity)(object)this).Window.DecorView.SystemUiVisibility = (StatusBarVisibility)(flag ? (systemUiFlags | SystemUiFlags.Fullscreen | SystemUiFlags.HideNavigation | SystemUiFlags.ImmersiveSticky) : systemUiFlags);
+        }
+    }
+
+    public override void OnWindowFocusChanged(bool on)
+    {
+        ((Activity)this).OnWindowFocusChanged(on);
+        if (on)
+        {
+            Bars();
+        }
+    }
+
+    public override void OnRequestPermissionsResult(int c, string[] p, Permission[] r)
+    {
+        ((AvaloniaActivity)this).OnRequestPermissionsResult(c, p, r);
+        senses?.Answer(c, r);
+    }
 }
