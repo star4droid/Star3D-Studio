@@ -670,7 +670,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
             return cut;
         }
         List<SpriteRect> list;
-        if (sheet.mode != SpriteImportMode.Single)
+        if (sheet.mode != SheetMode.Single)
         {
             list = sheet.sprites;
         }
@@ -693,7 +693,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         {
             SpriteRect spriteRect2 = ((shrunk == 1f || (item == list2[0] && item.rect.width == (float)width)) ? item : item.Scaled(shrunk));
             Sprite sprite = Sprite.Make(this, spriteRect2, sheet.pixelsPerUnit * shrunk);
-            sprite.guid = guid + "#Sprite/" + ((sheet.mode == SpriteImportMode.Single) ? "0" : spriteRect2.id);
+            sprite.guid = guid + "#Sprite/" + ((sheet.mode == SheetMode.Single) ? "0" : spriteRect2.id);
             sprite.assetPath = assetPath;
             cut.Add(sprite);
         }

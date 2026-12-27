@@ -1370,6 +1370,13 @@ sealed partial class InspectorPanel : UserControl {
                     })
                 }), 330.0);
             }
+            if (t == typeof(PropertyName)) return Make(label, v.Part((object o) => ((PropertyName)o).ToString() is var pn && pn.LastIndexOf(':') is > 0 and var cut ? PropertyName.IsNullOrEmpty((PropertyName)o) ? "" : pn[..cut] : "", (object _, object x) => new PropertyName((string)x), typeof(string)));
+            if (t == typeof(Matrix4x4))
+            {
+                var rows4 = new StackPanel();
+                for (int i = 0; i < 4; i++) { int row = i; rows4.Children.Add(Make(label + " " + (row + 1), v.Part((object o) => ((Matrix4x4)o).GetRow(row), (object o, object x) => { var m = (Matrix4x4)o; m.SetRow(row, (Vector4)x); return m; }, typeof(Vector4)))); }
+                return rows4;
+            }
             if (t == typeof(Bounds))
             {
                 return new StackPanel
