@@ -849,12 +849,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     Shaper?.Begin();
     if (Tool == Tool.Rotate)
     {
-        Point valueOrDefault = Screen(pStart).GetValueOrDefault();
-        int num = ((!(Vector3.Dot(gAxis, CamPos - pStart) > 0f)) ? 1 : (-1));
-        g1 = num;
-        g0 = default;
-        gRot = Quaternion.identity;
-        grabAt = new Point(at.X - valueOrDefault.X, at.Y - valueOrDefault.Y);
+        TurnGrab(at);
     }
     else
     {
