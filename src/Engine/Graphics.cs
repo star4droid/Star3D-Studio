@@ -1446,6 +1446,10 @@ public sealed class Material : Asset {
     public MaterialShader shader; public SurfaceType surface; public bool doubleSided; public Color color = Color.white; public Texture mainTexture; [Range(0, 1)] public float metallic; [Range(0, 1)] public float smoothness = .5f; public Texture2D normalMap; [Range(0, 2)] public float normalScale = 1; public Texture2D occlusionMap; [Tooltip("Green: roughness, blue: metallic")] public Texture2D maskMap; public Color emission = Color.black; [Min(0)] public float emissionIntensity = 1; public Texture emissionMap; public Vector2 tiling = Vector2.one; public Vector2 offset; [Range(0, 1)] public float cutoff = .5f;
     public Material() { } public Material(Material m) { foreach (var f in Field.Of(typeof(Material))) f.Write(this, f.Read(m)); name = m.name; } static Material def; public static Material Default => def ??= new() { color = new(.8f, .8f, .8f), name = "Default-Material", guid = "builtin/Default-Material" }; public Vector2 mainTextureOffset { get => offset; set => offset = value; } public Vector2 mainTextureScale { get => tiling; set => tiling = value; }
     /// A shader of its own, or nothing for the engine's standard surface.
+    internal Dictionary<string, float[]> rows; void Put(string n, float[] v) => (rows ??= new())[n] = v;
+    public void SetFloatArray(string n, IReadOnlyList<float> v) => Put(n, Shader.Row(v)); public void SetVectorArray(string n, IReadOnlyList<Vector4> v) => Put(n, Shader.Row(v)); public void SetColorArray(string n, IReadOnlyList<Color> v) => Put(n, Shader.Row(v)); public void SetMatrixArray(string n, IReadOnlyList<Matrix4x4> v) => Put(n, Shader.Row(v)); public void SetMatrix(string n, Matrix4x4 v) => Put(n, Shader.Row([v]));
+    public void SetFloatArray(int n, IReadOnlyList<float> v) => SetFloatArray(Shader.NameOf(n), v); public void SetVectorArray(int n, IReadOnlyList<Vector4> v) => SetVectorArray(Shader.NameOf(n), v); public void SetColorArray(int n, IReadOnlyList<Color> v) => SetColorArray(Shader.NameOf(n), v); public void SetMatrixArray(int n, IReadOnlyList<Matrix4x4> v) => SetMatrixArray(Shader.NameOf(n), v); public void SetMatrix(int n, Matrix4x4 v) => SetMatrix(Shader.NameOf(n), v);
+    public float[] GetFloatArray(string n) => rows?.GetValueOrDefault(n)?.ToArray(); public Vector4[] GetVectorArray(string n) => rows?.GetValueOrDefault(n)?.Chunk(4).Select(q => new Vector4(q[0], q[1], q[2], q[3])).ToArray(); public Matrix4x4 GetMatrix(string n) { var m = Matrix4x4.identity; if (rows?.GetValueOrDefault(n) is { Length: >= 16 } a) for (int i = 0; i < 16; i++) m[i] = a[i]; return m; }
     [HideInInspector] public Shader customShader; [HideInInspector] public List<MaterialValue> values = new(); internal MaterialValue Value(string n) { foreach (var v in values) if (v.name == n) return v; return null; } MaterialValue Own(string n) { var v = Value(n); if (v == null) { values.Add(v = new() { name = n }); if (customShader?.Property(n) is { } p) v.value = p.value; } return v; } public Material(Shader s) => customShader = s; /// A material this one follows, except for what was changed here.
     [HideInInspector] public Material parent; [HideInInspector] public List<string> overrides = new(); public bool isVariant => parent != null; static readonly string[] never = ["parent", "overrides", "customShader", "values"];
     /// Notes what differs from the parent as changed here.
@@ -1537,6 +1541,7 @@ public sealed class Material : Asset {
         {
             into = new Material();
         }
+        into.rows = rows == null ? null : new(rows);
         into.shader = shader;
         into.surface = surface;
         into.doubleSided = doubleSided;

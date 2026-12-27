@@ -1702,7 +1702,7 @@ public static partial class RenderPipeline {
                     Item it2 = new Item
                     {
                         tiles = tilemapRenderer,
-                        mat = ((tilemapRenderer.sharedMaterial == null) ? SpriteMat : tilemapRenderer.sharedMaterial),
+                        mat = tilemapRenderer.Dressed(0, (tilemapRenderer.sharedMaterial == null) ? SpriteMat : tilemapRenderer.sharedMaterial),
                         m = tilemapRenderer.transform.localToWorldMatrix,
                         b = b3,
                         dist = Depth(in v, tilemapRenderer.transform.position),
@@ -1723,7 +1723,7 @@ public static partial class RenderPipeline {
                         Item it3 = new Item
                         {
                             shape = spriteShapeRenderer,
-                            mat = ((spriteShapeRenderer.sharedMaterial == null) ? SpriteMat : spriteShapeRenderer.sharedMaterial),
+                            mat = spriteShapeRenderer.Dressed(0, (spriteShapeRenderer.sharedMaterial == null) ? SpriteMat : spriteShapeRenderer.sharedMaterial),
                             m = spriteShapeRenderer.transform.localToWorldMatrix,
                             b = b4,
                             dist = Depth(in v, spriteShapeRenderer.transform.position),
@@ -1745,7 +1745,7 @@ public static partial class RenderPipeline {
                         Item it4 = new Item
                         {
                             sprite = spriteRenderer,
-                            mat = ((spriteRenderer.sharedMaterial == null) ? SpriteMat : spriteRenderer.sharedMaterial),
+                            mat = spriteRenderer.Dressed(0, (spriteRenderer.sharedMaterial == null) ? SpriteMat : spriteRenderer.sharedMaterial),
                             m = spriteRenderer.transform.localToWorldMatrix,
                             b = b5,
                             dist = Depth(in v, (spriteRenderer.spriteSortPoint == SpriteSortPoint.Pivot) ? spriteRenderer.transform.position : b5.center),
@@ -2761,13 +2761,13 @@ public static partial class RenderPipeline {
 
     private static void SpriteState(in Matrix4x4 vp, in View v, SceneRender rs)
     {
-        Env(sprite, rs);
-        GL.Set(sprite["uVP"], in vp);
-        GL.Set(sprite["uEye"], v.eye);
-        GL.Set(sprite["uTex"], 0);
-        GL.Set(sprite["uCut"], 0f);
-        GL.Set(sprite["uL2"], 1);
-        GL.Set(sprite["uL2A"], mapAt);
+        Env(flat, rs);
+        GL.Set(flat["uVP"], in vp);
+        GL.Set(flat["uEye"], v.eye);
+        bool plain = ReferenceEquals(flat, sprite); GL.Set(flat["uTex"], plain ? 0 : PicUnit); GL.Set(flat["uFwd"], v.forward);
+        GL.Set(flat["uCut"], 0f);
+        GL.Set(flat["uL2"], plain ? 1 : LampUnit);
+        GL.Set(flat["uL2A"], mapAt);
         litNow = -2;
         GL.Enable(2884, on: false);
         GL.BlendAlpha();
@@ -2780,10 +2780,10 @@ public static partial class RenderPipeline {
         {
             FlushSprites(tex);
             litNow = num;
-            GL.Set(sprite["uL2On"], (num >= 0) ? 1 : 0);
+            GL.Set(flat["uL2On"], (num >= 0) ? 1 : 0);
             if (num >= 0)
             {
-                GL.BindTexture(1, mapTex[num]);
+                GL.BindTexture(ReferenceEquals(flat, sprite) ? 1 : LampUnit, mapTex[num]);
             }
         }
     }
@@ -2810,6 +2810,7 @@ public static partial class RenderPipeline {
             }
             return i;
         }
+        flat = sprite;
         SpriteState(in vp, in v, rs);
         Texture2D tex = null;
         SpriteMaskInteraction spriteMaskInteraction = SpriteMaskInteraction.None;
@@ -2820,6 +2821,21 @@ public static partial class RenderPipeline {
             Item it = items[i];
             SpriteRenderer spriteRenderer = it.sprite;
             Texture2D texture2D = (((object)spriteRenderer == null) ? tex : spriteRenderer.sprite.texture);
+            var want = it.mat.customShader is { } own && own != null && own.Flat(false) is { } op && op.Use() ? op : sprite;
+            if (!ReferenceEquals(want, flat) || !ReferenceEquals(want, sprite) && it.mat != material)
+            {
+                flat.Use();
+                FlushSprites(tex);
+                flat = want;
+                flat.Use();
+                SpriteState(in vp, in v, rs);
+                if (!ReferenceEquals(want, sprite))
+                {
+                    moves |= it.mat.customShader.animated;
+                    it.mat.customShader.FeedFlat(flat, it.mat, PicUnit, Clock());
+                }
+                material = null;
+            }
             Light2(in it, tex);
             SpriteMaskInteraction spriteMaskInteraction2 = spriteRenderer?.maskInteraction ?? (((object)it.tiles != null) ? it.tiles.maskInteraction : it.shape.maskInteraction);
             ulong num = ((spriteMaskInteraction2 == SpriteMaskInteraction.None) ? 0 : MaskSet(it.key));
@@ -2831,14 +2847,7 @@ public static partial class RenderPipeline {
                 if (it.mat != material)
                 {
                     material = it.mat;
-                    if (material.surface == SurfaceType.Additive)
-                    {
-                        GL.BlendAdd();
-                    }
-                    else
-                    {
-                        GL.BlendAlpha();
-                    }
+                    Mix_(material);
                 }
             }
             if (flag)
@@ -2852,7 +2861,21 @@ public static partial class RenderPipeline {
                 {
                     if (num != maskNow || !maskDrawn)
                     {
+                        sprite.Use();
+                        var back = flat;
+                        if (!ReferenceEquals(back, sprite))
+                        {
+                            flat = sprite;
+                            SpriteState(in vp, in v, rs);
+                        }
                         DrawMasks(num);
+                        if (!ReferenceEquals(back, sprite))
+                        {
+                            flat = back;
+                            flat.Use();
+                            Light2(in it, tex);
+                            Mix_(material);
+                        }
                     }
                     GL.Enable(2960);
                     GL.StencilFunc((spriteMaskInteraction2 == SpriteMaskInteraction.VisibleInsideMask) ? 514 : 517, 1, 255u);
@@ -2885,6 +2908,7 @@ public static partial class RenderPipeline {
             i++;
         }
         FlushSprites(tex);
+        flat = sprite;
         GL.Enable(2960, on: false);
         GL.Enable(2884);
         return i;

@@ -8374,6 +8374,9 @@ public sealed class MaterialPropertyBlock
         stamp++;
     }
 
+    public void SetFloatArray(string n, IReadOnlyList<float> x) => S(n, Shader.Row(x)); public void SetVectorArray(string n, IReadOnlyList<Vector4> x) => S(n, Shader.Row(x)); public void SetMatrixArray(string n, IReadOnlyList<Matrix4x4> x) => S(n, Shader.Row(x)); public void SetMatrix(string n, Matrix4x4 x) => S(n, Shader.Row([x]));
+    public void SetFloatArray(int n, IReadOnlyList<float> x) => SetFloatArray(Shader.NameOf(n), x); public void SetVectorArray(int n, IReadOnlyList<Vector4> x) => SetVectorArray(Shader.NameOf(n), x); public void SetMatrixArray(int n, IReadOnlyList<Matrix4x4> x) => SetMatrixArray(Shader.NameOf(n), x); public void SetMatrix(int n, Matrix4x4 x) => SetMatrix(Shader.NameOf(n), x);
+
     public void SetFloat(string n, float x)
     {
         S(n, x);
@@ -8515,6 +8518,11 @@ public sealed class MaterialPropertyBlock
             item.Deconstruct(out var key, out var value);
             string text = key;
             object obj = value;
+            if (obj is float[] row)
+            {
+                (m.rows ??= new())[text] = row;
+                continue;
+            }
             if (!(obj is float num))
             {
                 if (!(obj is Color c))
