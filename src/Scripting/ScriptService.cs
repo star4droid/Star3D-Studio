@@ -38,7 +38,7 @@ public sealed class ScriptService {
     private static readonly string[] words_ = new string[14]
     {
         "UNITY_ANDROID", "STAR3D", "ENABLE_INPUT_SYSTEM", "UNITY_5_3_OR_NEWER", "UNITY_2017_1_OR_NEWER", "UNITY_2018_1_OR_NEWER", "UNITY_2019_1_OR_NEWER", "UNITY_2020_1_OR_NEWER", "UNITY_2021_1_OR_NEWER", "UNITY_2021_3_OR_NEWER",
-        "UNITY_2022_1_OR_NEWER", "UNITY_2022_3_OR_NEWER", "UNITY_2023_1_OR_NEWER", "UNITY_6000_0_OR_NEWER"
+        "UNITY_2022_1_OR_NEWER", "UNITY_2022_3_OR_NEWER", "UNITY_2023_1_OR_NEWER", "UNITY_6000_0_OR_NEWER", "UNITY_2021_2_OR_NEWER", "UNITY_2022_2_OR_NEWER", "UNITY_2023_2_OR_NEWER", "UNITY_2020_2_OR_NEWER", "UNITY_2020_3_OR_NEWER", "UNITY_2019_4_OR_NEWER", "UNITY_2019_3_OR_NEWER", "UNITY_2018_3_OR_NEWER"
     };
 
     public ScriptService(bool editor = true)
@@ -52,13 +52,15 @@ public sealed class ScriptService {
         {
             string[] array = words_;
             int num = 0;
-            string[] array2 = new string[2 + array.Length];
+            string[] array2 = new string[4 + array.Length];
             ReadOnlySpan<string> readOnlySpan = new ReadOnlySpan<string>(array);
             readOnlySpan.CopyTo(new Span<string>(array2).Slice(num, readOnlySpan.Length));
             num += readOnlySpan.Length;
             array2[num] = "UNITY_EDITOR";
             num++;
             array2[num] = "UNITY_EDITOR_WIN";
+            array2[num + 1] = "UNITY_ASSERTIONS";
+            array2[num + 2] = "DEBUG";
             preprocessorSymbols = array2;
         }
         parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular, preprocessorSymbols);

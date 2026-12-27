@@ -84,7 +84,7 @@ static class CameraOps {
         Set<CinemachineClearShot>("Clear shot (picks the best view)", 2),
         Set<CinemachineStateDrivenCamera>("State driven camera (Animator)", 2, (CinemachineStateDrivenCamera c) =>
         {
-            c.AnimatedTarget = Who()?.GetComponentInParent<Animator>();
+            c.AnimatedTarget = Who()?.Above<Animator>();
             foreach (CinemachineCamera childCamera in c.ChildCameras)
             {
                 c.Instructions.Add(new CinemachineStateDrivenCamera.Instruction

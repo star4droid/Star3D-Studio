@@ -54,7 +54,7 @@ public sealed class SpriteResolver : Behaviour
         {
             if ((object)gameObject != null)
             {
-                return GetComponentInParent<SpriteLibrary>();
+                return Above<SpriteLibrary>();
             }
             return null;
         }

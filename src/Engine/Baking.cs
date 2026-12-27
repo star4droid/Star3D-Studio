@@ -335,7 +335,7 @@ public sealed class Baker {
             continue;
         }
         Matrix4x4 m = r.transform.localToWorldMatrix;
-        LODGroup componentInParent = r.GetComponentInParent<LODGroup>();
+        LODGroup componentInParent = r.Above<LODGroup>();
         if (componentInParent != null && componentInParent.lods.Count > 0 && !componentInParent.lods[0].renderers.Contains(r) && componentInParent.lods.Any((LOD l) => l.renderers.Contains(r)))
         {
             continue;

@@ -1,3 +1,4 @@
+#define UNITY_ASSERTIONS
 using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.Linq; using System.Runtime.InteropServices; using System.Text;
 // The small values of Unity's scripting interface.
 namespace Star3D {

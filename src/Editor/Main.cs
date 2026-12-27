@@ -575,7 +575,7 @@ sealed class Main : UserControl, IDisposable {
         }, "layers");
         array[8] = new MenuItem2(L.T("Animator"), () =>
         {
-            RuntimeAnimatorController runtimeAnimatorController = EditorState.Active?.GetComponentInParent<Animator>()?.runtimeAnimatorController;
+            RuntimeAnimatorController runtimeAnimatorController = EditorState.Active?.Above<Animator>()?.runtimeAnimatorController;
             string text3 = (((object)runtimeAnimatorController != null && runtimeAnimatorController.guid != null) ? Project.Current.PathOf(runtimeAnimatorController.guid) : null);
             if (text3 != null && text3.EndsWith(".controller"))
             {

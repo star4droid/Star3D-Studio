@@ -148,8 +148,6 @@ namespace Unity.Jobs.LowLevel.Unsafe {
 public enum ScheduleMode { Run, Parallel, Single }
 }
 namespace Unity.Collections {
-public enum NativeLeakDetectionMode { EnabledWithStackTrace = 3, Enabled = 2, Disabled = 1 }
-public enum LeakCategory { Invalid, Malloc, TempJob, Persistent, LightProbesQuery, NativeTest, MeshDataArray, TransformAccessArray, NavMeshQuery }
 }
 namespace JetBrains.Annotations {
 [Flags] public enum ImplicitUseKindFlags { Default = 7, Access = 1, Assign, InstantiatedWithFixedConstructorSignature = 4, InstantiatedNoFixedConstructorSignature = 8 }
