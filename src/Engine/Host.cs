@@ -342,6 +342,7 @@ public enum GameTurn { AnyDirection, Portrait, Landscape, PortraitOnly, Landscap
     public GameTurn turning = GameTurn.AnyDirection; public bool fullScreen = true, keepScreenOn = true; [Tooltip("Uses the space beside the camera hole")] public bool useCutout = true;
     public Color splashColor = new(.08f, .09f, .11f); public Texture2D splashPicture; [Range(0, 5)] public float splashSeconds = .5f; public bool madeWith = true;
     [Range(26, 37)] public int minAndroid = 26; public bool internet = true, vibration = true, microphone, development; [Tooltip("Off leaves out files that nothing uses")] public bool everyFile; 
+    [Tooltip("Shows messages of the game on the phone, also when it is closed")] public bool notifications; [ShowIf("notifications"), Tooltip("Shows them at the exact minute. The player has to allow it in the phone's settings, and Google Play asks why")] public bool exactNotifications; [ShowIf("notifications"), Tooltip("Waiting notifications still come after the phone was switched off and on")] public bool notificationsAfterRestart = true;
     public bool camera;
 
     public bool location;

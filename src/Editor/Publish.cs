@@ -81,7 +81,7 @@ static class Publish {
         H("When it opens");
         Rows(P, new string[4] { "splashColor", "splashPicture", "splashSeconds", "madeWith" });
         H("Android");
-        Rows(P, new string[8] { "minAndroid", "internet", "vibration", "microphone", "camera", "location", "development", "everyFile" });
+        Rows(P, new string[11] { "minAndroid", "internet", "vibration", "microphone", "camera", "location", "notifications", "exactNotifications", "notificationsAfterRestart", "development", "everyFile" });
         H("Signing key");
         string text = KeyName();
         Txt((text == "") ? L.T("The test key signs games for trying on your phone. To publish, make your own key and keep a copy of it.") : L.T("Every update has to be signed with this same key. If it is lost, updates become impossible, so keep a copy."));
@@ -279,6 +279,13 @@ static class Publish {
     if (P.camera)
     {
         list.Add("android.permission.CAMERA");
+    }
+    if (P.notifications)
+    {
+        list.Add("android.permission.POST_NOTIFICATIONS");
+        if (!list.Contains("android.permission.VIBRATE")) list.Add("android.permission.VIBRATE");
+        if (P.exactNotifications) list.Add("android.permission.SCHEDULE_EXACT_ALARM");
+        if (P.notificationsAfterRestart) list.Add("android.permission.RECEIVE_BOOT_COMPLETED");
     }
     if (P.location)
     {

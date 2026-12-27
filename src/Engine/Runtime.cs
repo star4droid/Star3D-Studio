@@ -391,6 +391,7 @@ public static class Runtime {
     ParticleSystem.Quiet();
     Later.Clear();
     Schedule.all.Clear();
+    Notices.Forget();
     Addressables.Refresh();
     LocalizationSettings.Forget();
     CinemachineImpulseSource.live.Clear();
@@ -591,6 +592,7 @@ public static class Runtime {
         Time.frameDelta = dt;
         Time.smoothDeltaTime = ((Time.smoothDeltaTime == 0f) ? dt : Mathf.Lerp(Time.smoothDeltaTime, dt, 0.2f));
         Time.frameCount++;
+        Notices.Tick();
         Debug.lines.RemoveAll(((Vector3 a, Vector3 b, Color c, float until) l) => Time.time > l.until);
         Graphics.shots.Clear();
         Host.RunLater();
