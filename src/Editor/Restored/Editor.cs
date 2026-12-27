@@ -2731,27 +2731,7 @@ internal static class Scripted
             return;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(current.Full(f)));
-        string text;
-        if (o is Material v)
-        {
-            text = Json.Block(v, SceneFile.AssetRef).ToJsonString(Json.Pretty);
-        }
-        else if (o is ScriptableObject scriptableObject)
-        {
-            text = new JsonObject
-            {
-                ["type"] = scriptableObject.GetType().FullName,
-                ["data"] = Json.Block(scriptableObject, SceneFile.AssetRef)
-            }.ToJsonString(Json.Pretty);
-        }
-        else if (o is GameObject g)
-        {
-            text = SceneFile.WritePrefab(g);
-        }
-        else
-        {
-            text = ((!(o is AnimationClip) && !(o is AnimatorController) && !(o is AvatarMask)) ? null : Json.Block(o, SceneFile.AssetRef).ToJsonString(Json.Pretty));
-        }
+        string text = o is GameObject g ? SceneFile.WritePrefab(g) : o is Asset wa ? Project.TextOf(wa) : null; if (o is TerrainData td) { File.WriteAllBytes(current.Full(f), td.Save(x => SceneFile.AssetRef(x))); current.Scan(); if (current.GuidOf(f) is { } tg) td.guid = tg; return; }
         string text2 = text;
         if (o is Texture2D t)
         {

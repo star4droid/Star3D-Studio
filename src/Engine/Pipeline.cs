@@ -196,7 +196,7 @@ public static partial class RenderPipeline {
     }
 }
     static int Tie(in Item a, in Item b) { if (a.canvas is not null && b.canvas is not null) return a.canvas.renderOrder.CompareTo(b.canvas.renderOrder); if (a.sprite is not null && b.sprite is not null) { int t = a.sprite.sprite.texture.GetInstanceID().CompareTo(b.sprite.sprite.texture.GetInstanceID()); return t != 0 ? t : a.sprite.GetInstanceID().CompareTo(b.sprite.GetInstanceID()); } return a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); }
-    static Material spriteMat; static Material SpriteMat => spriteMat ??= new() { name = "Sprites-Default", shader = MaterialShader.Unlit, surface = SurfaceType.Transparent }; private static float Depth(in View v, Vector3 p)
+    static Material spriteMat; static Material SpriteMat => spriteMat ??= new() { name = "Sprites-Default", shading = MaterialShader.Unlit, surface = SurfaceType.Transparent }; private static float Depth(in View v, Vector3 p)
 {
     Camera cam = v.cam;
     if ((object)cam == null || cam.transparencySortMode != TransparencySortMode.CustomAxis)
@@ -470,7 +470,7 @@ public static partial class RenderPipeline {
     GL.Enable(2884, !mat.doubleSided);
     GL.CullFace((it.flip == 1 != mat.backFacesOnly) ? 1029 : 1028);
     Mix_(mat);
-    int num2 = (int)(((mat.normalMap != null) ? 1u : 0u) | (uint)((mat.emissionMap != null) ? 2 : 0) | (uint)((mat.shader == MaterialShader.Unlit) ? 4 : 0) | (uint)((mat.doubleSided || mat.backFacesOnly) ? 8 : 0) | (uint)((it.receive && mat.receiveShadows) ? 16 : 0) | (uint)num | (uint)((mat.heightMap != null) ? 256 : 0) | (uint)((mat.detailAlbedoMap != null) ? 512 : 0) | (uint)((mat.detailNormalMap != null) ? 1024 : 0) | (uint)((mat.occlusionMap != null) ? 32 : 0)) | ((mat.maskMap != null) ? 64 : 0);
+    int num2 = (int)(((mat.normalMap != null) ? 1u : 0u) | (uint)((mat.emissionMap != null) ? 2 : 0) | (uint)((mat.shading == MaterialShader.Unlit) ? 4 : 0) | (uint)((mat.doubleSided || mat.backFacesOnly) ? 8 : 0) | (uint)((it.receive && mat.receiveShadows) ? 16 : 0) | (uint)num | (uint)((mat.heightMap != null) ? 256 : 0) | (uint)((mat.detailAlbedoMap != null) ? 512 : 0) | (uint)((mat.detailNormalMap != null) ? 1024 : 0) | (uint)((mat.occlusionMap != null) ? 32 : 0)) | ((mat.maskMap != null) ? 64 : 0);
     GL.Set(cur["uFlags"], num2);
     GL.Set(cur["uMode"], (int)mat.surface);
     GL.Set(cur["uColor"], mat.color.linear);
@@ -2778,7 +2778,7 @@ public static partial class RenderPipeline {
 
     private static void Light2(in Item it, Texture2D tex)
     {
-        int num = ((lit2D && ((object)it.mat == SpriteMat || it.mat.shader == MaterialShader.Lit)) ? layerMap.GetValueOrDefault(it.Layer2, -1) : (-1));
+        int num = ((lit2D && ((object)it.mat == SpriteMat || it.mat.shading == MaterialShader.Lit)) ? layerMap.GetValueOrDefault(it.Layer2, -1) : (-1));
         if (num != litNow)
         {
             FlushSprites(tex);

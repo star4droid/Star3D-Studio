@@ -222,6 +222,9 @@ public static partial class RenderSettings { public static DefaultReflectionMode
         }
     }
 
+    /// A script changed a material: when it is the sky, the sky follows.
+    internal static void Changed(Material m) { if (ReferenceEquals(m, box) && boxOf == S) Sky.Take(S, m); }
+
     public static Material skybox
     {
         get

@@ -387,7 +387,7 @@ public sealed class Baker {
                             mat.n = 64;
                             mat.etex = texture2D3.Scaled(64, 64);
                         }
-                        if (material2.shader == MaterialShader.Unlit)
+                        if (material2.shading == MaterialShader.Unlit)
                         {
                             mat.emit = mat.color;
                             mat.etex = mat.tex;

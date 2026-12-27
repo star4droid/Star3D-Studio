@@ -269,6 +269,7 @@ public abstract class GameFiles {
         case ".asset":
         {
             JsonObject jsonObject = JsonNode.Parse(Text(rel)).AsObject();
+            if ((string?)jsonObject["type"] == "TMP_FontAsset") { asset = TMP_FontAsset.From(jsonObject["data"] as JsonObject, guid); break; }
             Type type = Types.Find((string?)jsonObject["type"]);
             if ((object)type != null && typeof(ScriptableObject).IsAssignableFrom(type))
             {

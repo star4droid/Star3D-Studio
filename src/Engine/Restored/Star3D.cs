@@ -469,7 +469,7 @@ public partial class CustomRenderTexture : RenderTexture
                 {
                     Material material2 = new Material
                     {
-                        shader = MaterialShader.Unlit
+                        shading = MaterialShader.Unlit
                     };
                     Material material3 = material2;
                     tinted = material2;
@@ -4302,38 +4302,29 @@ internal static class MeshTools
     }
 }
 
+/// The scene's sky as the material Unity's scripts expect, both ways.
 internal static class Sky
 {
+    static readonly string[] sides = ["_FrontTex", "_BackTex", "_LeftTex", "_RightTex", "_UpTex", "_DownTex"];
+
     internal static Material Of(SceneRender s)
     {
-        return new Material
-        {
-            name = "Skybox",
-            color = ((s.sky == SkyType.Gradient) ? s.skyColor : s.skyTint),
-            mainTexture = ((s.sky == SkyType.Panorama) ? s.skyTexture : null),
-            emissionIntensity = s.skyExposure
-        };
+        var m = new Material { name = "Skybox", shaderName = s.sky == SkyType.Panorama ? "Skybox/Panoramic" : s.sky == SkyType.SixSided ? "Skybox/6 Sided" : "Skybox/Procedural", shading = MaterialShader.Unlit, color = s.sky == SkyType.Gradient ? s.skyColor : s.skyTint, mainTexture = s.sky == SkyType.Panorama ? s.skyTexture : null };
+        m.SetFloat("_Exposure", s.skyExposure); m.SetFloat("_Rotation", s.skyRotation); m.SetColor("_Tint", new(s.skyTint.r / 2, s.skyTint.g / 2, s.skyTint.b / 2, .5f)); m.SetColor("_SkyTint", s.skyColor); m.SetColor("_GroundColor", s.groundColor);
+        if (s.sky == SkyType.SixSided) { Texture2D[] t = [s.skyFront, s.skyBack, s.skyLeft, s.skyRight, s.skyUp, s.skyDown]; for (int i = 0; i < 6; i++) m.SetTexture(sides[i], t[i]); }
+        return m;
     }
 
     internal static void Take(SceneRender s, Material m)
     {
-        if (m == null)
-        {
-            s.sky = SkyType.Gradient;
-            return;
-        }
-        s.skyExposure = m.emissionIntensity;
-        if (m.mainTexture is Texture2D texture2D && texture2D != null)
-        {
-            s.sky = SkyType.Panorama;
-            s.skyTexture = texture2D;
-            s.skyTint = m.color;
-        }
-        else
-        {
-            s.sky = SkyType.Gradient;
-            s.skyColor = m.color;
-        }
+        if (m == null) { s.sky = SkyType.Gradient; return; }
+        s.skyExposure = m.Value("_Exposure")?.value.x ?? m.emissionIntensity; s.skyRotation = m.Value("_Rotation")?.value.x ?? s.skyRotation;
+        var tint = m.Value("_Tint") is { } q ? new Color(q.value.x * 2, q.value.y * 2, q.value.z * 2) : m.color;
+        if (m.GetTexture("_FrontTex") is Texture2D) { s.sky = SkyType.SixSided; s.skyTint = tint; s.skyFront = m.GetTexture(sides[0]) as Texture2D; s.skyBack = m.GetTexture(sides[1]) as Texture2D; s.skyLeft = m.GetTexture(sides[2]) as Texture2D; s.skyRight = m.GetTexture(sides[3]) as Texture2D; s.skyUp = m.GetTexture(sides[4]) as Texture2D; s.skyDown = m.GetTexture(sides[5]) as Texture2D; return; }
+        if ((m.mainTexture ?? m.GetTexture("_Tex")) is Texture2D t && t != null) { s.sky = SkyType.Panorama; s.skyTexture = t; s.skyTint = tint; return; }
+        s.sky = SkyType.Gradient;
+        if (m.Value("_SkyTint") is { } k) { s.skyColor = new(k.value.x, k.value.y, k.value.z); if (m.Value("_GroundColor") is { } gr) s.groundColor = new(gr.value.x, gr.value.y, gr.value.z); }
+        else s.skyColor = m.color;
     }
 }
 

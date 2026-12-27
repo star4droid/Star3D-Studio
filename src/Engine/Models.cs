@@ -652,7 +652,7 @@ public sealed class ModelAsset : PrefabAsset {
             cutoff = mat.cutoff,
             doubleSided = mat.twoSided,
             surface = mat.surface,
-            shader = (mat.unlit ? MaterialShader.Unlit : MaterialShader.Lit),
+            shading = (mat.unlit ? MaterialShader.Unlit : MaterialShader.Lit),
             normalScale = mat.normalScale,
             emission = mat.emission,
             emissionIntensity = mat.emissionStrength,

@@ -592,7 +592,7 @@ public static unsafe partial class GL {
             plainInk = new Material
             {
                 name = "GL",
-                shader = MaterialShader.Unlit,
+                shading = MaterialShader.Unlit,
                 surface = SurfaceType.Transparent,
                 doubleSided = true
             };

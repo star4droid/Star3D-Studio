@@ -337,7 +337,7 @@ sealed class Main : UserControl, IDisposable {
     {
         Name = "ball"
     });
-    Panel seen = new Panel { Name = "seen", IsHitTestVisible = false, FlowDirection = FlowDirection.LeftToRight };
+    Panel seen = new Panel { Name = "seen", FlowDirection = FlowDirection.LeftToRight };
     viewGrid.Children.Add(seen);
     Carry.Scene(View, this);
     View.SeenChanged += () =>
@@ -351,9 +351,14 @@ sealed class Main : UserControl, IDisposable {
             name.Margin = new Thickness(5.0, 1.0);
             seen.Children.Add(new Border
             {
-                ClipToBounds = true,                 BorderBrush = EditorState.IsSelected(cam.gameObject) ? C.Accent : C.Line, BorderThickness = new Thickness(1.5), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Width = at.Width + 3.0, Height = at.Height + 3.0, Margin = new Thickness(at.X - 1.5, at.Y - 1.5, 0.0, 0.0),
-                Child = new Border { Child = name, Background = C.Hex("#A014171C"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }
+                ClipToBounds = true, IsHitTestVisible = false,                 BorderBrush = EditorState.IsSelected(cam.gameObject) ? C.Accent : C.Line, BorderThickness = new Thickness(1.5), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Width = at.Width + 3.0, Height = at.Height + 3.0, Margin = new Thickness(at.X - 1.5, at.Y - 1.5, 0.0, 0.0),
             });
+            name.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis; name.MaxWidth = Math.Max(20, at.Width - 26);
+            var tag = new StackPanel { Orientation = Orientation.Horizontal, Children = { name, new Icon("chevron-down", 14) { Margin = new Thickness(0, 0, 4, 0) } } };
+            var press = new Border { Name = "camera name", Background = C.Clear, Width = at.Width, Height = Math.Min(48, at.Height), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(at.X, at.Y, 0, 0), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), Child = new Border { Child = tag, Background = C.Hex("#C014171C"), CornerRadius = new CornerRadius(0, 0, 6, 0), MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top } };
+            press.Tapped += (_, e) => { e.Handled = true; View.PickCamera(press); };
+            press.PointerPressed += (_, e) => e.Handled = true;
+            seen.Children.Add(press);
         }
     };
     viewGrid.SizeChanged += (object? _, SizeChangedEventArgs _) =>

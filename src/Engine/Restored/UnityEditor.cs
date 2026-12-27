@@ -1945,6 +1945,14 @@ public static class AssetDatabase
 
     private static string[] Files => EditorHost.files?.Invoke() ?? Array.Empty<string>();
 
+    /// The pictures and materials that come with the engine, by the names Unity gives them.
+    public static T GetBuiltinExtraResource<T>(string p) where T : Star3D.Object => GetBuiltinExtraResource(typeof(T), p) as T;
+    public static Star3D.Object GetBuiltinExtraResource(Type t, string p)
+    {
+        var n = System.IO.Path.GetFileNameWithoutExtension(p); if (n == "Sprites-Default") n = "Default-Particle"; if (n is "Default-Diffuse" or "Default-Material" or "Lit") n = "Default-Material";
+        return typeof(Star3D.Sprite).IsAssignableFrom(t) ? Star3D.UI.Skin.Names.Contains(n) ? Star3D.Assets.Get("builtin/UI/" + n) : null : Star3D.Assets.Get("builtin/" + n);
+    }
+
     public static T LoadAssetAtPath<T>(string p) where T : Star3D.Object
     {
         return LoadAssetAtPath(p, typeof(T)) as T;
@@ -1968,7 +1976,7 @@ public static class AssetDatabase
         }
         if (!t.IsInstanceOfType(asset))
         {
-            return null;
+            return LoadAllAssetRepresentationsAtPath(p).FirstOrDefault(t.IsInstanceOfType);
         }
         return asset;
     }
@@ -1978,8 +1986,11 @@ public static class AssetDatabase
         return LoadAssetAtPath(p, typeof(Star3D.Object));
     }
 
+    /// Everything inside a file apart from the file itself: a model's clips, meshes, materials and avatar, a picture's sprites.
+    public static Star3D.Object[] LoadAllAssetRepresentationsAtPath(string p) => LoadAllAssetsAtPath(p).Skip(1).ToArray();
     public static Star3D.Object[] LoadAllAssetsAtPath(string p)
     {
+        if (EditorHost.guidOf?.Invoke(p) is { } mg && Assets.Get(mg) is ModelAsset model) return [model.Root, .. model.Parts.Values];
         Star3D.Object obj = LoadMainAssetAtPath(p);
         if (obj is Texture2D { sheet: not null } texture2D)
         {
@@ -4101,40 +4112,42 @@ public abstract class AssetPostprocessor
         return 0;
     }
 
-    public static void Tell(string[] came, string[] went)
+    /// The settings of the file that is being read. Changes made to them in OnPreprocess... are kept.
+    public AssetImporter assetImporter { get; internal set; }
+    public object context => null;
+    public virtual uint GetVersion() => 0;
+    public void LogWarning(string m, Star3D.Object o = null) => Debug.LogWarning(m, o);
+    public void LogError(string m, Star3D.Object o = null) => Debug.LogError(m, o);
+
+    const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    static IEnumerable<Type> Mine => Types.Every.Where(t => typeof(AssetPostprocessor).IsAssignableFrom(t) && !t.IsAbstract);
+
+    /// True when a script of the project wants to hear about files.
+    public static bool Wanted => Mine.Any();
+
+    static void Call(MethodInfo m, object on, params object[] a)
     {
-        Type[] every = Types.Every;
-        foreach (Type type in every)
+        try { m.Invoke(on, a); } catch (TargetInvocationException ex) { Debug.LogException(ex.InnerException ?? ex); } catch (Exception ex) { Debug.LogException(ex); }
+    }
+
+    /// Asks the scripts for the settings of new files, then tells them which files came, went and moved.
+    public static void Tell(string[] came, string[] went, string[] to, string[] from)
+    {
+        foreach (var p in came)
         {
-            if (!typeof(AssetPostprocessor).IsAssignableFrom(type))
+            AssetImporter im = null;
+            foreach (var x in Mine.Select(t => (AssetPostprocessor)Activator.CreateInstance(t, true)).OrderBy(x => x.GetPostprocessOrder()))
             {
-                continue;
+                im ??= AssetImporter.GetAtPath(p); if (im == null) break;
+                x.assetPath = p; x.assetImporter = im;
+                void Try(string n) { if (x.GetType().GetMethod(n, Any, Type.EmptyTypes) is { } m) { Call(m, x); im.Save(); if (EditorHost.guidOf?.Invoke(p) is { } g) Assets.Forget(g); } }
+                Try("OnPreprocessAsset"); Try(im switch { TextureImporter => "OnPreprocessTexture", ModelImporter => "OnPreprocessModel", AudioImporter => "OnPreprocessAudio", _ => "-" }); if (im is ModelImporter) Try("OnPreprocessAnimation");
             }
-            MethodInfo method = type.GetMethod("OnPostprocessAllAssets", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if ((object)method != null)
-            {
-                try
-                {
-                    method.Invoke(null, (method.GetParameters().Length != 5) ? new object[4]
-                    {
-                        came,
-                        went,
-                        Array.Empty<string>(),
-                        Array.Empty<string>()
-                    } : new object[5]
-                    {
-                        came,
-                        went,
-                        Array.Empty<string>(),
-                        Array.Empty<string>(),
-                        false
-                    });
-                }
-                catch (TargetInvocationException ex)
-                {
-                    Debug.LogException(ex.InnerException ?? ex);
-                }
-            }
+        }
+        foreach (var t in Mine)
+        {
+            var m = t.GetMethod("OnPostprocessAllAssets", Any); if (m == null) continue;
+            Call(m, null, m.GetParameters().Length == 5 ? new object[] { came, went, to, from, false } : new object[] { came, went, to, from });
         }
     }
 }
