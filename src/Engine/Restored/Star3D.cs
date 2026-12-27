@@ -1063,7 +1063,13 @@ public sealed class SceneRender
 
     public float skyExposure = 1f;
 
+    public DefaultReflectionMode defaultReflectionMode;
+
+    public Cubemap customReflection;
+
     public float reflectionIntensity = 1f;
+
+    [Range(1, 5)] public int reflectionBounces = 1;
 
     public Color skyTint = Color.white;
 
@@ -4376,8 +4382,7 @@ public enum ComputeBufferType
     Append = 2,
     Counter = 4,
     Structured = 0x10,
-    IndirectArguments = 0x100
-}
+    IndirectArguments = 0x100, Constant = 8 }
 
 public enum SmoothnessSource
 {
@@ -4507,8 +4512,7 @@ public enum TextureFormat
     ETC2_RGBA8 = 47,
     ASTC_4x4 = 48,
     ASTC_6x6 = 50,
-    ASTC_8x8 = 51
-}
+    ASTC_8x8 = 51, ARGB4444 = 2, RGB565 = 7, R16 = 9, RGBA4444 = 13, YUY2 = 21, RGB9e5Float = 22, BC4 = 26, BC5 = 27, BC6H = 24, BC7 = 25, DXT1Crunched = 28, DXT5Crunched = 29, PVRTC_RGB2 = 30, PVRTC_RGBA2 = 31, PVRTC_RGB4 = 32, PVRTC_RGBA4 = 33, EAC_R = 41, EAC_R_SIGNED = 42, EAC_RG = 43, EAC_RG_SIGNED = 44, ETC2_RGBA1 = 46, ASTC_5x5 = 49, ASTC_10x10 = 52, ASTC_12x12 = 53, RG16 = 62, ETC_RGB4Crunched = 64, ETC2_RGBA8Crunched = 65, ASTC_HDR_4x4 = 66, ASTC_HDR_5x5 = 67, ASTC_HDR_6x6 = 68, ASTC_HDR_8x8 = 69, ASTC_HDR_10x10 = 70, ASTC_HDR_12x12 = 71, RG32 = 72, RGB48 = 73, RGBA64 = 74 }
 
 public enum HeightBasis
 {
@@ -10492,8 +10496,7 @@ public sealed partial class GraphicsBuffer(GraphicsBuffer.Target t, int count, i
         Vertex = 1,
         Index = 2,
         Structured = 0x10,
-        Raw = 0x20
-    }
+        Raw = 0x20, CopySource = 4, CopyDestination = 8, Append = 64, Counter = 128, IndirectArguments = 256, Constant = 512 }
 
     public Target target => t;
 }
@@ -12316,8 +12319,7 @@ public enum RenderTextureFormat
     RGHalf,
     RFloat,
     RHalf,
-    R8
-}
+    R8, ARGBInt = 17, RGInt = 18, RInt = 19, BGRA32 = 20, RGB111110Float = 22, RG32 = 23, RGBAUShort = 24, RG16 = 25, BGRA10101010_XR = 26, BGR101010_XR = 27, R16 = 28 }
 
 public enum NormalFilter
 {

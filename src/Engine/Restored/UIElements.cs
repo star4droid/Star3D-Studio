@@ -3639,7 +3639,7 @@ public struct StyleFloat
     }
 }
 
-public class Slider : BaseSlider<float>
+public partial class Slider : BaseSlider<float>
 {
     public Slider()
     {
@@ -4238,7 +4238,7 @@ public class RadioButton : Toggle
     }
 }
 
-public class Toggle : BaseField<bool>
+public partial class Toggle : BaseField<bool>
 {
     private readonly VisualElement mark;
 

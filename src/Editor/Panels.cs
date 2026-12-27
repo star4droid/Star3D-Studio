@@ -1003,6 +1003,8 @@ static class Settings {
             case "ambientMode":
             case "ambientIntensity":
             case "reflectionIntensity":
+            case "defaultReflectionMode":
+            case "reflectionBounces":
             case "exposure":
                 flag = true;
                 break;
@@ -1010,7 +1012,7 @@ static class Settings {
                 flag = false;
                 break;
             }
-            return flag || (n == "ambientSky" && rs.ambientMode != AmbientMode.Skybox) || ((n == "ambientEquator" || n == "ambientGround") && rs.ambientMode == AmbientMode.Trilight);
+            return flag || (n == "customReflection" && rs.defaultReflectionMode == DefaultReflectionMode.Custom) || (n == "ambientSky" && rs.ambientMode != AmbientMode.Skybox) || ((n == "ambientEquator" || n == "ambientGround") && rs.ambientMode == AmbientMode.Trilight);
         });
         Part("Fog", (string n) =>
         {

@@ -269,7 +269,7 @@ namespace Unity.Profiling {
 public readonly partial struct ProfilerMarker(string name) { public void Begin() => Profiler.Begin(name); public void End() => Profiler.End(); public Scope Auto() { Profiler.Begin(name); return new(); } public readonly struct Scope : IDisposable { public void Dispose() => Profiler.End(); } }
 }
 namespace Star3D {
-public enum AudioType { UNKNOWN, MPEG = 13, OGGVORBIS = 14, WAV = 20 }
+public enum AudioType { UNKNOWN, MPEG = 13, OGGVORBIS = 14, WAV = 20, ACC = 1, AIFF = 2, IT = 10, MOD = 12, S3M = 17, XM = 21, XMA = 22, VAG = 23, AUDIOQUEUE = 24 }
 public enum TextAnchor { UpperLeft, UpperCenter, UpperRight, MiddleLeft, MiddleCenter, MiddleRight, LowerLeft, LowerCenter, LowerRight }
 public enum HorizontalWrapMode { Wrap, Overflow }
 public enum VerticalWrapMode { Truncate, Overflow }
@@ -277,7 +277,7 @@ public enum VerticalWrapMode { Truncate, Overflow }
 public partial class TouchScreenKeyboard { public enum Status { Visible, Done, Canceled, LostFocus } internal static TouchScreenKeyboard live; public static event Action<TouchScreenKeyboard> opened, closed; public string text = ""; public Status status { get; private set; } public bool active { get => live == this; set { if (!value && live == this) Close(Status.Done); } } public bool multiline { get; private set; } public bool secure { get; private set; } public TouchScreenKeyboardType type { get; private set; } public string placeholder { get; private set; } = ""; public int characterLimit; public static bool isSupported => opened != null; public static bool visible => live != null; internal Action<string> changed; internal Action<Status> ended;
     public static TouchScreenKeyboard Open(string t, TouchScreenKeyboardType type = 0, bool autocorrect = true, bool multiline = false, bool secure = false, bool alert = false, string placeholder = "", int limit = 0) { live?.Close(Status.LostFocus); var k = new TouchScreenKeyboard { text = t, type = type, multiline = multiline, secure = secure, placeholder = placeholder, characterLimit = limit }; live = k; opened?.Invoke(k); return k; } /// The app reports what was typed.
     public void Typed(string t) { text = t; changed?.Invoke(t); } public void Close(Status s) { if (live != this) return; live = null; status = s; closed?.Invoke(this); ended?.Invoke(s); } }
-public enum TouchScreenKeyboardType { Default, ASCIICapable, NumbersAndPunctuation, URL, NumberPad, PhonePad, NamePhonePad, EmailAddress, Social = 9, Search, DecimalPad }
+public enum TouchScreenKeyboardType { Default, ASCIICapable, NumbersAndPunctuation, URL, NumberPad, PhonePad, NamePhonePad, EmailAddress, Social = 9, Search, DecimalPad, OneTimeCode = 12 }
 /// Picks its picture by looking at its neighbours, so that edges and corners fit by themselves.
 [CreateAssetMenu(menuName = "Rule Tile")] public class RuleTile : TileBase {
     public enum Output { Single, Random, Animation } public enum Transform_ { Fixed, Rotated, MirrorX, MirrorY, MirrorXY } public enum Neighbor { Any, This, NotThis }

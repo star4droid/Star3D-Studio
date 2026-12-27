@@ -1,7 +1,7 @@
 using Star3D.EventSystems; using TMPro;
 namespace Star3D.UI;
 /// Builds the ready made controls of the create menu.
-public static class DefaultControls {
+public static partial class DefaultControls {
     static readonly Color Ink = new(.196f, .196f, .196f); static RectTransform Box(string n, Transform p, Vector2 size) { var g = new GameObject(n, typeof(RectTransform)) { layer = 5 }; var r = (RectTransform)g.transform; if (p is not null) r.SetParent(p, false); r.sizeDelta = size; return r; }
     static RectTransform Fill(RectTransform r, float l = 0, float b = 0, float ri = 0, float t = 0) { r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = new(l, b); r.offsetMax = new(-ri, -t); return r; } static Image Pic(RectTransform r, string skin, Color c, bool sliced = true) { var i = r.gameObject.AddComponent<Image>(); i.sprite = Skin.Get(skin); i.type = sliced ? Image.Type.Sliced : Image.Type.Simple; i.color = c; return i; }
     static TextGraphic Words(RectTransform r, bool tmp, string s, float size, Color c, TextAnchor a) { var keep = (r.anchorMin, r.anchorMax, r.sizeDelta, r.anchoredPosition); TextGraphic g; if (tmp) { var t = r.gameObject.AddComponent<TextMeshProUGUI>(); t.text = s; t.fontSize = size; t.color = c; t.alignment = (TextAlignmentOptions)(((int)a % 3) switch { 0 => 1, 1 => 2, _ => 4 } | ((int)a / 3) switch { 0 => 256, 1 => 512, _ => 1024 }); g = t; } else { var t = r.gameObject.AddComponent<Text>(); t.text = s; t.fontSize = (int)size; t.color = c; t.alignment = a; g = t; } (r.anchorMin, r.anchorMax, r.sizeDelta, r.anchoredPosition) = keep; return g; }

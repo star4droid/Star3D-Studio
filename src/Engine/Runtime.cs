@@ -3,7 +3,7 @@ namespace Star3D;
 
 
 
-public static partial class RenderSettings {
+public static partial class RenderSettings { public static DefaultReflectionMode defaultReflectionMode { get => S.defaultReflectionMode; set => S.defaultReflectionMode = value; } public static Texture customReflection { get => S.customReflection; set => S.customReflection = (Cubemap)value; } public static Texture customReflectionTexture { get => customReflection; set => customReflection = value; } public static int defaultReflectionResolution { get; set; } = 256; public static int reflectionBounces { get => S.reflectionBounces; set => S.reflectionBounces = Mathf.Clamp(value, 1, 5); }
     private static SceneRender none;
 
     internal static Light own;
@@ -677,5 +677,5 @@ public static class Runtime {
     }
 }
 
-public enum RuntimePlatform { Android = 11, WindowsPlayer = 2, LinuxPlayer = 13 }
+public enum RuntimePlatform { Android = 11, WindowsPlayer = 2, LinuxPlayer = 13, OSXEditor = 0, OSXPlayer = 1, WindowsEditor = 7, IPhonePlayer = 8, LinuxEditor = 16, WebGLPlayer = 17, WSAPlayerX86 = 18, WSAPlayerX64 = 19, WSAPlayerARM = 20, PS4 = 25, XboxOne = 27, tvOS = 31, Switch = 32, Lumin = 33, Stadia = 34, CloudRendering = 35, GameCoreXboxSeries = 36, GameCoreXboxOne = 37, PS5 = 38, EmbeddedLinuxArm64 = 39, EmbeddedLinuxArm32 = 40, EmbeddedLinuxX64 = 41, EmbeddedLinuxX86 = 42, LinuxServer = 43, WindowsServer = 44, OSXServer = 45 }
 public static class PlayerPrefs { static System.Text.Json.Nodes.JsonObject d; static string F => Path.Combine(Application.persistentDataPath, "playerprefs.json"); static System.Text.Json.Nodes.JsonObject D { get { if (d == null) try { d = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(F)).AsObject(); } catch { d = new(); } return d; } } public static void SetInt(string k, int v) => D[k] = v; public static void SetFloat(string k, float v) => D[k] = v; public static void SetString(string k, string v) => D[k] = v; static T G<T>(string k, T def) { try { return D.TryGetPropertyValue(k, out var n) && n != null ? n.GetValue<T>() : def; } catch { return def; } } public static int GetInt(string k, int v = 0) => G(k, v); public static float GetFloat(string k, float v = 0) => G(k, v); public static string GetString(string k, string v = "") => G(k, v); public static bool HasKey(string k) => D.ContainsKey(k); public static void DeleteKey(string k) => D.Remove(k); public static void DeleteAll() => D.Clear(); public static void Save() { try { File.WriteAllText(F, D.ToJsonString()); } catch (Exception e) { Debug.LogWarning("PlayerPrefs were not saved: " + e.Message); } } public static void Reload() => d = null; }

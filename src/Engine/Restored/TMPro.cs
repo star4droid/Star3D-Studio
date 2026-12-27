@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace TMPro;
 
 [DisallowMultipleComponent]
-public class TextMeshPro : TMP_Text
+public partial class TextMeshPro : TMP_Text
 {
     private const float K = 10f;
 

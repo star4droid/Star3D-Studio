@@ -553,7 +553,7 @@ public sealed partial class Mesh : Asset {
         };
     }
 }
-public enum FilterMode { Point, Bilinear, Trilinear } public enum TextureWrapMode { Repeat, Clamp, Mirror }
+public enum FilterMode { Point, Bilinear, Trilinear } public enum TextureWrapMode { Repeat, Clamp, Mirror, MirrorOnce = 3 }
 public partial class Texture : Asset { public virtual int width { get; protected set; } public virtual int height { get; protected set; } public FilterMode filterMode = FilterMode.Trilinear; public TextureWrapMode wrapMode; internal virtual int Handle() => 0; 
     private TextureWrapMode? wu;
 
@@ -649,7 +649,7 @@ public partial class Texture : Asset { public virtual int width { get; protected
             return m switch
             {
                 TextureWrapMode.Clamp => 33071, 
-                TextureWrapMode.Mirror => 33648, 
+                TextureWrapMode.Mirror => 33648, TextureWrapMode.MirrorOnce => GL.MirrorOnce ? 0x8743 : 33071, 
                 _ => 10497, 
             };
         }
@@ -1956,46 +1956,20 @@ public sealed partial class Material : Asset {
 [DisallowMultipleComponent] public sealed class MeshFilter : Component { Mesh m; [Show] public Mesh sharedMesh { get => m; set => m = value; } public Mesh mesh { get => m; set => m = value; } }
 
 /// One step of detail: these renderers show until the object gets smaller on screen than this part of the picture's height.
-[Serializable] public sealed class LOD { [Range(0, 1)] public float screenRelativeTransitionHeight = .5f; public List<Renderer> renderers = new(); public LOD() { } public LOD(float h, Renderer[] r) { screenRelativeTransitionHeight = h; renderers = r.ToList(); } }
+[Serializable] public struct LOD { [Range(0, 1), Tooltip("Used while the object fills at least this much of the screen's height")] public float screenRelativeTransitionHeight; [Range(0, 1), Tooltip("With Cross Fade, the lower part of this step in which the next one shows through")] public float fadeTransitionWidth; public Renderer[] renderers; public LOD(float screenRelativeTransitionHeight, Renderer[] renderers) { this.screenRelativeTransitionHeight = screenRelativeTransitionHeight; this.renderers = renderers; fadeTransitionWidth = 0; } internal readonly Renderer[] R => renderers ?? []; }
 /// Shows a simpler model when the object is far away.
-public sealed partial class LODGroup : Behaviour { [Show, Min(.01f)] public float size { get; set; } = 1; [Show] public Vector3 localReferencePoint { get; set; } [Show] public List<LOD> lods { get; set; } = new(); public int lodCount => lods.Count; public LOD[] GetLODs() => lods.ToArray(); public void SetLODs(LOD[] l) => lods = l.ToList(); int forced = -1; public void ForceLOD(int i) => forced = i; public void RecalculateBounds() { Bounds b = default; bool any = false; foreach (var r in lods.SelectMany(l => l.renderers)) if (r != null) { if (any) b.Encapsulate(r.bounds); else { b = r.bounds; any = true; } } if (!any) return; localReferencePoint = transform.InverseTransformPoint(b.center); size = Mathf.Max(b.size.x, b.size.y, b.size.z) / Mathf.Max(1e-4f, transform.lossyScale.y); }
-    internal static readonly List<LODGroup> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() { all.Remove(this); foreach (var r in lods.SelectMany(l => l.renderers)) if (r is not null) r.tooFar = false; }
-    internal void Choose(in RenderPipeline.View v)
-{
-    float num = (v.ortho ? 1f : Mathf.Max((transform.TransformPoint(localReferencePoint) - v.eye).magnitude, 0.01f));
-    float h = size * MathF.Abs(transform.lossyScale.y) * v.proj.m11 * 0.5f / num * QualitySettings.lodBias;
-    int num2 = ((forced >= 0) ? forced : lods.FindIndex((LOD l) => h >= l.screenRelativeTransitionHeight));
-    if (num2 < 0)
-    {
-        num2 = lods.Count;
-    }
-    else if (num2 < lods.Count)
-    {
-        num2 = Math.Min(Math.Max(num2, QualitySettings.maximumLODLevel), lods.Count - 1);
-    }
-    for (int num3 = 0; num3 < lods.Count; num3++)
-    {
-        foreach (Renderer renderer in lods[num3].renderers)
-        {
-            if ((object)renderer != null)
-            {
-                renderer.tooFar = true;
-            }
-        }
-    }
-    if (num2 >= lods.Count)
-    {
-        return;
-    }
-    foreach (Renderer renderer2 in lods[num2].renderers)
-    {
-        if ((object)renderer2 != null)
-        {
-            renderer2.tooFar = false;
-        }
-    }
-} }
-public abstract partial class Renderer : Component { internal bool tooFar; /// Drawn instead of its own mesh while cloth moves it.
+[AddComponentMenu("Rendering/LOD Group"), DisallowMultipleComponent] public sealed partial class LODGroup : Behaviour { [Show] public LODFadeMode fadeMode { get; set; } [Show, ShowIf("fadeMode", LODFadeMode.CrossFade, LODFadeMode.SpeedTree), Tooltip("Steps change over a short time instead of over a distance")] public bool animateCrossFading { get; set; } public static float crossFadeAnimationDuration { get; set; } = .5f; [Show, Min(.01f)] public float size { get; set; } = 1; [Show] public Vector3 localReferencePoint { get; set; } [Show] public List<LOD> lods { get; set; } = new(); public int lodCount => lods.Count; public LOD[] GetLODs() => lods.ToArray(); public void SetLODs(LOD[] lods) { for (int i = 1; i < lods.Length; i++) if (lods[i].screenRelativeTransitionHeight >= lods[i - 1].screenRelativeTransitionHeight) { Debug.LogError("SetLODs: Attempting to set LOD where the screen relative size is greater then or equal to a higher detail LOD level."); return; } Free(); this.lods = lods.ToList(); } int forced = -1; public void ForceLOD(int index) => forced = index; public Vector3 worldReferencePoint => transform.TransformPoint(localReferencePoint); public float worldSpaceSize => size * MathF.Abs(transform.lossyScale.y);
+    public void RecalculateBounds() { Bounds b = default; bool any = false; foreach (var r in lods.SelectMany(l => l.R)) if (r != null) { if (any) b.Encapsulate(r.bounds); else { b = r.bounds; any = true; } } if (!any) return; localReferencePoint = transform.InverseTransformPoint(b.center); size = Mathf.Max(b.size.x, b.size.y, b.size.z) / Mathf.Max(1e-4f, transform.lossyScale.y); }
+    internal static readonly List<LODGroup> all = new(); internal override void Enter() { all.Add(this); shown = -1; } internal override void Leave() { all.Remove(this); Free(); } void Free() { foreach (var r in lods.SelectMany(l => l.R)) if (r is not null) { r.tooFar = false; r.fade = 0; } }
+    int shown = -1, from = -1; float since; int seenAt = -1;
+    /// Which step a view shows, and how much of the next one shows through.
+    internal (int now, int next, float mix) Pick(float h) { int n = lods.Count; if (forced >= 0) return (Math.Min(forced, n - 1), -1, 0); int i = lods.FindIndex(l => h >= l.screenRelativeTransitionHeight); if (i < 0) return (n, -1, 0); int least = QualitySettings.maximumLODLevel; if (i < least) return (Math.Min(least, n - 1), -1, 0); if (fadeMode == LODFadeMode.None || animateCrossFading) return (i, -1, 0); float lo = lods[i].screenRelativeTransitionHeight, hi = i == 0 ? 1 : lods[i - 1].screenRelativeTransitionHeight, w = lods[i].fadeTransitionWidth * (hi - lo); return w > 1e-5f && h < lo + w ? (i, i + 1, 1 - (h - lo) / w) : (i, -1, 0); }
+    internal void Choose(in RenderPipeline.View v) { if (lods.Count == 0) return; float d = v.ortho ? 1 : Mathf.Max((worldReferencePoint - v.eye).magnitude, .01f); var (now, next, mix) = Pick(worldSpaceSize * v.proj.m11 * .5f / d * QualitySettings.lodBias);
+        if (fadeMode != LODFadeMode.None && animateCrossFading && Runtime.isPlaying) { if (seenAt != Time.frameCount) { seenAt = Time.frameCount; since += Time.deltaTime; } if (shown < 0) { shown = now; since = 9; } if (now != shown) { from = shown; shown = now; since = 0; } float t = since / Mathf.Max(.01f, crossFadeAnimationDuration); if (t < 1) (now, next, mix) = (from, shown, t); }
+        foreach (var l in lods) foreach (var r in l.R) if (r is not null) { r.tooFar = true; r.fade = 0; } int f = Mathf.Clamp((int)MathF.Round(mix * 32), 1, 31); if (next >= 0) { Show(next, f); Show(now, -f); } else Show(now, 0); }
+    void Show(int i, int f) { if (i >= lods.Count || i < 0) return; foreach (var r in lods[i].R) if (r is not null) { r.fade = r.tooFar ? f : 0; r.tooFar = false; } }
+}
+public abstract partial class Renderer : Component { internal bool tooFar; internal int fade; /// Drawn instead of its own mesh while cloth moves it.
     internal Mesh over; internal LightingData.Entry lit; internal LightingData litBy; internal int litOf = -1; internal Vector4[] sh; internal Vector3 shAt; public bool enabled { get; set; } = true; [SerializeField] List<Material> materialsList = new() { null }; [Show] public ShadowCastingMode shadowCastingMode { get; set; } = ShadowCastingMode.On; [Show] public bool receiveShadows { get; set; } = true; [Show] public int sortingLayerID { get; set; } [Show] public int sortingOrder { get; set; } public string sortingLayerName { get => SortingLayer.IDToName(sortingLayerID); set => sortingLayerID = SortingLayer.NameToID(value); } internal static readonly List<Renderer> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); bool own; public abstract Bounds bounds { get; } internal abstract Mesh DrawMesh { get; }
     public Material sharedMaterial { get => materialsList.Count > 0 ? materialsList[0] : null; set { if (materialsList.Count == 0) materialsList.Add(value); else materialsList[0] = value; own = false; } } public Material[] sharedMaterials { get => materialsList.ToArray(); set { materialsList = value.ToList(); own = false; } } public Material material { get { if (!own) { for (int i = 0; i < materialsList.Count; i++) if (materialsList[i] != null) materialsList[i] = new Material(materialsList[i]) { name = materialsList[i].name + " (Instance)" }; own = true; } return sharedMaterial; } set { sharedMaterial = value; own = true; } } public Material[] materials { get { _ = material; return materialsList.ToArray(); } set { materialsList = value.ToList(); own = true; } } internal Material MaterialAt(int i)
 {
@@ -2382,7 +2356,7 @@ public sealed partial class Light : Behaviour { [Show] public LightType type { g
         return all.Where((Light l) => l.type == t && ((int)l.cullingMask & (1 << layer)) != 0).ToArray();
     }
 }
-public enum CameraClearFlags { Skybox = 1, SolidColor = 2, Depth = 3, Nothing = 4 }
+public enum CameraClearFlags { Skybox = 1, SolidColor = 2, Depth = 3, Nothing = 4, [HideInInspector] Color = 2 }
 public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags clearFlags { get; set; } = CameraClearFlags.Skybox; [Show] public Color backgroundColor { get; set; } = new(.19f, .3f, .47f, 0); [Show] public LayerMask cullingMask { get; set; } = -1; [Show] public bool orthographic { get; set; } [Show, Min(.01f)] public float orthographicSize { get; set; } = 5; [Show, Range(1, 179)] public float fieldOfView { get; set; } = 60; [Show, Min(.01f)] public float nearClipPlane { get; set; } = .3f; [Show, Min(.02f)] public float farClipPlane { get; set; } = 1000; [Show] public Rect rect { get; set; } = new(0, 0, 1, 1); [Show] public float depth { get; set; } = -1; [Show] public bool renderPostProcessing { get; set; } = true; [Show, Tooltip("Leaves out what is hidden behind big static things")] public bool useOcclusionCulling { get; set; } = true; [Show] public AntialiasingMode antialiasing { get; set; } public RenderTexture targetTexture;
     internal static readonly List<Camera> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); public static Camera main => all.Find(c => c.tag == "MainCamera"); public static Camera[] allCameras => all.ToArray(); float forced; public float aspect { get => forced > 0 ? forced : pixelRect.width / Mathf.Max(1, pixelRect.height); set => forced = value; } public void ResetAspect() => forced = 0; public Rect pixelRect { get { float w = targetTexture?.width ?? Screen.width, h = targetTexture?.height ?? Screen.height; return new(rect.x * w, rect.y * h, rect.width * w, rect.height * h); } } public int pixelWidth => (int)pixelRect.width; public int pixelHeight => (int)pixelRect.height;
     public Matrix4x4 worldToCameraMatrix
