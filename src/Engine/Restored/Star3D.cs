@@ -9223,7 +9223,7 @@ public static class PictureFiles
         {
             throw new InvalidDataException("Only simple EXR files are read, not deep, tiled or many-part ones");
         }
-        List<(string, int)> list = new List<(string, int)>();
+        List<(string, int)> list = new List<(string, int)>(); var logs = new List<bool>();
         int num = 0;
         int num2 = 0;
         int num3 = 0;
@@ -9242,7 +9242,7 @@ public static class PictureFiles
                 {
                     string item = Z();
                     int item2 = I();
-                    i += 12;
+                    logs.Add(d[i] != 0); i += 12;
                     list.Add((item, item2));
                 }
                 break;
@@ -9272,6 +9272,7 @@ public static class PictureFiles
         case 3:
             num10 = 16;
             break;
+        case 4: case 5: case 6: case 7: num10 = ExrPacks.Lines(num); break;
         default:
             throw new InvalidDataException("This EXR file is packed in a way that is not read. Save it with ZIP or without packing");
         }
@@ -9306,6 +9307,7 @@ public static class PictureFiles
             {
                 array3 = d[i..(i + num18)];
             }
+            else if (num >= 4) array3 = ExrPacks.Open(num, d.AsSpan(i, num18), list, logs.ToArray(), num8, num19, num20);
             else
             {
                 byte[] array4 = ((num == 1) ? Rle(d.AsSpan(i, num18), num20) : Unzip(d[i..(i + num18)], num20));
