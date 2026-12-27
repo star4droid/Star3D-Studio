@@ -78,7 +78,7 @@ sealed partial class SceneView {
         eyeCam.orthographic = flat;
         eyeCam.orthographicSize = dist * MathF.Tan(30 * Mathf.Deg2Rad);
         eyeCam.aspect = (float)(Bounds.Width / Math.Max(1, Bounds.Height));
-        v.camera = eyeCam;
+        v.camera = RenderPipeline.sceneEye = eyeCam;
         v.position = new Star3D.Rect(0, 0, (float)Bounds.Width, (float)Bounds.Height);
     }
 

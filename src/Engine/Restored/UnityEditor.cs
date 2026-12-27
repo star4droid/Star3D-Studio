@@ -2278,6 +2278,7 @@ public static class AssetDatabase
 
     public static void CreateAsset(Star3D.Object o, string p)
     {
+        o.name = System.IO.Path.GetFileNameWithoutExtension(p);
         EditorHost.store?.Invoke(o, p);
         Refresh();
     }

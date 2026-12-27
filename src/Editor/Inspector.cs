@@ -1090,10 +1090,62 @@ sealed partial class InspectorPanel : UserControl {
     sealed class Slot(Func<IEnumerable<object>> all, Action<object, bool> set, Type type, Field f, string undo) { public Type Type => type; public Field F => f; public object Get => all().First(); public bool Mixed { get { var l = all().ToArray(); return l.Length > 1 && l.Skip(1).Any(x => !Equals(x, l[0])); } } public Action Saved; public void Raw(object v) => set(v, false); public void Set(object v) { EditorState.Begin(undo); try { set(v, false); } finally { EditorState.End(); Saved?.Invoke(); } } public void Begin() => EditorState.Begin(undo); public void End() { EditorState.End(); Saved?.Invoke(); } public Slot Part(Func<object, object> get, Func<object, object, object> put, Type t) { var me = this; return new Slot(() => all().Select(get), (v, w) => { set(put(me.Get, v), w); }, t, f, undo) { Saved = Saved }; } 
     public (float lo, float hi)? Span;
 }
+    /// Before a value of an effect: whether the profile sets it at all.
+    private Control Ticked(Slot v, Type t, Field f, Control row)
+    {
+        Avalonia.Controls.Grid g = new Avalonia.Controls.Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        bool On() => v.Get is VolumeComponent c && (f.Read(c) is VolumeParameter p ? p.overrideState : !c.off.Contains(f.Name));
+        void Look() { row.IsEnabled = On(); row.Opacity = On() ? 1 : .45; }
+        Btn b = Check(() => On(), (bool x) =>
+        {
+            object o = Copy(v.Get, t) ?? v.Get;
+            VolumeComponent c = (VolumeComponent)o;
+            if (f.Read(c) is VolumeParameter p) p.overrideState = x;
+            else { c.off.Remove(f.Name); if (!x) c.off.Add(f.Name); }
+            v.Set(o);
+            Look();
+        }, L.T("Set by this profile"));
+        b.Margin = new Thickness(2, 0, -8, 0);
+        b.VerticalAlignment = VerticalAlignment.Top;
+        g.Children.Add(b);
+        Avalonia.Controls.Grid.SetColumn(row, 1);
+        g.Children.Add(row);
+        Look();
+        return g;
+    }
+
+    private Control AllNone(Slot v, Type t)
+    {
+        StackPanel p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0), Spacing = 4 };
+        foreach (bool on in new[] { true, false })
+        {
+            bool x = on;
+            p.Children.Add(new Btn(null, L.T(x ? "All" : "None"), () =>
+            {
+                object o = Copy(v.Get, t) ?? v.Get;
+                ((VolumeComponent)o).SetAllOverridesTo(x);
+                v.Set(o);
+                Build();
+            }, primary: false, danger: false, L.T(x ? "Set every value" : "Set no value")));
+        }
+        return p;
+    }
+
     private Control Make(string label, Slot v)
 {
     Type t = v.Type;
     Field f = v.F;
+    if (typeof(VolumeParameter).IsAssignableFrom(t) && v.Get is VolumeParameter vp)
+    {
+        // the value inside a parameter, with the limits that its script gave it
+        System.Reflection.PropertyInfo q = t.GetProperty("value", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly) ?? t.GetProperties().First(x => x.Name == "value");
+        float? lo = t.GetField("min")?.GetValue(vp) is { } a ? Convert.ToSingle(a) : null, hi = t.GetField("max")?.GetValue(vp) is { } z ? Convert.ToSingle(z) : null;
+        return Make(label, new Slot(() => new object[1] { q.GetValue(v.Get) }, (object x, bool _) =>
+        {
+            q.SetValue(v.Get, x);
+            v.Raw(v.Get);
+        }, q.PropertyType, null, label) { Saved = v.Saved, Span = lo != null && hi != null ? (lo.Value, hi.Value) : null });
+    }
     if (f != null && f.ByRef && Field.Element(t) == null)
     {
         return RefRow(label, v);
@@ -1643,7 +1695,7 @@ sealed partial class InspectorPanel : UserControl {
                     {
                         ColumnDefinitions = new ColumnDefinitions("*,Auto")
                     };
-                    grid2.Children.Add(Make(L.F("Element {0}", k), v3));
+                    grid2.Children.Add(Make(v.F?.ByRef == true ? "" + (k + 1) : L.F("Element {0}", k), v3));
                     Btn mo = null;
                     mo = new Btn("ellipsis-vertical", null, () =>
                     {
@@ -1698,8 +1750,18 @@ sealed partial class InspectorPanel : UserControl {
                     grid2.Children.Add(mo);
                     stackPanel2.Children.Add(grid2);
                 }
-                stackPanel2.Children.Add(new Btn("plus", L.T("Add"), () =>
+                Btn adder = null;
+                stackPanel2.Children.Add(adder = new Btn("plus", L.T("Add"), () =>
                 {
+                    if (v.F?.ByRef == true)
+                    {
+                        Ui.Menu(adder, Kinds(el).Select((Type q) => new MenuItem2(L.T(Nice(q.Name)), () =>
+                        {
+                            v.Set(With((List<object> l) => l.Add(Activator.CreateInstance(q))));
+                            Build();
+                        })).ToArray(), label);
+                        return;
+                    }
                     v.Set(With((List<object> l) =>
                     {
                         object item2;
@@ -1913,12 +1975,14 @@ sealed partial class InspectorPanel : UserControl {
                 stackPanel4.Children.Add(g);
                 inner.IsVisible = Shown();
                 Field[] array = Field.Of(t);
+                bool any = false;
                 foreach (Field field2 in array)
                 {
                     if (field2.Hidden || (effect && field2.Name == "active") || Idle(v.Get, field2.Name))
                     {
                         continue;
                     }
+                    if (!any) { any = true; if (v.Get is VolumeComponent) inner.Children.Add(AllNone(v, t)); }
                     Field fs2 = field2;
                     Slot v5 = new Slot(() => new object[1] { (v.Get == null) ? Field.New(fs2.Type) : fs2.Read(v.Get) }, (object x, bool _) =>
                     {
@@ -1933,7 +1997,7 @@ sealed partial class InspectorPanel : UserControl {
                     {
                         Saved = v.Saved
                     };
-                    inner.Children.Add(Make(Label(field2, v.Get), v5));
+                    inner.Children.Add(v.Get is VolumeComponent ? Ticked(v, t, fs2, Make(Label(field2, v.Get), v5)) : Make(Label(field2, v.Get), v5));
                 }
                 stackPanel4.Children.Add(inner);
                 return stackPanel4;

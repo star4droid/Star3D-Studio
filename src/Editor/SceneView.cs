@@ -192,6 +192,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
             tool2?.Draw();
             BoxMark();
             RenderPipeline.NextFrame();
+            if (GameSettings.now.renderer != null) Tell(UnityEditor.SceneView.lastActiveSceneView);
             RenderPipeline.View v2 = View();
             v2.show = Look3;
             v2.noPost |= !ShowEffects;

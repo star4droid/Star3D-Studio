@@ -346,4 +346,6 @@ public enum GameTurn { AnyDirection, Portrait, Landscape, PortraitOnly, Landscap
     public bool camera;
 
     public bool location;
+
+    [HideInInspector] public Rendering.Universal.UniversalRendererData renderer;
 }

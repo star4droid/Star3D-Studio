@@ -210,12 +210,7 @@ public sealed partial class CommandBuffer : IDisposable
             Texture texture = Tex(c, a);
             if (texture == null)
             {
-                renderTexture = RenderTexture.GetTemporary(c.home.Item4, c.home.Item5);
-                GL.BindFbo(renderTexture.Fbo(), 36009);
-                GL.BindFbo(c.home.Item1, 36008);
-                GL.Enable(3089, on: false);
-                GL.BlitFrom(c.home.Item2, c.home.Item3, c.home.Item4, c.home.Item5);
-                texture = renderTexture;
+                texture = renderTexture = Home(c);
             }
             if (Tex(c, b) is RenderTexture dst)
             {
@@ -223,13 +218,8 @@ public sealed partial class CommandBuffer : IDisposable
             }
             else
             {
-                RenderTexture temporary = RenderTexture.GetTemporary(c.home.Item4, c.home.Item5);
-                Graphics.Blit(texture, temporary, mat);
-                GL.BindFbo(temporary.Fbo(), 36008);
-                GL.BindFbo(c.home.Item1, 36009);
-                GL.Enable(3089, on: false);
-                GL.BlitTo(c.home.Item4, c.home.Item5, c.home.Item2, c.home.Item3);
-                RenderTexture.ReleaseTemporary(temporary);
+                if (mat != null) RenderPipeline.Cover(mat, texture, c.home.Item1, c.home.Item2, c.home.Item3, c.home.Item4, c.home.Item5);
+                else RenderPipeline.Paint(texture, c.home.Item1, c.home.Item2, c.home.Item3, c.home.Item4, c.home.Item5);
             }
             if (renderTexture != null)
             {

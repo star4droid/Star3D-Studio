@@ -344,16 +344,20 @@ public enum AntialiasingMode
     SMAA,
     TAA
 }
-[Serializable] public sealed class Bloom : VolumeComponent { [Min(0), Tooltip("Brighter than this glows")] public float threshold = .9f; [Min(0)] public float intensity = 1; [Range(0, 1)] public float scatter = .7f; public Color tint = Color.white; [Min(0)] public float clamp = 65472; internal override void Neutral() => intensity = 0; }
-[Serializable] public sealed class ChannelMixer : VolumeComponent { public Vector3 redOut = new(100, 0, 0), greenOut = new(0, 100, 0), blueOut = new(0, 0, 100); }
+[Serializable] public sealed class Bloom : VolumeComponent { [Min(0), Tooltip("Brighter than this glows")] public float threshold = .9f; [Min(0)] public float intensity = 1; [Range(0, 1)] public float scatter = .7f; public Color tint = Color.white; [Min(0)] public float clamp = 65472; [Tooltip("Smoother glow for a little more work")] public bool highQualityFiltering = true; [Tooltip("A quarter is faster on weak phones")] public BloomDownscaleMode downscale = BloomDownscaleMode.Half; [Range(2, 8), Tooltip("How far the glow may spread")] public int maxIterations = 8; [Tooltip("Dust or smears on the lens that light up in the glow")] [InspectorName("Dirt Texture")] public Texture2D dirt; public TextureParameter dirtTexture => new FieldTexture(() => dirt, v => dirt = v); [Min(0)] public float dirtIntensity; internal override void Neutral() => intensity = 0; } public enum BloomDownscaleMode { Half, Quarter }
+[Serializable] public sealed class ChannelMixer : VolumeComponent { public Vector3 redOut = new(100, 0, 0), greenOut = new(0, 100, 0), blueOut = new(0, 0, 100); public ref float redOutRedIn => ref redOut.x; public ref float redOutGreenIn => ref redOut.y; public ref float redOutBlueIn => ref redOut.z; public ref float greenOutRedIn => ref greenOut.x; public ref float greenOutGreenIn => ref greenOut.y; public ref float greenOutBlueIn => ref greenOut.z; public ref float blueOutRedIn => ref blueOut.x; public ref float blueOutGreenIn => ref blueOut.y; public ref float blueOutBlueIn => ref blueOut.z; }
 [Serializable] public sealed class ChromaticAberration : VolumeComponent { [Range(0, 1)] public float intensity = .2f; internal override void Neutral() => intensity = 0; }
 [Serializable] public sealed class ColorAdjustments : VolumeComponent { public float postExposure; [Range(-100, 100)] public float contrast; public Color colorFilter = Color.white; [Range(-180, 180)] public float hueShift; [Range(-100, 100)] public float saturation; }
-[Serializable] public sealed class ColorCurves : VolumeComponent { public AnimationCurve master = AnimationCurve.Linear(0, 0, 1, 1), red = AnimationCurve.Linear(0, 0, 1, 1), green = AnimationCurve.Linear(0, 0, 1, 1), blue = AnimationCurve.Linear(0, 0, 1, 1); }
+[Serializable] public sealed class ColorCurves : VolumeComponent { public AnimationCurve master = AnimationCurve.Linear(0, 0, 1, 1), red = AnimationCurve.Linear(0, 0, 1, 1), green = AnimationCurve.Linear(0, 0, 1, 1), blue = AnimationCurve.Linear(0, 0, 1, 1); [Tooltip("Turns each color into another. The middle changes nothing")] public AnimationCurve hueVsHue = Flat(), hueVsSat = Flat(), satVsSat = Flat(), lumVsSat = Flat(); static AnimationCurve Flat() => AnimationCurve.Linear(0, .5f, 1, .5f); }
 [Serializable]
 public sealed class ColorLookup : VolumeComponent
 {
     [Tooltip("A strip of N tiles of N x N, such as 1024 x 32")]
-    public Texture2D texture;
+    [FormerlySerializedAs("texture"), InspectorName("Lookup Texture")] public Texture2D picture;
+
+    public TextureParameter texture => new FieldTexture(() => picture, v => picture = v);
+
+    public bool ValidateLUT() => picture != null && picture.width == picture.height * picture.height;
 
     [Range(0f, 1f)]
     public float contribution = 1f;
@@ -363,12 +367,12 @@ public sealed class ColorLookup : VolumeComponent
         contribution = 0f;
     }
 }
-[Serializable] public sealed class DepthOfField : VolumeComponent { [Min(.1f)] public float focusDistance = 10; [Range(1, 32)] public float aperture = 5.6f; [Range(1, 300)] public float focalLength = 50; [Range(1, 24), Tooltip("Largest blur, in thousandths of the picture height")] public float maxRadius = 12; internal override void Neutral() => maxRadius = 0; }
-[Serializable] public sealed class FilmGrain : VolumeComponent { [Range(0, 1)] public float intensity = .3f; [Range(0, 1)] public float response = .8f; internal override void Neutral() => intensity = 0; }
+public enum DepthOfFieldMode { Off, Gaussian, Bokeh } [Serializable] public sealed class DepthOfField : VolumeComponent { [Tooltip("Gaussian blurs only what is far and is faster. Bokeh works like a real lens")] public DepthOfFieldMode mode = DepthOfFieldMode.Bokeh; [ShowIf("mode", DepthOfFieldMode.Bokeh), Min(.1f)] public float focusDistance = 10; [ShowIf("mode", DepthOfFieldMode.Bokeh), Range(1, 32)] public float aperture = 5.6f; [ShowIf("mode", DepthOfFieldMode.Bokeh), Range(1, 300)] public float focalLength = 50; [ShowIf("mode", DepthOfFieldMode.Bokeh), Range(1, 24), Tooltip("Largest blur, in thousandths of the picture height")] public float maxRadius = 12; [ShowIf("mode", DepthOfFieldMode.Bokeh), Range(3, 9), Tooltip("The corners of the bright spots")] public int bladeCount = 5; [ShowIf("mode", DepthOfFieldMode.Bokeh), Range(0, 1), Tooltip("At 1 the spots are round")] public float bladeCurvature = 1; [ShowIf("mode", DepthOfFieldMode.Bokeh), Range(-180, 180)] public float bladeRotation; [ShowIf("mode", DepthOfFieldMode.Gaussian), Min(0)] public float gaussianStart = 10; [ShowIf("mode", DepthOfFieldMode.Gaussian), Min(0)] public float gaussianEnd = 30; [ShowIf("mode", DepthOfFieldMode.Gaussian), Range(.5f, 1.5f)] public float gaussianMaxRadius = 1; [ShowIf("mode", DepthOfFieldMode.Gaussian)] public bool highQualitySampling; internal override void Neutral() { maxRadius = 0; mode = DepthOfFieldMode.Off; } }
+[Serializable] public sealed class FilmGrain : VolumeComponent { [Range(0, 1)] public float intensity = .3f; [Range(0, 1)] public float response = .8f; [Tooltip("How coarse the grain is")] public FilmGrainLookup type; [ShowIf("type", FilmGrainLookup.Custom), InspectorName("Texture")] public Texture2D picture; public TextureParameter texture => new FieldTexture(() => picture, v => picture = v); internal override void Neutral() => intensity = 0; } public enum FilmGrainLookup { Thin1, Thin2, Medium1, Medium2, Medium3, Medium4, Medium5, Medium6, Large01, Large02, Custom }
 [Serializable] public sealed class LensDistortion : VolumeComponent { [Range(-1, 1)] public float intensity = .2f; [Range(0, 1)] public float xMultiplier = 1, yMultiplier = 1; public Vector2 center = new(.5f, .5f); [Range(.01f, 5)] public float scale = 1; internal override void Neutral() => intensity = 0; }
 /// x, y, z push the color and w pushes the brightness.
 [Serializable] public sealed class LiftGammaGain : VolumeComponent { public Vector4 lift = new(1, 1, 1, 0), gamma = new(1, 1, 1, 0), gain = new(1, 1, 1, 0); }
-[Serializable] public sealed class MotionBlur : VolumeComponent { [Range(0, 1)] public float intensity = .5f; [Range(0, .2f)] public float clamp = .05f; internal override void Neutral() => intensity = 0; }
+[Serializable] public sealed class MotionBlur : VolumeComponent { [Range(0, 1)] public float intensity = .5f; [Range(0, .2f)] public float clamp = .05f; [Tooltip("More steps give a smoother smear")] public MotionBlurQuality quality; internal override void Neutral() => intensity = 0; } public enum MotionBlurQuality { Low, Medium, High }
 [Serializable]
 public sealed class PaniniProjection : VolumeComponent
 {

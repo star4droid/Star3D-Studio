@@ -1298,7 +1298,7 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
     }
     fbo = (color = (zb = 0));
     epoch = -1;
-} public bool Create() => true; public bool IsCreated() => fbo != 0; int fbo, color, epoch, w0, h0; public RenderTexture(int w, int h, int depthBits = 24) { width = w; height = h; } internal int Fbo()
+} public bool Create() => true; public bool IsCreated() => fbo != 0; int fbo, color, epoch, w0, h0; public RenderTexture(int w, int h, int depthBits = 24) { width = w; height = h; filterMode = FilterMode.Bilinear; wrapMode = TextureWrapMode.Clamp; } internal int Fbo()
 {
     if (epoch == GL.epoch && w0 == width && h0 == height)
     {
@@ -1332,7 +1332,7 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
     GL.FboTexture(36064, color);
     GL.Rbo(33306, zb, 35056, width, height, 1);
     return fbo;
-} internal override int Handle() { Fbo(); return color; } 
+} internal override int Handle() { Fbo(); var look = (filterMode, wrapModeU, wrapModeV, color); if (look != seen) { seen = look; GL.BindTexture(20, color); int f = filterMode == FilterMode.Point ? 0x2600 : 0x2601; GL.TexParam(0x2801, f); GL.TexParam(0x2800, f); GL.TexParam(0x2802, Side(wrapModeU)); GL.TexParam(0x2803, Side(wrapModeV)); GL.BindTexture(20, 0); } return color; } (FilterMode, TextureWrapMode, TextureWrapMode, int) seen = (FilterMode.Bilinear, TextureWrapMode.Clamp, TextureWrapMode.Clamp, -1); static int Side(TextureWrapMode w) => w switch { TextureWrapMode.Repeat => 0x2901, TextureWrapMode.Mirror => 0x8370, _ => 0x812F };
     private static readonly List<(RenderTexture t, int at)> idle = new List<(RenderTexture, int)>();
 
     private int zb;

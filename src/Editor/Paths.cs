@@ -474,15 +474,14 @@ sealed partial class InspectorPanel {
         }
     }
 
+    /// The kinds of thing that a field by reference may hold.
+    private static Type[] Kinds(Type of) => Types.Every.Concat(of == typeof(VolumeComponent) ? Type.EmptyTypes : of.Assembly.GetTypes()).Where(t => !t.IsAbstract && !t.IsInterface && of.IsAssignableFrom(t) && !typeof(Object).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) != null).Distinct().OrderBy(t => t.Name).ToArray();
+
     private Control RefRow(string label, Slot v)
     {
         StackPanel stackPanel = new StackPanel();
-        Type[] k = (from t in (from t in Types.Every.Concat(v.Type.Assembly.GetTypes())
-                where !t.IsAbstract && !t.IsInterface && v.Type.IsAssignableFrom(t) && !typeof(Object).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) != null
-                select t).Distinct()
-            orderby t.Name
-            select t).ToArray();
-        stackPanel.Children.Add(new Row(Ui.Text(label, 14.0, C.Dim), Pick(() => (v.Get != null) ? Nice(v.Get.GetType().Name) : L.T("None"), (Btn b) =>
+        Type[] k = Kinds(v.Type);
+        stackPanel.Children.Add(new Row(Ui.Text(label, 14.0, C.Dim), Pick(() => (v.Get != null) ? L.T(Nice(v.Get.GetType().Name)) : L.T("None"), (Btn b) =>
         {
             Ui.Menu(b, new MenuItem2[1]
             {
@@ -491,7 +490,7 @@ sealed partial class InspectorPanel {
                     v.Set(null);
                     Build();
                 }, null, v.Get == null)
-            }.Concat(k.Select((Type t) => new MenuItem2(Nice(t.Name), () =>
+            }.Concat(k.Select((Type t) => new MenuItem2(L.T(Nice(t.Name)), () =>
             {
                 v.Set(Activator.CreateInstance(t));
                 Build();
@@ -509,11 +508,12 @@ sealed partial class InspectorPanel {
             {
                 if (!f.Hidden)
                 {
-                    stackPanel2.Children.Add(Make(Label(f, o), new Slot(() => new object[1] { f.Read(o) }, (object x, bool _) =>
+                    Control one = (Make(Label(f, o), new Slot(() => new object[1] { f.Read(o) }, (object x, bool _) =>
                     {
                         f.Write(o, x);
                         v.Set(o);
                     }, f.Type, f, label)));
+                    stackPanel2.Children.Add(o is VolumeComponent && f.Name != "active" ? Ticked(v, o.GetType(), f, one) : one);
                 }
             }
             stackPanel.Children.Add(stackPanel2);

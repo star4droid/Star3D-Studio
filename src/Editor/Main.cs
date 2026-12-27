@@ -615,10 +615,11 @@ sealed class Main : UserControl, IDisposable {
         {
             Publish.Open(this);
         }, "package", Checked: false, EditorState.Playing);
-        array[14] = new MenuItem2(L.T("Quality levels"), () =>
+        array[14] = new MenuItem2(L.T("Quality and picture"), null, "gauge", Checked: false, Off: false, Danger: false, new MenuItem2[2]
         {
-            Publish.Quality(this);
-        }, "gauge");
+            new MenuItem2(L.T("Quality levels"), () => Publish.Quality(this), "gauge"),
+            new MenuItem2(L.T("Renderer features"), () => Settings.Renderer(this), "layers")
+        });
         array[15] = new MenuItem2(L.T("Project settings"), () =>
         {
             Settings.Game(this);

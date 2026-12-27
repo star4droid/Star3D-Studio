@@ -1047,14 +1047,17 @@ public static partial class RenderPipeline {
         }
     }
 
+    /// The camera that stands for the editor's own view, for the passes of scripts.
+    internal static Camera sceneEye;
+
     private static void Buffers(in View v, CameraEvent at, int fbo, int x, int y, int w, int h)
     {
-        if ((object)v.cam == null || v.cam.buffers == null || v.capture)
+        bool flag = Features(in v, at, fbo, x, y, w, h);
+        if (((object)v.cam == null || v.cam.buffers == null || v.capture) && !flag)
         {
             return;
         }
-        bool flag = false;
-        foreach (var (cameraEvent, b) in v.cam.buffers)
+        if (!v.capture && v.cam?.buffers is { } mine) foreach (var (cameraEvent, b) in mine)
         {
             if (cameraEvent == at)
             {
@@ -1072,6 +1075,7 @@ public static partial class RenderPipeline {
             GL.DepthFunc(515);
             GL.DepthMask(at < CameraEvent.BeforeForwardAlpha);
             GL.Enable(3042, at >= CameraEvent.BeforeForwardAlpha);
+            GL.BlendAlpha();
             GL.Enable(2884);
             cur = null;
             serial++;
@@ -2007,7 +2011,11 @@ public static partial class RenderPipeline {
         ssr = screenSpaceReflection != null && screenSpaceReflection.active && screenSpaceReflection.intensity > 0f && GL.HalfTargets;
         cam2 = v.cam;
         bool flag9 = (object)cam2 != null && cam2.antialiasing == AntialiasingMode.TAA && v.frame != 0;
-        bool flag10 = (volumeProfile != null || v.smooth) | flag8 | flag9;
+        if (!v.capture && v.only == null) Rendering.Universal.FeatureRunner.Begin(in v, v.cam ?? (Runtime.isPlaying ? null : sceneEye), (object)v.cam == null, w, h, true, 1); else if (!Rendering.Universal.FeatureRunner.busy) Rendering.Universal.FeatureRunner.Any = false;
+        bool own = Rendering.Universal.FeatureRunner.Any;
+        flag8 |= own && Rendering.Universal.FeatureRunner.Depth;
+        bool flag10 = (volumeProfile != null || v.smooth) | flag8 | flag9 | own;
+        Now = (fbo, x, y, w, h, flag10 && HdrFormat(1) == GL.RGBA16F);
         sceneOn = false;
         int num3 = fbo;
         int num4 = x;
@@ -2265,7 +2273,7 @@ public static partial class RenderPipeline {
         {
             DrawFlares(in v, in vp, w, h);
         }
-        sceneOn = false;
+        sceneOn &= own;
         GL.BlendAlpha();
         if (flag10)
         {
@@ -2297,6 +2305,7 @@ public static partial class RenderPipeline {
         }
         Buffers(in v, CameraEvent.AfterImageEffects, fbo, x, y, w, h);
         Buffers(in v, CameraEvent.AfterEverything, fbo, x, y, w, h);
+        sceneOn = false;
         if (v.show >= 4)
         {
             Wires(in vp);
