@@ -20,7 +20,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
-namespace Star3D.Studio;
+namespace Star3D.Studio; using Array = System.Array;
 
 internal sealed class Senses : Java.Lang.Object, ILocationListener, IJavaObject, IDisposable, IJavaPeerable
 {

@@ -1,5 +1,5 @@
 using Android; using Android.App; using Android.Content; using Android.Content.PM; using Android.Hardware; using Android.OS; using Android.Runtime; using Android.Views; using Star3D.InputSystem; using Star3D.InputSystem.LowLevel; using System; using System.Collections.Generic; using Java.Interop; using Java.Lang;
-namespace Star3D.Studio;
+namespace Star3D.Studio; using Math = System.Math;
 using Axis = Android.Views.Axis; using Sensor = Android.Hardware.Sensor; using InputDevice = Android.Views.InputDevice;
 /// Game controllers, motion sensors, shaking and the microphone question.
 sealed class Hardware : Java.Lang.Object, ISensorEventListener {

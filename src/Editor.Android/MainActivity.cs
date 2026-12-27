@@ -1,5 +1,5 @@
 using Android.App; using Android.Content.PM; using Android.Content.Res; using Android.OS; using Android.Runtime; using Android.Views; using Avalonia; using Avalonia.Android; using Star3D.Editor; using System; using System.IO; using Android.Content; using Android.Net; using Star3D.Video;
-namespace Star3D.Studio;
+namespace Star3D.Studio; using Orientation = Android.Content.Res.Orientation;
 using ScreenOrientation = Android.Content.PM.ScreenOrientation;
 [Android.App.Application]
 public class StudioApplication : AvaloniaAndroidApplication<Star3D.Editor.App> {
@@ -19,7 +19,7 @@ public class MainActivity : AvaloniaMainActivity {
     protected override void OnCreate(Bundle state)
 {
     ((StudioApplication)(object)((Activity)this).Application).Ready();
-    ((AvaloniaActivity)this).OnCreate(state);
+    base.OnCreate(state);
     hard = new Hardware((Activity)(object)this);
     senses = new Senses((Activity)(object)this, () =>
     {
@@ -67,13 +67,13 @@ public class MainActivity : AvaloniaMainActivity {
 }
     public override void OnConfigurationChanged(Configuration c)
 {
-    ((Activity)this).OnConfigurationChanged(c);
+    base.OnConfigurationChanged(c);
     Bars();
     App.TextScale(c.FontScale);
 }
     protected override void OnResume()
 {
-    ((AvaloniaMainActivity)this).OnResume();
+    base.OnResume();
     Bars();
     Installer.Again((Activity)(object)this);
     hard?.Front(yes: true);
@@ -122,7 +122,7 @@ public class MainActivity : AvaloniaMainActivity {
 
     public override void OnWindowFocusChanged(bool on)
     {
-        ((Activity)this).OnWindowFocusChanged(on);
+        base.OnWindowFocusChanged(on);
         if (on)
         {
             Bars();
@@ -131,7 +131,7 @@ public class MainActivity : AvaloniaMainActivity {
 
     public override void OnRequestPermissionsResult(int c, string[] p, Permission[] r)
     {
-        ((AvaloniaActivity)this).OnRequestPermissionsResult(c, p, r);
+        base.OnRequestPermissionsResult(c, p, r);
         senses?.Answer(c, r);
     }
 }
