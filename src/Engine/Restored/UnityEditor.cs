@@ -2278,7 +2278,7 @@ public static partial class AssetDatabase
 
     public static void CreateAsset(Star3D.Object o, string p)
     {
-        o.name = System.IO.Path.GetFileNameWithoutExtension(p);
+        o.name = System.IO.Path.GetFileNameWithoutExtension(p); AssetModificationProcessor.Making(p);
         EditorHost.store?.Invoke(o, p);
         Refresh();
     }
@@ -2288,6 +2288,7 @@ public static partial class AssetDatabase
     public static void RemoveObjectFromAsset(Star3D.Object o) { if (o is not Asset { guid: { } g } a || g.IndexOf("#Sub/") is not (> 0 and var cut) || Assets.Get(g[..cut]) is not ScriptableObject main) return; main.subs.Remove(a); a.guid = null; EditorHost.store?.Invoke(main, null); }
     public static void SaveAssets()
     {
+        EditorUtility.Clean();
     }
 
     public static void SaveAssetIfDirty(Star3D.Object o)
@@ -2312,12 +2313,13 @@ public static partial class AssetDatabase
 
     public static void WriteImportSettingsIfDirty(string p)
     {
+        AssetImporter.GetAtPath(p)?.Save();
     }
 
     private static void Move_(string a, string b, bool copy)
     {
         string text = EditorHost.full(a);
-        string text2 = EditorHost.full(b);
+        string text2 = EditorHost.full(b); if (!copy && !AssetModificationProcessor.Moving(a, b)) throw new IOException("A script of the project does not let this file move");
         Directory.CreateDirectory(Path.GetDirectoryName(text2));
         if (copy)
         {
@@ -2375,7 +2377,7 @@ public static partial class AssetDatabase
 
     public static bool DeleteAsset(string p)
     {
-        string text = EditorHost.full(p);
+        string text = EditorHost.full(p); if ((File.Exists(text) || Directory.Exists(text)) && !AssetModificationProcessor.Deleting(p)) { Refresh(); return !File.Exists(text) && !Directory.Exists(text); }
         if (Directory.Exists(text))
         {
             Directory.Delete(text, recursive: true);
@@ -2398,7 +2400,7 @@ public static partial class AssetDatabase
 
     public static bool MoveAssetToTrash(string p)
     {
-        return DeleteAsset(p);
+        if (EditorHost.trash == null) return DeleteAsset(p); var f = EditorHost.full(p); if (!File.Exists(f) && !Directory.Exists(f)) return false; EditorHost.trash(p); return !File.Exists(f) && !Directory.Exists(f);
     }
 
     public static string GenerateUniqueAssetPath(string p)
@@ -2573,6 +2575,7 @@ public static partial class EditorUtility
 {
     public static void SetDirty(Star3D.Object o)
     {
+        Dirt(o);
         EditorHost.store?.Invoke(o, null);
         EditorHost.dirty?.Invoke();
     }
@@ -4094,10 +4097,12 @@ public static partial class EditorApplication
 
     public static void RepaintHierarchyWindow()
     {
+        EditorHost.rows?.Invoke(false);
     }
 
     public static void RepaintProjectWindow()
     {
+        EditorHost.rows?.Invoke(true);
     }
 
     public static void QueuePlayerLoopUpdate()
@@ -4518,7 +4523,7 @@ public static partial class EditorHost
 
     public static Action<string, Action> change;
 
-    public static Action<Star3D.Object, string> store;
+    public static Action<Star3D.Object, string> store; public static Action<string> trash; public static Action<bool> rows;
 
     public static Action<GameObject, string> prefab;
 

@@ -1,0 +1,8 @@
+using System; using System.Collections.Generic; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Interactivity; using UnityEditor;
+namespace Star3D.Editor; using Grid = Avalonia.Controls.Grid;
+/// What scripts draw on the rows of the hierarchy and on the project's files (hierarchyWindowItemOnGUI, projectWindowItemOnGUI).
+static class RowGui {
+    static void On(Control row, Panel where, Main main, Action<Star3D.Rect> gui, Action<FreeView> place) { var form = new Form(); var cells = new Dictionary<string, Form.Cell>(); FormView maker = null; FreeView v = null; v = new FreeView(main, form, () => gui(new Star3D.Rect(0, 0, (float)v.Bounds.Width, (float)v.Bounds.Height)), L.T("Hierarchy"), null, cells, (c, take) => (maker ??= new FormView(main, main.Insp, form, cells, main.View)).One(c, take)) { Over = true, Row = true, Margin = default }; place(v); where.Children.Add(v); row.AddHandler(InputElement.PointerPressedEvent, (_, e) => { if (v.Try(e)) e.Handled = true; }, RoutingStrategies.Tunnel); }
+    public static void Hierarchy(Btn row, Grid g, Main main, GameObject o) { if (EditorApplication.hierarchyWindowItemOnGUI == null) return; int id = o.GetInstanceID(); On(row, g, main, r => EditorApplication.hierarchyWindowItemOnGUI?.Invoke(id, r), v => { Grid.SetColumn(v, 2); }); }
+    public static Control File(Btn tile, Control what, Main main, string f) { if (EditorApplication.projectWindowItemOnGUI == null) return what; var guid = Project.Current.GuidOf(f) ?? ""; var g = new Panel(); g.Children.Add(what); On(tile, g, main, r => EditorApplication.projectWindowItemOnGUI?.Invoke(guid, r), _ => { }); return g; }
+}

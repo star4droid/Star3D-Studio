@@ -260,6 +260,10 @@ static class Publish {
     }, c); try { UnityEditor.Build.BuildSteps.After(done.file, new FileInfo(done.file).Length, clock.Elapsed); } catch (Exception e) { Star3D.Debug.LogException(e.InnerException ?? e); } return done;
 }
     static Stream Seek(Func<Stream> f, string name) { var s = f(); if (s.CanSeek) return s; var to = Path.Combine(Work, name); using (s) using (var o = File.Create(to)) s.CopyTo(o); return File.OpenRead(to); }
+    /// The permissions that the scripts of the game need, found by what they use, as Unity does.
+    public static HashSet<string> Asked() { var r = new HashSet<string>(); const string A = "android.permission."; foreach (var f in Project.Current.AllFiles) { if (!f.EndsWith(".cs") || ("/" + f).Contains("/Editor/")) continue; string t; try { t = File.ReadAllText(Project.Current.Full(f)); } catch (IOException) { continue; } t = System.Text.RegularExpressions.Regex.Replace(t, @"//[^\n]*|/\*.*?\*/", "", System.Text.RegularExpressions.RegexOptions.Singleline); void If(string what, params string[] p) { if (System.Text.RegularExpressions.Regex.IsMatch(t, what)) foreach (var x in p) r.Add(A + x); }
+        If(@"\bMicrophone\s*\.\s*Start\b|\bPermission\s*\.\s*Microphone\b|UserAuthorization\s*\.\s*Microphone", "RECORD_AUDIO"); If(@"\bnew\s+WebCamTexture\b|\bPermission\s*\.\s*Camera\b|UserAuthorization\s*\.\s*WebCam", "CAMERA"); If(@"\bInput\s*\.\s*location\b|\bPermission\s*\.\s*FineLocation\b", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"); If(@"\bPermission\s*\.\s*CoarseLocation\b", "ACCESS_COARSE_LOCATION"); If(@"\bHandheld\s*\.\s*Vibrate\b", "VIBRATE"); If(@"\bUnityWebRequest\b|\bNetworkManager\b|\bSystem\.Net\b|\bnew\s+(HttpClient|TcpClient|UdpClient|ClientWebSocket)\b", "INTERNET", "ACCESS_NETWORK_STATE");
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(t, "\"(android\\.permission\\.[A-Z_]+)\"")) r.Add(m.Groups[1].Value); } return r; }
     private static AppInfo Info()
 {
     List<string> list = new List<string>();
@@ -292,6 +296,7 @@ static class Publish {
         list.Add("android.permission.ACCESS_FINE_LOCATION");
         list.Add("android.permission.ACCESS_COARSE_LOCATION");
     }
+    foreach (var p in Asked()) if (!list.Contains(p)) list.Add(p);
     string packageName = P.packageName;
     string productName = P.productName;
     string version = P.version;

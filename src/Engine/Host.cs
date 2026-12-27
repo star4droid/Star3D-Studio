@@ -16,6 +16,11 @@ public static class Host { public static Action<string> openUrl; public static A
     public static Func<string, bool> allowed;
 
     public static Action<string, Action<bool>> ask;
+
+    /// True when the phone wants the reason for a permission to be explained before it is asked for again.
+    public static Func<string, bool> explain;
+
+    public static Action<bool> steady;
 }
 public static partial class Application {
     public static bool isPlaying { get; internal set; } public static bool isEditor { get; set; } public static bool isFocused { get; internal set; } = true; public static bool isMobilePlatform => OperatingSystem.IsAndroid(); public static bool runInBackground { get; set; } public static RuntimePlatform platform => OperatingSystem.IsAndroid() ? RuntimePlatform.Android : OperatingSystem.IsWindows() ? RuntimePlatform.WindowsPlayer : RuntimePlatform.LinuxPlayer;
@@ -234,7 +239,8 @@ public static partial class Resources {
     static Object As(string rel, Type t) { var a = Assets.Get(GameFiles.Current.GuidOf(rel), t); if (a == null) return null; if (a is PrefabAsset p && t != typeof(PrefabAsset)) return typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : t.IsAssignableFrom(typeof(GameObject)) ? p.Root : null; if (t == typeof(Sprite) && a is Texture2D x) return x.sprites.FirstOrDefault(); return t.IsInstanceOfType(a) ? a : null; }
     public static Object Load(string path, Type t) { path = path.Trim('/'); foreach (var f in GameFiles.Current?.All.ToArray() ?? []) if (Key(f) == path && As(f, t) is { } o) return o; return null; } public static Object Load(string path) => Load(path, typeof(Object)); public static T Load<T>(string path) where T : Object => Load(path, typeof(T)) as T;
     public static T[] LoadAll<T>(string path) where T : Object { path = path.Trim('/'); var l = new List<T>(); foreach (var f in GameFiles.Current?.All.ToArray() ?? []) if (Key(f) is { } k && (path == "" || k == path || k.StartsWith(path + "/"))) { if (typeof(T) == typeof(Sprite) && Assets.Get(GameFiles.Current.GuidOf(f)) is Texture2D x) l.AddRange(x.sprites.Cast<T>()); else if (As(f, typeof(T)) is T o) l.Add(o); } return l.ToArray(); }
-    public static ResourceRequest LoadAsync<T>(string path) where T : Object { var r = new ResourceRequest(); Host.Post(() => { r.asset = Load<T>(path); r.Finish(); }); return r; } public static AsyncOperation UnloadUnusedAssets() { var r = new AsyncOperation(); r.Finish(); return r; } public static void UnloadAsset(Object o) { } 
+    public static ResourceRequest LoadAsync<T>(string path) where T : Object { var r = new ResourceRequest(); Host.Post(() => { r.asset = Load<T>(path); r.Finish(); }); return r; } public static AsyncOperation UnloadUnusedAssets() { var r = new AsyncOperation(); r.Finish(); return r; } /// Frees a file of the project that was loaded; it is read again when something asks for it.
+    public static void UnloadAsset(Object o) { if (o is GameObject or Component) throw new ArgumentException("UnloadAsset may only be used on individual assets and can not be used on GameObject's / Components / AssetBundles"); if (o is Asset { guid: { } g } && !g.Contains('#')) Assets.Forget(g); } 
     public static T[] FindObjectsOfTypeAll<T>() where T : Object
     {
         List<T> list = new List<T>();

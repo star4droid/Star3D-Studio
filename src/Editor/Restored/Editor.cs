@@ -2553,7 +2553,7 @@ internal static class Scripted
             EditorState.Touch();
             m.View.Redraw();
         };
-        EditorHost.show = (EditorWindow w) =>
+        EditorHost.sendEvent = FormView.Sent; EditorHost.show = (EditorWindow w) =>
         {
             Dispatcher.UIThread.Post(() =>
             {
@@ -3148,7 +3148,7 @@ internal sealed partial class FormView : UserControl
 
     public FormView(Main m, InspectorPanel i, Action gui, string label, bool scene = true, UnityEditor.EditorWindow window = null)
     {
-        this.window = window;
+        this.window = window; if (window != null) shown.AddOrUpdate(window, this);
         main = m;
         insp = i;
         this.gui = gui;
@@ -3165,6 +3165,10 @@ internal sealed partial class FormView : UserControl
         };
         Show();
     }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EditorWindow, FormView> shown = new();
+    /// Gives an event that a script made to a window, as if a finger or a key had made it.
+    public static bool Sent(EditorWindow w, Star3D.Event e) { if (!shown.TryGetValue(w, out var v)) return false; if (v.free == null) v.GoFree(); return v.free.Take(e); }
 
     public void Show()
     {

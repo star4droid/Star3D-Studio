@@ -231,7 +231,7 @@ internal sealed class Senses : Java.Lang.Object, ILocationListener, IJavaObject,
         act = a;
         AndroidJavaObject.bridge = new JavaCalls(a);
         Host.allowed = (string p) => a.CheckSelfPermission(p) == Permission.Granted;
-        Host.ask = Ask;
+        Host.ask = Ask; Host.explain = p => a.ShouldShowRequestPermissionRationale(p); Host.steady = on => a.RunOnUiThread(() => { if (a.GetSystemService(Context.PowerService) is PowerManager { IsSustainedPerformanceModeSupported: true }) a.Window.SetSustainedPerformanceMode(on); });
         LocationService.start = Begin;
         LocationService.stop = End;
         Host.brightness = (float v) =>
