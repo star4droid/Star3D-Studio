@@ -1,5 +1,6 @@
 using Star3D.EventSystems; using Star3D.Events; using System; using System.Collections.Generic;
 namespace Star3D {
+    [Flags] public enum AdditionalCanvasShaderChannels { None = 0, TexCoord1 = 1, TexCoord2 = 2, TexCoord3 = 4, [Obsolete("Canvases are flat and have no light")] Normal = 8, [Obsolete("Canvases are flat and have no light")] Tangent = 16 }
     public struct UIVertex { public Vector3 position, normal; public Vector4 tangent; public Color32 color; /// x and y say where in the picture; z is 0 for pictures and more for letters; w is the page of letters.
         public Vector4 uv0; public Vector4 uv1, uv2, uv3; public static UIVertex simpleVert => new() { color = new(255, 255, 255, 255), normal = Vector3.back }; }
     public interface ICanvasRaycastFilter { bool IsRaycastLocationValid(Vector2 p, Camera c); }
@@ -69,6 +70,8 @@ public abstract class BaseMeshEffect : UIBehaviour, IMeshModifier { protected Gr
 /// A copy of the graphic behind it, moved to one side.
 public class Shadow : BaseMeshEffect { Color c = new(0, 0, 0, .5f); Vector2 d = new(1, -1); bool a = true; [Show] public Color effectColor { get => c; set { c = value; Changed(); } } [Show] public Vector2 effectDistance { get => d; set { d = value; Changed(); } } [Show] public bool useGraphicAlpha { get => a; set { a = value; Changed(); } }
     protected void Copy(VertexHelper h, int verts, int[] ix, List<int> front, float x, float y) { int b = h.vert.Count; for (int i = 0; i < verts; i++) { var v = h.vert[i]; v.position += new Vector3(x, y); Color32 k = c; if (a) k.a = (byte)(k.a * v.color.a / 255); v.color = k; h.vert.Add(v); } foreach (int i in ix) front.Add(b + i); } public override void ModifyMesh(VertexHelper h) { int n = h.vert.Count; var ix = h.idx.ToArray(); var f = new List<int>(); Make(h, n, ix, f); h.idx.Clear(); h.idx.AddRange(f); h.idx.AddRange(ix); } private protected virtual void Make(VertexHelper h, int n, int[] ix, List<int> f) => Copy(h, n, ix, f, d.x, d.y); }
+/// Gives shaders the place of each corner as uv1.
+public class PositionAsUV1 : BaseMeshEffect { public override void ModifyMesh(VertexHelper h) { for (int i = 0; i < h.vert.Count; i++) { var v = h.vert[i]; v.uv1 = new(v.position.x, v.position.y, 0, 0); h.vert[i] = v; } } }
 /// Four copies around the graphic.
 public class Outline : Shadow { private protected override void Make(VertexHelper h, int n, int[] ix, List<int> f) { var d = effectDistance; Copy(h, n, ix, f, d.x, d.y); Copy(h, n, ix, f, d.x, -d.y); Copy(h, n, ix, f, -d.x, d.y); Copy(h, n, ix, f, -d.x, -d.y); } }
 /// Children show only where this graphic does.

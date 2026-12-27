@@ -15,6 +15,7 @@ public sealed class NodeKind { public string Name, Group, Code, Note; public (st
         Input|Vector 4||Out:4|{Out} = {v0};
         Input|Color||Out:4,RGB:3|{Out} = vec4(s3Lin({v0}.rgb), {v0}.a); {RGB} = {Out}.rgb;
         Input|UV||Out:2|{Out} = uv;
+        Input|UV Channels||UV0:4,UV1:4,UV2:4,UV3:4|{UV0} = uv0; {UV1} = uv1; {UV2} = uv2; {UV3} = uv3;
         Input|Time||Time:1,Sine:1,Cosine:1,Smooth Delta:1|{Time} = uTime.x; {Sine} = uTime.y; {Cosine} = uTime.z; {Smooth Delta} = uTime.w;
         Input|Position||World:3|{World} = GWORLD;
         Input|Object Position||Out:3|{Out} = GOBJECT;|v

@@ -3,7 +3,7 @@ namespace Star3D;
 public sealed class Mesh : Asset {
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Vert { public Vector3 p, n; public Vector4 t; public Vector2 uv; public Color c; }
     Vector3[] v = [], n = []; Vector2[] uvs = [], uv2s = []; Vector4[] tan = []; Color[] col = []; readonly List<int[]> subs = new() { Array.Empty<int>() }; int vao, vbo, ebo, uvbo2, epoch, stamp = 1, sent; int[] first = [0], count = [0]; public Bounds bounds { get; set; }
-    public Vector3[] vertices { get => v; set { v = value ?? []; stamp++; if (bounds.extents == Vector3.zero) RecalculateBounds(); } } public Vector3[] normals { get => n; set { n = value ?? []; stamp++; } } public Vector2[] uv { get => uvs; set { uvs = value ?? []; stamp++; } } public Vector2[] uv2 { get => uv2s; set { uv2s = value ?? []; stamp++; } } public Vector4[] tangents { get => tan; set { tan = value ?? []; stamp++; } } public Color[] colors { get => col; set { col = value ?? []; stamp++; } } public int[] triangles { get => subs.SelectMany(s => s).ToArray(); set { subs.Clear(); subs.Add(value ?? []); stamp++; RecalculateBounds(); } } public int vertexCount => v.Length; public int subMeshCount { get => subs.Count; set { while (subs.Count < value) subs.Add([]); while (subs.Count > Math.Max(1, value)) subs.RemoveAt(subs.Count - 1); stamp++; } } public void SetTriangles(int[] t, int s) { if (s >= subs.Count) subMeshCount = s + 1; subs[s] = t; stamp++; RecalculateBounds(); } public void SetTriangles(List<int> t, int s) => SetTriangles(t.ToArray(), s); public int[] GetTriangles(int s) => subs[s]; public void SetVertices(List<Vector3> l) => vertices = l.ToArray(); public void SetNormals(List<Vector3> l) => normals = l.ToArray(); public void SetUVs(int ch, List<Vector2> l) { if (ch == 0) uv = l.ToArray(); else uv2 = l.ToArray(); } public void Clear() { v = []; n = []; uvs = []; uv2s = []; tan = []; col = []; subs.Clear(); subs.Add([]); stamp++; bounds = default; }
+    public Vector3[] vertices { get => v; set { v = value ?? []; stamp++; if (bounds.extents == Vector3.zero) RecalculateBounds(); } } public Vector3[] normals { get => n; set { n = value ?? []; stamp++; } } public Vector2[] uv { get => uvs; set { uvs = value ?? []; stamp++; } } public Vector2[] uv2 { get => uv2s; set { uv2s = value ?? []; stamp++; } } public Vector4[] tangents { get => tan; set { tan = value ?? []; stamp++; } } public Color[] colors { get => col; set { col = value ?? []; stamp++; } } public int[] triangles { get => subs.SelectMany(s => s).ToArray(); set { subs.Clear(); subs.Add(value ?? []); stamp++; RecalculateBounds(); } } public int vertexCount => v.Length; public int subMeshCount { get => subs.Count; set { while (subs.Count < value) subs.Add([]); while (subs.Count > Math.Max(1, value)) subs.RemoveAt(subs.Count - 1); stamp++; } } public void SetTriangles(int[] t, int s) { if (s >= subs.Count) subMeshCount = s + 1; subs[s] = t; stamp++; RecalculateBounds(); } public void SetTriangles(List<int> t, int s) => SetTriangles(t.ToArray(), s); public int[] GetTriangles(int s) => subs[s]; public void SetVertices(List<Vector3> l) => vertices = l.ToArray(); public void SetNormals(List<Vector3> l) => normals = l.ToArray(); public void SetUVs(int ch, List<Vector2> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector2[] l) { if (ch < 0 || ch > 7) throw new ArgumentOutOfRangeException(nameof(ch), "Channels go from 0 to 7"); xs[ch] = ch > 1 ? Array.ConvertAll(l, u => new Vector4(u.x, u.y, 0, 0)) : null; if (ch == 0) uv = l; else if (ch == 1) uv2 = l; stamp++; } public void SetUVs(int ch, List<Vector3> l) => SetUVs(ch, l.ConvertAll(u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, Vector3[] l) => SetUVs(ch, Array.ConvertAll(l, u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, List<Vector4> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector4[] l) { SetUVs(ch, Array.ConvertAll(l, u => new Vector2(u.x, u.y))); xs[ch] = l; } readonly Vector4[][] xs = new Vector4[8][]; readonly int[] xbo = new int[4]; Vector2[] Far(int ch) => xs[ch] is { } a ? Array.ConvertAll(a, u => new Vector2(u.x, u.y)) : []; public Vector2[] uv3 { get => Far(2); set => SetUVs(2, value ?? []); } public Vector2[] uv4 { get => Far(3); set => SetUVs(3, value ?? []); } public Vector2[] uv5 { get => Far(4); set => SetUVs(4, value ?? []); } public Vector2[] uv6 { get => Far(5); set => SetUVs(5, value ?? []); } public Vector2[] uv7 { get => Far(6); set => SetUVs(6, value ?? []); } public Vector2[] uv8 { get => Far(7); set => SetUVs(7, value ?? []); } public void GetUVs(int ch, List<Vector4> l) { l.Clear(); if (xs[ch] is { } a) l.AddRange(a); else l.AddRange((ch == 0 ? uvs : ch == 1 ? uv2s : []).Select(u => new Vector4(u.x, u.y, 0, 0))); } public void GetUVs(int ch, List<Vector3> l) { var a = new List<Vector4>(); GetUVs(ch, a); l.Clear(); l.AddRange(a.Select(u => (Vector3)u)); } public void Clear() { v = []; n = []; uvs = []; uv2s = []; Array.Clear(xs); tan = []; col = []; subs.Clear(); subs.Add([]); stamp++; bounds = default; }
     public void RecalculateBounds() { if (v.Length == 0) { bounds = default; return; } Vector3 a = v[0], b = v[0]; foreach (var p in v) { a = Vector3.Min(a, p); b = Vector3.Max(b, p); } var r = new Bounds(); r.SetMinMax(a, b); bounds = r; }
     public void RecalculateNormals() { var r = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { var f = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]); r[t[i]] += f; r[t[i + 1]] += f; r[t[i + 2]] += f; } for (int i = 0; i < r.Length; i++) r[i] = r[i].normalized; normals = r; }
     public void RecalculateTangents() { if (uvs.Length != v.Length || n.Length != v.Length) return; var a = new Vector3[v.Length]; var b = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { int x = t[i], y = t[i + 1], z = t[i + 2]; Vector3 e1 = v[y] - v[x], e2 = v[z] - v[x]; Vector2 d1 = uvs[y] - uvs[x], d2 = uvs[z] - uvs[x]; float r = d1.x * d2.y - d2.x * d1.y; if (MathF.Abs(r) < 1E-12f) continue; r = 1 / r; var s = (e1 * d2.y - e2 * d1.y) * r; var q = (e2 * d1.x - e1 * d2.x) * r; a[x] += s; a[y] += s; a[z] += s; b[x] += q; b[y] += q; b[z] += q; } var o = new Vector4[v.Length]; for (int i = 0; i < o.Length; i++) { var t = (a[i] - n[i] * Vector3.Dot(n[i], a[i])).normalized; if (t == Vector3.zero) t = Vector3.Cross(n[i], MathF.Abs(n[i].y) < .9f ? Vector3.up : Vector3.right).normalized; o[i] = new(t.x, t.y, t.z, Vector3.Dot(Vector3.Cross(n[i], t), b[i]) < 0 ? -1 : 1); } tangents = o; }
@@ -84,6 +84,31 @@ public sealed class Mesh : Asset {
             GL.Data(34962, uv2s, 35044);
             GL.Attrib(7, 2, 5126, norm: false, 8, 0);
         }
+        if (flag)
+        {
+            Array.Clear(xbo);
+        }
+        for (int k = 0; k < 4; k++)
+        {
+            Vector4[] row = xs[k];
+            if (row == null && k == 1 && uv2s.Length == v.Length)
+            {
+                GL.Attrib(13, 2, 5126, norm: false, 8, 0);
+                continue;
+            }
+            if (row == null || row.Length != v.Length)
+            {
+                GL.AttribOff(12 + k);
+                continue;
+            }
+            if (xbo[k] == 0)
+            {
+                xbo[k] = GL.NewBuffer();
+            }
+            GL.BindBuffer(34962, xbo[k]);
+            GL.Data(34962, row, 35044);
+            GL.Attrib(12 + k, 4, 5126, norm: false, 16, 0);
+        }
         List<int> list = new List<int>();
         first = new int[subs.Count];
         count = new int[subs.Count];
@@ -132,37 +157,9 @@ public sealed class Mesh : Asset {
 
     private int[][] thin = Array.Empty<int[]>();
 
-    private Vector2[] u3 = Array.Empty<Vector2>();
-
-    private Vector2[] u4 = Array.Empty<Vector2>();
-
     public bool isReadable => true;
 
     public IndexFormat indexFormat { get; set; } = IndexFormat.UInt32;
-
-    public Vector2[] uv3
-    {
-        get
-        {
-            return u3;
-        }
-        set
-        {
-            u3 = value ?? Array.Empty<Vector2>();
-        }
-    }
-
-    public Vector2[] uv4
-    {
-        get
-        {
-            return u4;
-        }
-        set
-        {
-            u4 = value ?? Array.Empty<Vector2>();
-        }
-    }
 
     public Color32[] colors32
     {
@@ -320,18 +317,6 @@ public sealed class Mesh : Asset {
         normals = a;
     }
 
-    public void SetUVs(int ch, Vector2[] a)
-    {
-        if (ch == 0)
-        {
-            uv = a;
-        }
-        else
-        {
-            uv2 = a;
-        }
-    }
-
     public void GetVertices(List<Vector3> l)
     {
         l.Clear();
@@ -347,7 +332,7 @@ public sealed class Mesh : Asset {
     public void GetUVs(int ch, List<Vector2> l)
     {
         l.Clear();
-        l.AddRange((ch == 0) ? uvs : uv2s);
+        l.AddRange(ch == 0 ? uvs : ch == 1 ? uv2s : Far(ch));
     }
 
     public void SetColors(List<Color32> l)

@@ -1519,7 +1519,7 @@ sealed partial class InspectorPanel : UserControl {
                 bool flags = t.IsDefined(typeof(FlagsAttribute), inherit: false);
                 return R(Pick(() => (!v.Mixed) ? EnumName(t, v.Get) : "—", (Btn anchor) =>
                 {
-                    Ui.Menu(anchor, (from object x in Enum.GetValues(t).Cast<object>().Distinct()
+                    Ui.Menu(anchor, (from object x in Enum.GetNames(t).Where(n => !t.GetField(n)!.IsDefined(typeof(ObsoleteAttribute), false)).Select(n => Enum.Parse(t, n)).Distinct()
                         select new MenuItem2(EnumName(t, x), () =>
                         {
                             v.Set(flags ? Enum.ToObject(t, Convert.ToInt64(v.Get) ^ Convert.ToInt64(x)) : x);
