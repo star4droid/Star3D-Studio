@@ -168,6 +168,7 @@ sealed class CodePage : UserControl {
     }
 }
     static readonly string[] words = "s.albedo s.alpha s.normal s.bumped s.metallic s.smoothness s.occlusion s.emission s.cutoff uv worldPos worldNormal viewDir vertexColor time screenUV eyeDistance sunDir position normal color objectToWorld sceneDepth sceneColor pixelDepth simpleNoise gradientNoise voronoi hsvToRgb rgbToHsv unpackNormal blendNormals rotateUV texture mix clamp smoothstep step fract floor ceil mod pow sqrt abs min max dot cross normalize length distance reflect sin cos tan atan exp log vec2 vec3 vec4 float int bool if else for return property surface vertex kind opaque cutout transparent additive unlit range".Split(' ');
+    static readonly string[] unity = "Shader Properties SubShader Pass Tags Cull ZWrite ZTest Blend BlendOp ColorMask Offset Stencil Fallback GrabPass UsePass CGPROGRAM ENDCG HLSLPROGRAM ENDHLSL CGINCLUDE HLSLINCLUDE float float2 float3 float4 half half2 half3 half4 fixed fixed4 int bool sampler2D samplerCUBE float4x4 float3x3 struct return if else for void inout tex2D tex2Dlod tex2Dproj texCUBE lerp saturate frac dot cross normalize length distance reflect refract pow sqrt abs min max clamp smoothstep step sin cos tan atan2 fmod floor ceil round clip ddx ddy fwidth mul transpose UnityObjectToClipPos UnityObjectToWorldNormal UnityObjectToWorldDir UnityWorldSpaceViewDir UnityWorldSpaceLightDir ObjSpaceViewDir TRANSFORM_TEX UnpackNormal ComputeScreenPos ComputeGrabScreenPos LinearEyeDepth Linear01Depth SAMPLE_DEPTH_TEXTURE ShadeSH9 UNITY_FOG_COORDS UNITY_TRANSFER_FOG UNITY_APPLY_FOG SHADOW_COORDS TRANSFER_SHADOW SHADOW_ATTENUATION UNITY_LIGHT_ATTENUATION UNITY_INITIALIZE_OUTPUT unity_ObjectToWorld unity_WorldToObject UNITY_MATRIX_MVP UNITY_MATRIX_V UNITY_MATRIX_P UNITY_MATRIX_VP _Time _SinTime _CosTime _WorldSpaceCameraPos _WorldSpaceLightPos0 _LightColor0 _ScreenParams _ProjectionParams _CameraDepthTexture appdata_base appdata_tan appdata_full appdata_img v2f_img vert_img SV_POSITION SV_Target POSITION NORMAL TANGENT COLOR TEXCOORD0 TEXCOORD1 SurfaceOutput SurfaceOutputStandard SurfaceOutputStandardSpecular Input uv_MainTex worldPos worldNormal viewDir screenPos Albedo Normal Emission Metallic Smoothness Occlusion Alpha TransformObjectToHClip TransformObjectToWorld TransformObjectToWorldNormal GetVertexPositionInputs GetVertexNormalInputs GetMainLight GetAdditionalLight GetAdditionalLightsCount SAMPLE_TEXTURE2D TEXTURE2D SAMPLER CBUFFER_START CBUFFER_END UniversalFragmentPBR UniversalFragmentBlinnPhong SampleSH MixFog".Split(' ');
     private async void Check()
 {
     if (Sheet)
@@ -251,7 +252,7 @@ sealed class CodePage : UserControl {
             string text2 = t;
             int num = start;
             string w2 = text2.Substring(num, at - num);
-            list = ((w2 == "") ? new List<Suggestion>() : (from q in words.Concat(probe?.properties.Select((ShaderProperty q) => q.name) ?? Array.Empty<string>())
+            list = ((w2 == "") ? new List<Suggestion>() : (from q in (probe?.Unity != null ? unity : words).Concat(probe?.properties.Select((ShaderProperty q) => q.name) ?? Array.Empty<string>())
                 where q.StartsWith(w2, StringComparison.OrdinalIgnoreCase)
                 select new Suggestion(q, "", "Method", 0)).ToList());
         }

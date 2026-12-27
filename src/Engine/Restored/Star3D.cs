@@ -3434,7 +3434,7 @@ public static partial class Graphics
 
     public static void Blit(Texture src, RenderTexture dst, Material m, int pass = -1)
     {
-        RenderPipeline.Copy(src, dst ?? RenderTexture.active, m, new Vector4(1f, 1f, 0f));
+        RenderPipeline.Copy(src, dst ?? RenderTexture.active, m, new Vector4(1f, 1f, 0f), pass);
     }
 
     public static void Blit(Texture src, Material m, int pass = -1)

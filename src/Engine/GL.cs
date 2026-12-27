@@ -37,6 +37,7 @@ public static unsafe partial class GL {
     attribDivisor = (delegate* unmanaged<int, int, void>)G("VertexAttribDivisor");
     viewport = (delegate* unmanaged<int, int, int, int, void>)G("Viewport");
     scissor = (delegate* unmanaged<int, int, int, int, void>)G("Scissor");
+    try { blendEqSep = (delegate* unmanaged<int, int, void>)G("BlendEquationSeparate"); stencilMask = (delegate* unmanaged<int, void>)G("StencilMask"); } catch (Exception) { }
     blendSep = (delegate* unmanaged<int, int, int, int, void>)G("BlendFuncSeparate");
     clear = (delegate* unmanaged<int, void>)G("Clear");
     clearColor = (delegate* unmanaged<float, float, float, float, void>)G("ClearColor");
@@ -649,6 +650,7 @@ public static unsafe partial class GL {
         drawElementsInst(mode, n, 5125, off, count);
     }
 
+    static delegate* unmanaged<int, int, void> blendEqSep; static delegate* unmanaged<int, void> stencilMask; internal static void BlendParts(int a, int b, int c, int d) => blendSep(a, b, c, d); internal static void BlendOps(int a, int b) { if (blendEqSep != null) blendEqSep(a, b); } internal static void StencilMask(int m) { if (stencilMask != null) stencilMask(m); } internal static void ColorMask(bool r, bool g, bool b, bool a) => colorMask(r ? (byte)1 : (byte)0, g ? (byte)1 : (byte)0, b ? (byte)1 : (byte)0, a ? (byte)1 : (byte)0);
     internal unsafe static void BlendOne()
     {
         blendSep(1, 1, 0, 1);

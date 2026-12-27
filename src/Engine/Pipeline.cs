@@ -168,7 +168,7 @@ public static partial class RenderPipeline {
     {
         if ((object)decal == null && (object)fx == null && (object)canvas == null && !Flat)
         {
-            return mat.surface >= SurfaceType.Transparent;
+            return mat.surface >= SurfaceType.Transparent || mat.renderQueue > 2500 && mat.customShader is { lab: not null };
         }
         return true;
     }
@@ -521,7 +521,7 @@ public static partial class RenderPipeline {
     static (int, int) DepthPicture(int size, int unit) { int t = GL.NewTexture(); GL.BindTexture(unit, t); GL.TexImage(0, GL.DEPTH24, size, size, GL.DEPTH_COMP, GL.UINT, default); GL.TexParam(0x2801, 0x2601); GL.TexParam(0x2800, 0x2601); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); GL.TexParam(0x884C, 0x884E); GL.TexParam(0x884D, 0x203); int f = GL.NewFbo(); GL.BindFbo(f); GL.FboTexture(GL.DEPTH_ATT, t); GL.NoColor(); GL.Clear(Color.black, false); return (t, f); }
     static bool DepthState(int size) { GL.Enable(GL.SCISSOR, false); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Viewport(0, 0, size, size); GL.Clear(Color.black, false); if (!depth.Use()) return false; GL.Set(depth["uTex"], 0); GL.Set(depth["uBones"], 5); GL.BindTexture(5, BoneTex()); GL.Enable(GL.POLY_OFFSET); GL.PolygonOffset(1.5f, 2); GL.Enable(GL.CULL, false); casters.Sort(static (a, b) => { int c = a.bone.CompareTo(b.bone); if (c != 0) return c; c = a.mesh.GetInstanceID().CompareTo(b.mesh.GetInstanceID()); if (c != 0) return c; c = a.sub.CompareTo(b.sub); return c != 0 ? c : a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); }); return true; }
     static void Cast(in Matrix4x4 m) { GL.Set(depth["uVP"], m); Frustum(m);
-            for (int i = 0; i < casters.Count;) { var it = casters[i]; batch.Clear(); int j = i; while (j < casters.Count && casters[j].mesh == it.mesh && casters[j].sub == it.sub && casters[j].mat == it.mat && casters[j].bone == it.bone && (it.bone < 0 || j == i) && batch.Count < 1023) { if (Inside(casters[j].b)) batch.Add(casters[j].m); j++; } i = j; if (batch.Count == 0 || !it.mesh.Bind()) continue; if (it.mat.customShader is { } cs && cs != null && cs.Caster(it.mat.surface == SurfaceType.Cutout) is { } dp && dp.Use()) { GL.Set(dp["uVP"], m); GL.Set(dp["uTime"], Clock()); GL.Set(dp["uBones"], 5); GL.Set(dp["uBone"], it.bone); GL.Set(dp["uPbr"], new Vector4(it.mat.metallic, it.mat.smoothness, it.mat.cutoff, it.mat.normalScale)); GL.Set(dp["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); cs.Feed(dp, it.mat); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.shadowBatches++; depth.Use(); continue; } GL.Set(depth["uBone"], it.bone); bool cut = it.mat.surface == SurfaceType.Cutout; GL.Set(depth["uCut"], cut ? new Vector2(it.mat.cutoff, it.mat.color.a) : Vector2.zero); GL.Set(depth["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); if (cut) Texture(0, it.mat.mainTexture, Texture2D.whiteTexture); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.shadowBatches++; } }
+            for (int i = 0; i < casters.Count;) { var it = casters[i]; batch.Clear(); int j = i; while (j < casters.Count && casters[j].mesh == it.mesh && casters[j].sub == it.sub && casters[j].mat == it.mat && casters[j].bone == it.bone && (it.bone < 0 || j == i) && batch.Count < 1023) { if (Inside(casters[j].b)) batch.Add(casters[j].m); j++; } i = j; if (batch.Count == 0 || !it.mesh.Bind()) continue; if (it.mat.customShader is { } cs && cs != null && (cs.lab != null ? cs.lab.Caster(it.mat) : cs.Caster(it.mat.surface == SurfaceType.Cutout)) is { } dp && dp.Use()) { GL.Set(dp["uVP"], m); GL.Set(dp["uTime"], Clock()); GL.Set(dp["uBones"], 5); GL.Set(dp["uBone"], it.bone); GL.Set(dp["uPbr"], new Vector4(it.mat.metallic, it.mat.smoothness, it.mat.cutoff, it.mat.normalScale)); GL.Set(dp["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); cs.Feed(dp, it.mat); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.shadowBatches++; depth.Use(); continue; } GL.Set(depth["uBone"], it.bone); bool cut = it.mat.surface == SurfaceType.Cutout; GL.Set(depth["uCut"], cut ? new Vector2(it.mat.cutoff, it.mat.color.a) : Vector2.zero); GL.Set(depth["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); if (cut) Texture(0, it.mat.mainTexture, Texture2D.whiteTexture); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.shadowBatches++; } }
     private static void Shadows(Light sun, in View v, in Matrix4x4 vp)
 {
     ShadowTexture();
@@ -861,8 +861,10 @@ public static partial class RenderPipeline {
         }
     }
 
+    static int onlyPass = -1; static bool blitting;
     private static void One(Mesh mesh, int sub, Matrix4x4 m, Material mat)
     {
+        if (mesh != null && mat.customShader is { lab: not null } ls && ls != null) { if (!blitting) { labView = new View { view = Matrix4x4.identity, proj = Matrix4x4.identity, near = .1f, far = 100 }; labSize = new(1, 1); } batch.Clear(); batch.Add(m); var li = new Item { mesh = mesh, sub = sub, mat = mat, m = m, bone = -1 }; if (DrawLab(in li, ls, batch, false, onlyPass)) return; }
         if (!(mesh == null) && Choose(mat) && mesh.Bind())
         {
             Item it = new Item
@@ -884,7 +886,7 @@ public static partial class RenderPipeline {
         }
     }
 
-    internal static void Copy(Texture src, RenderTexture dst, Material mat, Vector4 st)
+    internal static void Copy(Texture src, RenderTexture dst, Material mat, Vector4 st, int pass = -1)
     {
         if (GL.epoch == 0)
         {
@@ -930,14 +932,14 @@ public static partial class RenderPipeline {
             Material m = mat.Twin(null);
             m.mainTexture = src;
             m.SetTexture("_MainTex", src);
-            m.SetTexture("_BaseMap", src);
+            m.SetTexture("_BaseMap", src); m.SetTexture("_BlitTexture", src); bool asked = m.customShader is { lab: not null };
             m.doubleSided = true;
             m.surface = SurfaceType.Opaque;
             Flat(Matrix4x4.Ortho(-0.5f, 0.5f, -0.5f, 0.5f, -1f, 1f), new Vector3(0f, 0f, -10f), () =>
             {
                 GL.BindFbo(fbo);
                 Plain(dst.width, dst.height);
-                One(Mesh.Builtin(PrimitiveType.Quad), 0, Matrix4x4.identity, m);
+                if (asked) { labSize = new(dst.width, dst.height); onlyPass = pass; blitting = true; } try { One(Mesh.Builtin(PrimitiveType.Quad), 0, Matrix4x4.identity, m); } finally { onlyPass = -1; blitting = false; }
             });
         }
         GL.BindFbo(0);
@@ -1039,7 +1041,7 @@ public static partial class RenderPipeline {
                 {
                     items.Add(item);
                 }
-                if (current.cast && current.mat.surface <= SurfaceType.Cutout)
+                if (current.cast && current.mat.surface <= SurfaceType.Cutout && !(current.mat.customShader is { lab: { casts: false } }))
                 {
                     casters.Add(item);
                 }
@@ -1149,6 +1151,7 @@ public static partial class RenderPipeline {
         }
     }
 
+    static bool sceneLast; static bool Filters(Camera c) { foreach (var p in c.gameObject.parts) if (p is MonoBehaviour { awake: true, enabled: true } b && ScriptInfo.Of(b.GetType()).methods.ContainsKey("OnRenderImage")) return true; return false; }
     private static void Filters(Camera c, int fbo, int x, int y, int w, int h)
     {
         List<MonoBehaviour> list = null;
@@ -1168,6 +1171,7 @@ public static partial class RenderPipeline {
         GL.BindFbo(fbo, 36008);
         GL.Enable(3089, on: false);
         GL.BlitFrom(x, y, w, h);
+        sceneOn = sceneLast;
         foreach (MonoBehaviour item in list)
         {
             RenderTexture temporary = RenderTexture.GetTemporary(w, h);
@@ -1185,6 +1189,7 @@ public static partial class RenderPipeline {
             RenderTexture.ReleaseTemporary(renderTexture);
             renderTexture = temporary;
         }
+        sceneOn = false;
         GL.BindFbo(renderTexture.Fbo(), 36008);
         GL.BindFbo(fbo, 36009);
         GL.Enable(3089, on: false);
@@ -2000,13 +2005,13 @@ public static partial class RenderPipeline {
             if ((object)item.canvas == null && !item.Flat)
             {
                 Shader customShader = item.mat.customShader;
-                if ((object)customShader != null && customShader != null && customShader.Program() != null && customShader.needsScene)
+                if ((object)customShader != null && customShader != null && (customShader.lab != null || customShader.Program() != null) && customShader.needsScene)
                 {
                     return true;
                 }
             }
             return (object)item.decal != null;
-        })) || Flares(in v);
+        })) || Flares(in v) || v.cam is { } dc && (dc.depthTextureMode != 0 || dc.gameObject != null && Filters(dc)) && !v.capture;
         ScreenSpaceReflection screenSpaceReflection = volumeProfile?.screenSpaceReflection;
         ssr = screenSpaceReflection != null && screenSpaceReflection.active && screenSpaceReflection.intensity > 0f && GL.HalfTargets;
         cam2 = v.cam;
@@ -2016,7 +2021,7 @@ public static partial class RenderPipeline {
         flag8 |= own && Rendering.Universal.FeatureRunner.Depth;
         bool flag10 = (volumeProfile != null || v.smooth) | flag8 | flag9 | own;
         Now = (fbo, x, y, w, h, flag10 && HdrFormat(1) == GL.RGBA16F);
-        sceneOn = false;
+        sceneOn = sceneLast = false;
         int num3 = fbo;
         int num4 = x;
         int num5 = y;
@@ -2166,7 +2171,7 @@ public static partial class RenderPipeline {
             cur = p;
             Env(p, rs);
             GL.Set(p["uTime"], Clock());
-            GL.Set(p["uShow"], view2.show);
+            labView = view2; labSize = new(w, h); GL.Set(p["uShow"], view2.show);
             if (view2.noFog)
             {
                 GL.Set(p["uFog"], default(Vector4));
@@ -2273,7 +2278,7 @@ public static partial class RenderPipeline {
         {
             DrawFlares(in v, in vp, w, h);
         }
-        sceneOn &= own;
+        sceneLast = sceneOn; sceneOn &= own;
         GL.BlendAlpha();
         if (flag10)
         {
@@ -2380,7 +2385,7 @@ public static partial class RenderPipeline {
                         m2.m32 = items[l].tint;
                         batch.Add(m2);
                     }
-                    if (Choose(it6.mat) && it6.mesh.Bind())
+                    if (it6.mat.customShader is { lab: not null } ls && ls != null && DrawLab(in it6, ls, batch, it6.Late)) { } else if (Choose(it6.mat) && it6.mesh.Bind())
                     {
                         Setup(in it6);
                         GL.Set(cur["uBone"], it6.bone);
@@ -2746,6 +2751,7 @@ public static partial class RenderPipeline {
         {
             return m.renderQueue;
         }
+        if (m.customShader is { lab: { } lab } && m.customShader != null) return lab.queue;
         return m.surface switch
         {
             SurfaceType.Opaque => 2000, 
@@ -2756,6 +2762,7 @@ public static partial class RenderPipeline {
 
     private static void Mix_(Material m)
     {
+        if (m.customShader is { lab: { Main: { } mx } } && m.customShader != null) { LabMix(mx, m); return; }
         switch (m.surface)
         {
         case SurfaceType.Additive:
@@ -2835,7 +2842,7 @@ public static partial class RenderPipeline {
             Item it = items[i];
             SpriteRenderer spriteRenderer = it.sprite;
             Texture2D texture2D = (((object)spriteRenderer == null) ? tex : spriteRenderer.sprite.texture);
-            var want = it.mat.customShader is { } own && own != null && own.Flat(false) is { } op && op.Use() ? op : sprite;
+            var want = it.mat.customShader is { } own && own != null && own.Flat(false, it.mat) is { } op && op.Use() ? op : sprite;
             if (!ReferenceEquals(want, flat) || !ReferenceEquals(want, sprite) && it.mat != material)
             {
                 flat.Use();
