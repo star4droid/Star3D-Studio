@@ -1954,7 +1954,7 @@ public sealed partial class Material : Asset {
     }
 }
 [DisallowMultipleComponent] public sealed class MeshFilter : Component { Mesh m; [Show] public Mesh sharedMesh { get => m; set => m = value; } public Mesh mesh { get => m; set => m = value; } }
-public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
+
 /// One step of detail: these renderers show until the object gets smaller on screen than this part of the picture's height.
 [Serializable] public sealed class LOD { [Range(0, 1)] public float screenRelativeTransitionHeight = .5f; public List<Renderer> renderers = new(); public LOD() { } public LOD(float h, Renderer[] r) { screenRelativeTransitionHeight = h; renderers = r.ToList(); } }
 /// Shows a simpler model when the object is far away.
@@ -2272,13 +2272,7 @@ public abstract partial class Renderer : Component { internal bool tooFar; /// D
     /// Copies the mesh as it looks now into another mesh, in this object's space.
     public void BakeMesh(Mesh to) { var s = DrawMesh; if (s == null) return; var v = s.vertices; var n = s.normals; var o = new Vector3[v.Length]; var q = new Vector3[n.Length]; if (!s.isSkinned) { o = (Vector3[])v.Clone(); q = (Vector3[])n.Clone(); } else { var inv = transform.worldToLocalMatrix; var mt = s.bindposes.Select((b, i) => i < bones.Length && bones[i] is { destroyed: false } t ? inv * t.localToWorldMatrix * b : Matrix4x4.identity).ToArray(); var w = s.boneWeights; for (int i = 0; i < v.Length; i++) { var k = w[i]; o[i] = mt[k.boneIndex0].MultiplyPoint3x4(v[i]) * k.weight0 + mt[k.boneIndex1].MultiplyPoint3x4(v[i]) * k.weight1 + mt[k.boneIndex2].MultiplyPoint3x4(v[i]) * k.weight2 + mt[k.boneIndex3].MultiplyPoint3x4(v[i]) * k.weight3; if (i < q.Length) q[i] = (mt[k.boneIndex0].MultiplyVector(n[i]) * k.weight0 + mt[k.boneIndex1].MultiplyVector(n[i]) * k.weight1 + mt[k.boneIndex2].MultiplyVector(n[i]) * k.weight2 + mt[k.boneIndex3].MultiplyVector(n[i]) * k.weight3).normalized; } } to.Clear(); to.vertices = o; to.normals = q; to.uv = s.uv; to.subMeshCount = s.subMeshCount; for (int i = 0; i < s.subMeshCount; i++) to.SetTriangles(s.GetTriangles(i), i); }
 }
-public enum AntialiasingMode
-{
-    None,
-    FXAA,
-    SMAA,
-    TAA
-} public enum LightType
+ public enum LightType
 {
     Spot,
     Directional,

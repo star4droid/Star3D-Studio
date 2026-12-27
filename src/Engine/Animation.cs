@@ -991,8 +991,7 @@ static class HumanNames {
             if (!r.TryGetValue(side + "Hand", out var hand)) continue; foreach (var (fg, names) in new[] { ("Thumb", new[] { "thumb" }), ("Index", ["index", "fore", "point"]), ("Middle", ["middle", "mid"]), ("Ring", ["ring"]), ("Little", ["pinky", "little"]) }) { var f = l.Where(x => x.p.StartsWith(hand + "/") && names.Any(n => x.n.Contains(n)) && !x.n.Contains("metacarpal")).Select(x => x.p).OrderBy(p => p.Count(c => c == '/')).ToArray(); var parts = new[] { "Proximal", "Intermediate", "Distal" }; for (int i = 0; i < 3 && i < f.Length; i++) Set(side + fg + parts[i], f[i]); } }
         return r; }
 }
-/// Numbers for assets, so that a clip can hold them like any other value. 0 is none.
-public static class AssetTable { static readonly List<Object> l = new() { null }; static readonly Dictionary<Object, int> at = new(ReferenceEqualityComparer.Instance as IEqualityComparer<Object>); public static float Of(Object o) { if (o is null || o.destroyed) return 0; if (!at.TryGetValue(o, out int i)) { at[o] = i = l.Count; l.Add(o); } return i; } public static Object At(float v) => v >= 0 && v < l.Count ? l[(int)v] : null; }
+
 /// The state of every animated value under one object, for mixing clips.
 sealed class BonePose {
     internal readonly Transform root; internal readonly Transform[] t; readonly Dictionary<string, int> at = new(); internal readonly Vector3[] p, s; internal readonly Quaternion[] r; readonly bool[] touched; readonly Dictionary<(string, string, string), Prop> props = new(); internal readonly Avatar avatar; internal readonly HumanRig rig; internal readonly int[] rigAt; internal readonly Quaternion[] body; internal Vector3 hips; internal bool bodyOn; Vector3 hipsAcc; readonly Dictionary<string, int> bodyAt = new(); internal sealed class Prop { public bool whole; public Action<float> set; public Func<float> get; public float v, first; public bool on; }

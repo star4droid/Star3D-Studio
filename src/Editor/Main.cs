@@ -149,7 +149,7 @@ sealed class Main : UserControl, IDisposable {
         }
         return "";
     }
-} TypeBar typeBar; void Typed(Star3D.UI.TouchScreenKeyboard k) => Dispatcher.UIThread.Post(() => { if (typeBar == null) return; viewGrid.Children.Remove(typeBar); typeBar = null; View.Focus(); Relayout(); }); void Typing(Star3D.UI.TouchScreenKeyboard k) => Dispatcher.UIThread.Post(() => { if (typeBar != null) viewGrid.Children.Remove(typeBar); if (!k.active) { typeBar = null; return; } typeBar = new TypeBar(k, () => { }); viewGrid.Children.Add(typeBar); Relayout(); });
+} TypeBar typeBar; void Typed(Star3D.TouchScreenKeyboard k) => Dispatcher.UIThread.Post(() => { if (typeBar == null) return; viewGrid.Children.Remove(typeBar); typeBar = null; View.Focus(); Relayout(); }); void Typing(Star3D.TouchScreenKeyboard k) => Dispatcher.UIThread.Post(() => { if (typeBar != null) viewGrid.Children.Remove(typeBar); if (!k.active) { typeBar = null; return; } typeBar = new TypeBar(k, () => { }); viewGrid.Children.Add(typeBar); Relayout(); });
     public void Dispose()
 {
     disposed = true;

@@ -37,22 +37,7 @@ public sealed class SerializeReference : Attribute
 {
 }
 
-public struct SubMeshDescriptor(int start, int count, MeshTopology t = MeshTopology.Triangles)
-{
-    public int indexStart = start;
 
-    public int indexCount = count;
-
-    public int baseVertex = 0;
-
-    public int firstVertex = 0;
-
-    public int vertexCount = 0;
-
-    public MeshTopology topology = t;
-
-    public Bounds bounds = default;
-}
 
 public struct AwaitableBuilder
 {
@@ -104,13 +89,7 @@ public struct AwaitableBuilder
     }
 }
 
-public enum AmbientMode
-{
-    Skybox = 0,
-    Trilight = 1,
-    Flat = 3,
-    Custom = 4
-}
+
 
 public enum MeshOptimizationFlags
 {
@@ -587,128 +566,7 @@ public enum ArticulationJointType
     SphericalJoint
 }
 
-[Serializable]
-public struct SphericalHarmonicsL2 : IEquatable<SphericalHarmonicsL2>
-{
-    private float[] f;
 
-    private static readonly float[] bend = new float[9] { 3.141593f, 2.094395f, 2.094395f, 2.094395f, 0.785398f, 0.785398f, 0.785398f, 0.785398f, 0.785398f };
-
-    public float this[int rgb, int k]
-    {
-        readonly get
-        {
-            float[] array = f;
-            if (array == null)
-            {
-                return 0f;
-            }
-            return array[rgb * 9 + k];
-        }
-        set
-        {
-            (f ?? (f = new float[27]))[rgb * 9 + k] = value;
-        }
-    }
-
-    public void Clear()
-    {
-        f = null;
-    }
-
-    public void AddAmbientLight(Color c)
-    {
-        this[0, 0] += c.r;
-        this[1, 0] += c.g;
-        this[2, 0] += c.b;
-    }
-
-    private static void Basis(Vector3 d, Span<float> b)
-    {
-        b[0] = 0.282095f;
-        b[1] = 0.488603f * d.y;
-        b[2] = 0.488603f * d.z;
-        b[3] = 0.488603f * d.x;
-        b[4] = 1.092548f * d.x * d.y;
-        b[5] = 1.092548f * d.y * d.z;
-        b[6] = 0.315392f * (3f * d.z * d.z - 1f);
-        b[7] = 1.092548f * d.x * d.z;
-        b[8] = 0.546274f * (d.x * d.x - d.y * d.y);
-    }
-
-    public void AddDirectionalLight(Vector3 d, Color c, float intensity)
-    {
-        Span<float> b = stackalloc float[9];
-        Basis(d.normalized, b);
-        for (int i = 0; i < 9; i++)
-        {
-            float num = b[i] * intensity * bend[i] / (float)Math.PI * ((i == 0) ? 0.282095f : 1f);
-            this[0, i] += c.r * num * (float)((i == 0) ? 1 : 1);
-            this[1, i] += c.g * num;
-            this[2, i] += c.b * num;
-        }
-    }
-
-    public readonly void Evaluate(Vector3[] ds, Color[] o)
-    {
-        Span<float> b = stackalloc float[9];
-        for (int i = 0; i < ds.Length; i++)
-        {
-            Basis(ds[i].normalized, b);
-            float num = this[0, 0];
-            float num2 = this[1, 0];
-            float num3 = this[2, 0];
-            for (int j = 1; j < 9; j++)
-            {
-                num += this[0, j] * b[j];
-                num2 += this[1, j] * b[j];
-                num3 += this[2, j] * b[j];
-            }
-            o[i] = new Color(num, num2, num3);
-        }
-    }
-
-    public readonly bool Equals(SphericalHarmonicsL2 o)
-    {
-        for (int i = 0; i < 27; i++)
-        {
-            float[] array = f;
-            float num = ((array != null) ? array[i] : 0f);
-            float[] array2 = o.f;
-            if (num != ((array2 != null) ? array2[i] : 0f))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    public static SphericalHarmonicsL2 operator +(SphericalHarmonicsL2 a, SphericalHarmonicsL2 b)
-    {
-        SphericalHarmonicsL2 result = default;
-        for (int i = 0; i < 3; i++)
-        {
-            for (int j = 0; j < 9; j++)
-            {
-                result[i, j] = a[i, j] + b[i, j];
-            }
-        }
-        return result;
-    }
-
-    public static SphericalHarmonicsL2 operator *(SphericalHarmonicsL2 a, float s)
-    {
-        SphericalHarmonicsL2 result = default;
-        for (int i = 0; i < 3; i++)
-        {
-            for (int j = 0; j < 9; j++)
-            {
-                result[i, j] = a[i, j] * s;
-            }
-        }
-        return result;
-    }
-}
 
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class ColorUsageAttribute(bool showAlpha, bool hdr = false) : PropertyAttribute
@@ -3123,17 +2981,7 @@ public sealed partial class Texture3D : Texture
     }
 }
 
-public enum TextureDimension
-{
-    Unknown = -1,
-    None,
-    Any,
-    Tex2D,
-    Tex3D,
-    Cube,
-    Tex2DArray,
-    CubeArray
-}
+
 
 [Serializable]
 public sealed class ClipCurve
@@ -9784,13 +9632,7 @@ public sealed class GUIStyle
     }
 }
 
-public enum ReflectionProbeUsage
-{
-    Off,
-    BlendProbes,
-    BlendProbesAndSkybox,
-    Simple
-}
+
 
 public enum FullScreenMode
 {
@@ -11627,11 +11469,7 @@ public sealed class Ragdoll
     }
 }
 
-public enum IndexFormat
-{
-    UInt16,
-    UInt32
-}
+
 
 public enum ArticulationDofLock
 {
@@ -12494,13 +12332,7 @@ public enum MaterialNaming
     ModelNameAndModelsMaterial
 }
 
-public enum LightProbeUsage
-{
-    Off = 0,
-    BlendProbes = 1,
-    UseProxyVolume = 2,
-    CustomProvided = 4
-}
+
 
 public sealed class Form
 {

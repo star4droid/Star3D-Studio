@@ -56,8 +56,7 @@ public abstract class BaseInputModule : UIBehaviour { protected EventSystem even
     /// Tells the objects the pointer left and those it came to, up to the parent they share.
     static void Enter(PointerEventData p, GameObject g) { if (p.pointerEnter == g && (g != null || p.hovered.Count == 0)) return; var now = new List<GameObject>(); if (g != null) for (var t = g.transform; t is not null; t = t.parent) now.Add(t.gameObject); foreach (var h in p.hovered.ToArray()) if (h != null && !now.Contains(h)) ExecuteEvents.Execute(h, p, ExecuteEvents.pointerExitHandler); var had = p.hovered.ToHashSet(); p.pointerEnter = g; p.hovered.Clear(); p.hovered.AddRange(now); foreach (var h in now) if (!had.Contains(h)) ExecuteEvents.Execute(h, p, ExecuteEvents.pointerEnterHandler); }
 }
-/// The name newer projects use for the same thing.
-public class InputSystemUIInputModule : StandaloneInputModule { }
+
 /// Runs calls set in the inspector when an event reaches this object.
 public class EventTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler, IInitializePotentialDragHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler, IScrollHandler, IUpdateSelectedHandler, ISelectHandler, IDeselectHandler, IMoveHandler, ISubmitHandler, ICancelHandler {
     [Serializable] public class TriggerEvent : UnityEvent<BaseEventData> { } [Serializable] public class Entry { public EventTriggerType eventID = EventTriggerType.PointerClick; public TriggerEvent callback = new(); } public List<Entry> triggers = new(); void Run(EventTriggerType t, BaseEventData e) { foreach (var x in triggers.ToArray()) if (x.eventID == t) x.callback.Invoke(e); }

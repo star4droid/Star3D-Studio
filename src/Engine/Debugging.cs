@@ -33,20 +33,7 @@ public static class Dbg {
     /// Leaves whatever the game is standing in, so that it can be ended.
     public static void Leave() { if (!busy) { S = false; return; } leaving = true; S = true; halted.Reset(); go.Set(); done.Wait(3000); busy = !done.IsSet; leaving = false; S = false; now = null; halted.Reset(); Changed?.Invoke(); }
 }
-/// Measures where the time of each picture goes.
-public static partial class Profiler {
-    public sealed class Sample { public string name; public Sample parent; public List<Sample> kids; public long ticks, bytes, t0, b0; public int calls; public double ms => ticks * 1000.0 / Stopwatch.Frequency; public double selfMs => ms - (kids?.Sum(k => k.ms) ?? 0); public Sample Kid(string n) { if (kids != null) foreach (var k in kids) if (k.name == n) return k; var x = new Sample { name = n, parent = this }; (kids ??= new()).Add(x); return x; } }
-    public sealed class Picture { public int number; public Sample root; public FrameStats draw; public double ms, scripts, physics, animation, render, gpu, other; public long bytes; public long memory; public int gc; }
-    public static bool on; public const int Keep = 300; public static readonly List<Picture> pictures = new(); [ThreadStatic] static Sample cur; static int count, gcs; static long tAll;
-    public static bool enabled { get => on; set => on = value; } public static void BeginSample(string name) => Begin(name); public static void EndSample() => End();
-    internal static void Begin(string n) { if (!on || cur == null) return; var s = cur.Kid(n); s.calls++; s.t0 = Stopwatch.GetTimestamp(); s.b0 = GC.GetAllocatedBytesForCurrentThread(); cur = s; }
-    internal static void End() { if (!on || cur?.parent == null) return; cur.ticks += Stopwatch.GetTimestamp() - cur.t0; cur.bytes += GC.GetAllocatedBytesForCurrentThread() - cur.b0; cur = cur.parent; }
-    static Sample root; /// The top of the picture being measured, for a thread that joins in.
-    public static void Join(bool yes) { if (!on) return; cur = yes ? root : null; }
-    public static void Open() { if (!on) { cur = null; return; } root = cur = new Sample { name = "Picture" }; root.t0 = tAll = Stopwatch.GetTimestamp(); root.b0 = GC.GetAllocatedBytesForCurrentThread(); }
-    public static void Close(FrameStats d) { if (!on || root == null) return; while (cur?.parent != null) End(); root.ticks = Stopwatch.GetTimestamp() - tAll; root.bytes = root.kids?.Sum(k => k.bytes) ?? 0; int g = GC.CollectionCount(0); var p = new Picture { number = ++count, root = root, draw = d, ms = root.ms, bytes = root.bytes, memory = GC.GetTotalMemory(false), gc = g - gcs }; gcs = g; double Of(params string[] n) => root.kids?.SelectMany(k => k.name == "Game" ? k.kids ?? [] : [k]).Where(k => n.Contains(k.name)).Sum(k => k.ms) ?? 0; p.scripts = Of("Start", "FixedUpdate", "Update", "LateUpdate", "Coroutines"); p.physics = Of("Physics", "Physics 2D"); p.animation = Of("Animation"); p.render = Of("Drawing", "Interface"); p.gpu = Of("Waiting for graphics"); p.other = Math.Max(0, p.ms - p.scripts - p.physics - p.animation - p.render - p.gpu); pictures.Add(p); if (pictures.Count > Keep) pictures.RemoveAt(0); root = cur = null; }
-    public static void Clear() { pictures.Clear(); count = 0; }
-}
-public readonly partial struct ProfilerMarker(string name) { public void Begin() => Profiler.Begin(name); public void End() => Profiler.End(); public Scope Auto() { Profiler.Begin(name); return new(); } public readonly struct Scope : IDisposable { public void Dispose() => Profiler.End(); } }
+
+
 /// Which boxes of a visual script ran lately, for lighting them up.
 public static class VisualTrace { public static bool on; static readonly Dictionary<long, long> last = new(); static readonly Dictionary<long, object> values = new(); public static void Hit(int graph, int node) { if (!on) return; lock (last) last[(long)graph << 32 | (uint)node] = Stopwatch.GetTimestamp(); } public static T Show<T>(int graph, int node, T v) { if (on) lock (last) values[(long)graph << 32 | (uint)node] = v; return v; } public static double Ago(int graph, int node) { lock (last) return last.TryGetValue((long)graph << 32 | (uint)node, out var t) ? (Stopwatch.GetTimestamp() - t) / (double)Stopwatch.Frequency : 1e9; } public static bool Value(int graph, int node, out object v) { lock (last) return values.TryGetValue((long)graph << 32 | (uint)node, out v); } public static void Clear() { lock (last) { last.Clear(); values.Clear(); } } }

@@ -361,20 +361,7 @@ public sealed class CommandBuffer : IDisposable
     }
 }
 
-[Serializable]
-public sealed class ColorLookup : VolumeComponent
-{
-    [Tooltip("A strip of N tiles of N x N, such as 1024 x 32")]
-    public Texture2D texture;
 
-    [Range(0f, 1f)]
-    public float contribution = 1f;
-
-    internal override void Neutral()
-    {
-        contribution = 0f;
-    }
-}
 
 public readonly struct RenderTargetIdentifier
 {
@@ -474,20 +461,7 @@ public static class AsyncGPUReadback
     }
 }
 
-[Serializable]
-public sealed class PaniniProjection : VolumeComponent
-{
-    [Range(0f, 1f)]
-    public float distance = 0.5f;
 
-    [Range(0f, 1f)]
-    public float cropToFit = 1f;
-
-    internal override void Neutral()
-    {
-        distance = 0f;
-    }
-}
 
 public struct AsyncGPUReadbackRequest
 {

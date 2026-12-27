@@ -31,7 +31,8 @@ public static class Types {
     user = dictionary;
     changed?.Invoke();
 }
-    public static Type Find(string n) => user.TryGetValue(n, out var t) || built.TryGetValue(n, out t) ? t : null; public static string NameOf(Type t) => built.TryGetValue(t.Name, out var b) && b == t ? t.Name : t.FullName; public static IEnumerable<Type> Components => built.Values.Concat(user.Values).Where(t => typeof(Component).IsAssignableFrom(t) && !t.IsAbstract); public static IEnumerable<Type> User => user.Values;
+    /// A type that has moved to another namespace since a file was saved.
+    internal static Type Named(string full) { if (full == null) return null; string n = full[(full.LastIndexOfAny(['.', '+']) + 1)..]; return Find(n) ?? Every.FirstOrDefault(t => t.Name == n) ?? typeof(Types).Assembly.GetTypes().FirstOrDefault(t => t.Name == n && t.IsPublic); } public static Type Find(string n) => user.TryGetValue(n, out var t) || built.TryGetValue(n, out t) ? t : null; public static string NameOf(Type t) => built.TryGetValue(t.Name, out var b) && b == t ? t.Name : t.FullName; public static IEnumerable<Type> Components => built.Values.Concat(user.Values).Where(t => typeof(Component).IsAssignableFrom(t) && !t.IsAbstract); public static IEnumerable<Type> User => user.Values;
 
     [CompilerGenerated]
     private static Type[] Every__BackingField;
@@ -172,7 +173,7 @@ public static class Json {
             string nm = (string?)jsonObject["$class"];
             if (nm != null)
             {
-                Type type2 = Types.Every.FirstOrDefault((Type x) => x.FullName == nm) ?? typeof(Json).Assembly.GetType(nm);
+                Type type2 = Types.Every.FirstOrDefault((Type x) => x.FullName == nm) ?? typeof(Json).Assembly.GetType(nm) ?? Types.Named(nm);
                 if (type2 == null || !t.IsAssignableFrom(type2))
                 {
                     Debug.LogWarning("The class " + nm + " is gone, so its value was left out");

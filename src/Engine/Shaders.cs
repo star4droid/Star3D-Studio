@@ -1,6 +1,6 @@
 using System.Globalization;
 namespace Star3D;
-public enum ShaderPropertyType { Color, Vector, Float, Range, Texture, Int, Toggle }
+
 [Serializable] public sealed class ShaderProperty { public string name = "_Value", display = ""; public ShaderPropertyType type = ShaderPropertyType.Float; public Vector4 value; public Vector2 range = new(0, 1); public string picture = "white"; public bool hidden; public ShaderProperty Clone() => (ShaderProperty)MemberwiseClone(); }
 /// A row of numbers that a script fills: uniform vec4 _Points[16]
 [Serializable] public sealed class ShaderArray { public string name = "", type = "float"; public int count = 1; internal int Size => type switch { "float" => 1, "vec4" => 4, _ => 16 }; }

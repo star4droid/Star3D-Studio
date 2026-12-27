@@ -1,66 +1,8 @@
 using System.Collections; using System.Reflection; using System.Linq; using System.Collections.Generic; using System.Runtime.CompilerServices; using System; using System.Diagnostics; using System.IO; using System.Text.RegularExpressions; using System.Threading; using Star3D.AI; using Star3D.AddressableAssets; using Star3D.Animations; using Star3D.Animations.Rigging; using Star3D.Cinema; using Star3D.InputSystem; using Star3D.InputSystem.OnScreen; using Star3D.Localization.Settings; using Star3D.Playables; using Star3D.Splines; using Star3D.U2D.IK; using Star3D.UI; using Star3D.UIElements; using Star3D.Video;
 namespace Star3D;
-public sealed partial class Scene { public string name = "Untitled", path; internal readonly List<GameObject> roots = new(); public GameObject[] GetRootGameObjects() => roots.ToArray(); public int rootCount => roots.Count; public bool isLoaded => SceneManager.loaded.Contains(this); public SceneRender render = new SceneRender(); public int buildIndex => SceneManager.buildScenes.IndexOf(path); /// Turns on every active object after loading.
-    public void Wake() { foreach (var r in roots.ToArray()) r.RefreshTree(); } public IEnumerable<GameObject> Everything() { static IEnumerable<GameObject> Go(GameObject g) { yield return g; foreach (var k in g.transform.kids.ToArray()) foreach (var x in Go(k.gameObject)) yield return x; } foreach (var r in roots.ToArray()) foreach (var g in Go(r)) yield return g; } 
-    public int handle => RuntimeHelpers.GetHashCode(this);
 
-    public bool isDirty { get; set; }
 
-    public bool IsValid()
-    {
-        return true;
-    }
 
-    public void GetRootGameObjects(List<GameObject> l)
-    {
-        l.Clear();
-        l.AddRange(roots);
-    }
-}
-public enum LoadSceneMode { Single, Additive }
-public static partial class SceneManager {
-    internal static readonly List<Scene> loaded = new(); internal static Scene current; public static List<string> buildScenes = new(); public static event Action<Scene, LoadSceneMode> sceneLoaded; internal static (string p, LoadSceneMode m)? pending; public static Func<string, string> readScene = _ => null;
-    public static event Action<Scene> sceneUnloaded; public static event Action<Scene, Scene> activeSceneChanged; static readonly List<Loading> loads = new(); sealed class Loading : AsyncOperation { public string path, json; public LoadSceneMode mode; public string[] need; public int at; public string drop; }
-    internal static void Quiet() { pending = null; loads.Clear(); sceneLoaded = null; sceneUnloaded = null; activeSceneChanged = null; }
-    static string PathOf(string n) => buildScenes.Find(s => s == n || Path.GetFileNameWithoutExtension(s) == n); public static AsyncOperation LoadSceneAsync(string n, LoadSceneMode m = default) { if (PathOf(n) is not { } p) { LoadScene(n, m); return null; } var l = new Loading { path = p, mode = m }; loads.Add(l); return l; } public static AsyncOperation LoadSceneAsync(int i, LoadSceneMode m = default) { if (i < 0 || i >= buildScenes.Count) { LoadScene(i, m); return null; } return LoadSceneAsync(buildScenes[i], m); }
-    public static AsyncOperation UnloadSceneAsync(string n) { var l = new Loading { drop = n }; loads.Add(l); return l; } public static AsyncOperation UnloadSceneAsync(Scene s) => UnloadSceneAsync(s.name); public static Scene GetSceneByName(string n) => loaded.Find(s => s.name == n); public static Scene GetSceneByBuildIndex(int i) => loaded.Find(s => s.buildIndex == i); public static bool SetActiveScene(Scene s) { if (s == null || !loaded.Contains(s)) return false; var o = current; current = s; activeSceneChanged?.Invoke(o, s); return true; } public static void MoveGameObjectToScene(GameObject g, Scene s) { foreach (var o in loaded) o.roots.Remove(g); s.roots.Add(g); g.transform.SetScene(s); }
-    static void Unload(string n) { var s = loaded.Find(x => x.name == n); if (s == null || loaded.Count < 2) { Debug.LogWarning($"Scene '{n}' can't be unloaded"); return; } foreach (var g in s.roots.ToArray()) g.Kill(); loaded.Remove(s); if (current == s) current = loaded[^1]; sceneUnloaded?.Invoke(s); }
-    /// Reads what a scene needs a little in each frame, so the picture keeps moving, then opens it.
-    static void RunLoads() { if (loads.Count == 0) return; var l = loads[0]; if (l.drop != null) { loads.RemoveAt(0); Unload(l.drop); l.Finish(); return; } if (l.need == null) { l.json = readScene(l.path); if (l.json == null) { Debug.LogError("Scene file not found: " + l.path); loads.RemoveAt(0); l.Finish(); return; } l.need = System.Text.RegularExpressions.Regex.Matches(l.json, "\"guid\": ?\"([^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().ToArray(); } var w = System.Diagnostics.Stopwatch.StartNew(); while (l.at < l.need.Length && w.ElapsedMilliseconds < 8) { if (Assets.Get(l.need[l.at++]) is Prefab p) _ = p.Root; } l.progress = .9f * l.at / Math.Max(1, l.need.Length); if (l.at < l.need.Length || !l.allowSceneActivation) return; loads.RemoveAt(0); pending = (l.path, l.mode); Open_(); l.Finish(); }
-    internal static void RunPending() { RunLoads(); Open_(); }
-    public static Scene GetActiveScene() => current; public static int sceneCount => loaded.Count; public static Scene GetSceneAt(int i) => loaded[i]; public static int sceneCountInBuildSettings => buildScenes.Count; internal static IEnumerable<GameObject> All() => loaded.ToArray().SelectMany(s => s.Everything());
-    public static void LoadScene(string n, LoadSceneMode m = default) { var p = buildScenes.Find(s => s == n || Path.GetFileNameWithoutExtension(s) == n); if (p == null) { Debug.LogError($"Scene '{n}' couldn't be loaded because it has not been added to the build scenes"); return; } pending = (p, m); } public static void LoadScene(int i, LoadSceneMode m = default) { if (i < 0 || i >= buildScenes.Count) Debug.LogError($"There is no build scene with index {i}"); else pending = (buildScenes[i], m); }
-    /// Makes this the only open scene. Used by the editor and by the player at start.
-    public static void Open(Scene s) { loaded.Clear(); loaded.Add(s); current = s; }
-    static void Open_() { if (pending is not { } q) return; pending = null; var json = readScene(q.p); if (json == null) { Debug.LogError("Scene file not found: " + q.p); return; } if (q.m == LoadSceneMode.Single) { var keep = new Scene { name = "DontDestroyOnLoad" }; foreach (var o in loaded.ToArray()) foreach (var g in o.roots.ToArray()) if (g.persistent) { o.roots.Remove(g); keep.roots.Add(g); g.transform.SetScene(keep); } else g.Kill(); loaded.Clear(); if (keep.roots.Count > 0) loaded.Add(keep); Time.levelStart = Time.time; } var s = SceneFile.Read(json); s.path = q.p; s.name = Path.GetFileNameWithoutExtension(q.p); loaded.Add(s); if (q.m == LoadSceneMode.Single) { var was = current; current = s; if (was != s) activeSceneChanged?.Invoke(was, s); } foreach (var g in s.roots.ToArray()) g.RefreshTree(); sceneLoaded?.Invoke(s, q.m); }
-
-    public static int loadedSceneCount => loaded.Count;
-
-    public static Scene GetSceneByPath(string p)
-    {
-        return loaded.FirstOrDefault((Scene s) => s.path == p);
-    }
-
-    public static Scene CreateScene(string n)
-    {
-        Scene scene = new Scene
-        {
-            name = n
-        };
-        loaded.Add(scene);
-        return scene;
-    }
-
-    public static void MergeScenes(Scene from, Scene to)
-    {
-        GameObject[] rootGameObjects = from.GetRootGameObjects();
-        for (int i = 0; i < rootGameObjects.Length; i++)
-        {
-            MoveGameObjectToScene(rootGameObjects[i], to);
-        }
-        loaded.Remove(from);
-    }
-}
 public static partial class RenderSettings {
     private static SceneRender none;
 
