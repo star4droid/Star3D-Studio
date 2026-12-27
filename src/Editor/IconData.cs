@@ -1,6 +1,7 @@
 namespace Star3D.Editor;
 // Shapes from Lucide (ISC licence, lucide.dev). See Assets/licenses.txt.
 static class IconData { public static readonly Dictionary<string, string> Paths = new() {
+        ["shuffle"] = "M18 14l4 4-4 4 M18 2l4 4-4 4 M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22 M2 6h1.972a4 4 0 0 1 3.6 2.2 M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45",
         ["skip-back"] = "M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z M3 20V4",
         ["users"] = "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 3.128a4 4 0 0 1 0 7.744 M22 21v-2a4 4 0 0 0-3-3.87 M5.0 7.0A4.0 4.0 0 1 0 13.0 7.0A4.0 4.0 0 1 0 5.0 7.0Z",
         ["asterisk"] = "M12 5v14 M18.065 8.496l-12.125 7 M5.94 8.504l12.125 7",
