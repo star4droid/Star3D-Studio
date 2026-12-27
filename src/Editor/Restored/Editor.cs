@@ -2628,6 +2628,7 @@ internal static class Scripted
                 Assets.Forget(text);
             }
         };
+        EditorHost.connect = (GameObject g, string f) => PrefabOps.Connect(g, p.GuidOf(f));
         EditorHost.prefabOf = (Object o) =>
         {
             GameObject gameObject = (o as GameObject) ?? (o as Component)?.gameObject;

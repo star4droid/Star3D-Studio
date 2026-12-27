@@ -238,7 +238,7 @@ sealed partial class InspectorPanel : UserControl {
     }
     stackPanel.Children.Add(Head(a, sel));
     int n = 0;
-    Component[] components = a.GetComponents<Component>();
+    Component[] components = a.GetComponents<Component>().Where(c => (c.hideFlags & HideFlags.HideInInspector) == 0).ToArray();
     foreach (Component c in components)
     {
         Component[] array = ((sel.Length != 1) ? sel.Select((GameObject g) => (from x in g.GetComponents<Component>()

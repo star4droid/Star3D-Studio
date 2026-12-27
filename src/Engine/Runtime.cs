@@ -653,7 +653,7 @@ public static class Runtime {
         Animator.Tick(dt, physics: false);
         Animation.Tick(dt);
         PlayableDirector.TickAll(dt, Time.unscaledDeltaTime);
-        Star3D.Playables.Graph.TickAll(dt, Time.unscaledDeltaTime);
+        Star3D.Playables.Graph.TickAll(dt, Time.unscaledDeltaTime); Star3D.Rendering.Universal.UniversalAdditionalCameraData.Order();
         RigBuilder.After(dt);
         SourceConstraint.TickAll();
         Profiler.End();

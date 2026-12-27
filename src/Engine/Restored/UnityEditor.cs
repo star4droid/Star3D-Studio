@@ -981,7 +981,9 @@ public static class PrefabUtility
 
     public static GameObject SaveAsPrefabAssetAndConnect(GameObject g, string path, InteractionMode m)
     {
-        return SaveAsPrefabAsset(g, path);
+        var saved = SaveAsPrefabAsset(g, path);
+        EditorHost.connect?.Invoke(g, path);
+        return saved;
     }
 
     public static string GetPrefabAssetPathOfNearestInstanceRoot(Object o)
@@ -2010,6 +2012,8 @@ public static class AssetDatabase
         return (obj == null) ? Array.Empty<Star3D.Object>() : new Star3D.Object[1] { obj };
     }
 
+    /// The file an object of a prefab or model belongs to. An object of a scene has none.
+    static string Source(Star3D.Object o) { var g = o as GameObject ?? (o as Component)?.gameObject; return g is null || g == null ? null : g.transform.root.gameObject.assetGuid; }
     public static string GetAssetPath(Star3D.Object o)
     {
         object obj;
@@ -2023,7 +2027,7 @@ public static class AssetDatabase
             {
                 return "";
             }
-            obj = EditorHost.prefabOf?.Invoke(o);
+            obj = Source(o) is { } own ? EditorHost.pathOf?.Invoke(own.Split('#')[0]) : null;
             if (obj == null)
             {
                 return "";
@@ -4344,6 +4348,8 @@ public static class EditorHost
     public static Action<Star3D.Object, string> store;
 
     public static Action<GameObject, string> prefab;
+
+    public static Action<GameObject, string> connect;
 
     public static Func<Star3D.Object, string> prefabOf;
 
