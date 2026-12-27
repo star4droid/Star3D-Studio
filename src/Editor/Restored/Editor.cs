@@ -2410,7 +2410,7 @@ internal static class Scripted
         at = 0;
         asked = null;
         int num = EditorState.History.Count();
-        bool wait = false;
+        bool wait = false, done = false, back = false;
         Undo.name = "";
         try
         {
@@ -2418,12 +2418,13 @@ internal static class Scripted
             {
                 try
                 {
-                    run();
+                    run(); done = true;
                 }
                 catch (Exception ex)
                 {
                     for (Exception ex2 = ex; ex2 != null; ex2 = ex2.InnerException)
                     {
+                        if (ex2 is Undo.Reverted) { back = true; return; }
                         if (ex2 is Waiting)
                         {
                             wait = true;
@@ -2449,9 +2450,11 @@ internal static class Scripted
         {
             Debug.LogException(e);
         }
+        if (back && EditorState.History.Count() > num) EditorState.Undo();
         List<object> mine = said;
         if (!wait)
         {
+            if (done) Hooks.Hand();
             return;
         }
         (string, string, string, string, string, string)? tuple = asked;
@@ -2484,6 +2487,7 @@ internal static class Scripted
                     mine.Add(flag.Value);
                 }
             }
+            else if (q.kind != "name") { var got = await Hooks.Answer(q.kind, q.title, q.value); if (got == null) return; mine.Add(got); }
             else
             {
                 string text = await Ui.Ask(q.title, q.value, L.T("Save"));
@@ -2515,12 +2519,9 @@ internal static class Scripted
         Project p = Project.Current;
         EditorHost.ask = (string t, string x, string ok, string no) => (bool?)Said("ask", t, x, ok, no ?? "", null);
         EditorHost.askName = (string t, string n, string x) => (string)Said("name", t, x, null, null, n);
-        EditorHost.toast = Ui.Toast;
-        EditorHost.openScene = (string s) =>
-        {
-            m.OpenScene(s);
-        };
-        EditorHost.save = EditorState.Save;
+        EditorHost.toast = Ui.Toast; Hooks.Join(m, Said); EditorHost.scenePath = () => EditorState.ScenePath;
+        EditorHost.openScene = (string s) => { if (s != EditorState.ScenePath || EditorState.Dirty) EditorState.OpenScene(s); };
+        EditorHost.save = EditorState.Save; EditorHost.saveScene = (path, copy) => { if (string.IsNullOrEmpty(path)) return EditorState.ScenePath != null ? EditorState.Save() : false; Directory.CreateDirectory(Path.GetDirectoryName(p.Full(path))); if (copy) { Project.Write(p.Full(path), SceneFile.Write(EditorState.Scene)); p.Scan(); } else if (path == EditorState.ScenePath) return EditorState.Save(); else EditorState.SaveAs(path); return true; };
         EditorHost.play = (string k, bool on) =>
         {
             if (k == "step")
@@ -2875,7 +2876,7 @@ internal static class Scripted
                         new MenuCommand(about ?? Selection.activeObject)
                     });
                 });
-            }, null, Checked: false, !Ok(x.a.menuItem)));
+            }, null, Checked: UnityEditor.Menu.GetChecked(x.a.menuItem), !Ok(x.a.menuItem)));
         }).Concat(pick != null && !pick("Tools/Settings/") || !"Tools/Settings/".StartsWith(start) ? [] : SettingsService.All().Select(p => ("Tools/Settings/".Substring(start.Length) + p.label, new MenuItem2(p.label, () => Guard(p.label, () => SettingsService.Show(p)), "settings")))));
         bool Ok(string path)
         {

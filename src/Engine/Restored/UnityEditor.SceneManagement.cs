@@ -25,7 +25,7 @@ public static partial class EditorSceneManager
 
     public static bool SaveScene(Scene s, string p = "", bool copy = false)
     {
-        return EditorHost.save?.Invoke() ?? false;
+        return EditorHost.saveScene?.Invoke(p, copy) ?? EditorHost.save?.Invoke() ?? false;
     }
 
     public static bool SaveOpenScenes()

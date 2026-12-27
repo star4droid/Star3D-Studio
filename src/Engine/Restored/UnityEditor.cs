@@ -4561,7 +4561,7 @@ public static partial class EditorHost
 
     public static Action<Star3D.Object> open;
 
-    public static Func<string> scenePath;
+    public static Func<string> scenePath; public static Func<string, bool, bool> saveScene;
 }
 
 public abstract class GUIDrawer
