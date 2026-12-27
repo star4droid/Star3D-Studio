@@ -322,6 +322,10 @@ public static class Runtime {
     }
     Unity.Netcode.NetworkManager.Forget();
     Unity.Entities.Ecs.Forget();
+    Star3D.LowLevel.PlayerLoop.Forget();
+    CullingGroup.Forget();
+    Star3D.Rendering.RenderPipelineManager.Forget();
+    ScalableBufferManager.Forget();
     Unity.Entities.Baking.Forget();
     Scene[] array2 = SceneManager.loaded.ToArray();
     for (int i = 0; i < array2.Length; i++)
@@ -546,10 +550,12 @@ public static class Runtime {
         Graphics.shots.Clear();
         Host.RunLater();
         SceneManager.RunPending();
+        Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.TimeUpdate>(false); Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.Initialization>(false); Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.EarlyUpdate>(false);
         Unity.Netcode.NetworkManager.EarlyAll();
         Unity.Entities.DefaultWorldInitialization.Tick(dt, typeof(Unity.Entities.InitializationSystemGroup));
         Star3D.InputSystem.InputSystem.Update();
         PlayerInput.Watch();
+        Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.EarlyUpdate>(true);
         Sort();
         Profiler.Begin("Start");
         Starts();
@@ -562,6 +568,7 @@ public static class Runtime {
             acc -= Time.fixedDeltaTime;
             Time.fixedTime += Time.fixedDeltaTime;
             Time.inFixedTimeStep = true;
+            Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.FixedUpdate>(false);
             Profiler.Begin("FixedUpdate");
             array = live.ToArray();
             foreach (MonoBehaviour monoBehaviour in array)
@@ -596,6 +603,7 @@ public static class Runtime {
             physicsStep?.Invoke(Time.fixedDeltaTime);
             Routines(1);
             Awaitable.Tick(1);
+            Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.FixedUpdate>(true);
             Time.fixedUnscaledTime = Time.unscaledTime;
             Time.inFixedTimeStep = false;
         }
@@ -616,6 +624,7 @@ public static class Runtime {
         Later.Tick();
         NavWorld.Tick(dt);
         Profiler.End();
+        Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.PreUpdate>(false); Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.Update>(false);
         Profiler.Begin("Update");
         array = live.ToArray();
         foreach (MonoBehaviour monoBehaviour2 in array)
@@ -626,6 +635,7 @@ public static class Runtime {
             }
         }
         Profiler.End();
+        Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.Update>(true);
         Unity.Entities.DefaultWorldInitialization.Tick(dt, typeof(Unity.Entities.SimulationSystemGroup));
         Profiler.Begin("Coroutines");
         WebCamTexture.Tick();
@@ -648,6 +658,7 @@ public static class Runtime {
         Tween.Tick();
         Selectable.Tick();
         afterUpdate?.Invoke();
+        Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.PreLateUpdate>(false);
         Profiler.Begin("LateUpdate");
         array = live.ToArray();
         foreach (MonoBehaviour monoBehaviour3 in array)
@@ -658,6 +669,7 @@ public static class Runtime {
             }
         }
         Profiler.End();
+        Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.PreLateUpdate>(true); Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.PostLateUpdate>(false);
         Routines(2);
         Awaitable.Tick(2);
         SplineExtrude.TickAll();
@@ -681,6 +693,8 @@ public static class Runtime {
         {
             m.info.methods["OnGUI"].Invoke(m, null);
         });
+        Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.PostLateUpdate>(true);
+        CullingGroup.TickAll();
         Destroys(all: false);
         Input.EndFrame();
     }

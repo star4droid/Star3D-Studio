@@ -34,7 +34,7 @@ public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
 /// Everything under this object is sorted as one piece.
 [DisallowMultipleComponent] public sealed class SortingGroup : Behaviour { [Show] public int sortingLayerID { get; set; } [Show] public int sortingOrder { get; set; } public string sortingLayerName { get => SortingLayer.IDToName(sortingLayerID); set => sortingLayerID = SortingLayer.NameToID(value); } internal static int count; internal override void Enter() => count++; internal override void Leave() => count--; }
 [Serializable]
-public struct SphericalHarmonicsL2 : IEquatable<SphericalHarmonicsL2>
+public partial struct SphericalHarmonicsL2 : IEquatable<SphericalHarmonicsL2>
 {
     private float[] f;
 

@@ -36,7 +36,7 @@ public sealed class ScreenSpaceReflection : VolumeComponent
     }
 }
 
-public sealed class CommandBuffer : IDisposable
+public sealed partial class CommandBuffer : IDisposable
 {
     internal sealed class Ctx
     {
@@ -427,7 +427,7 @@ public enum CameraEvent
     AfterEverything
 }
 
-public static class AsyncGPUReadback
+public static partial class AsyncGPUReadback
 {
     public static AsyncGPUReadbackRequest Request(Texture t, int mip = 0, Action<AsyncGPUReadbackRequest> done = null)
     {

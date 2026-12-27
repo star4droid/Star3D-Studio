@@ -641,6 +641,7 @@ public static partial class RenderPipeline {
         orderby c.depth
         select c).ToArray();
     again.Clear();
+    RenderPipelineManager.Frame(false);
     Camera[] array2 = array;
     foreach (Camera camera in array2)
     {
@@ -691,6 +692,7 @@ public static partial class RenderPipeline {
         }
         snapTo = null;
     }
+    RenderPipelineManager.Frame(true);
     screen = default;
     Overlay(fbo, w, h);
     Target.Tidy();
@@ -1591,12 +1593,14 @@ public static partial class RenderPipeline {
         Camera.onPreRender?.Invoke(c);
         Tell(c, "OnPreRender");
         c.Moved();
+        RenderPipelineManager.Camera_(c, false);
     }
 
     internal static void After(Camera c)
     {
         Tell(c, "OnPostRender");
         Camera.onPostRender?.Invoke(c);
+        RenderPipelineManager.Camera_(c, true);
         Camera.current = null;
     }
 
