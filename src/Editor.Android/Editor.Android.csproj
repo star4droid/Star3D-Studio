@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Editor/Editor.csproj"/><PackageReference Include="Avalonia.Android" Version="12.2.2"/>
-    <AndroidResource Include="Resources/**/*"/>
+    <AndroidResource Include="Resources/**/*"/><AndroidAsset Include="Assets/player.kit" Link="player.kit"/>
     <AndroidNativeLibrary Include="../../native/lib/arm64-v8a/libstar3dphys.so" Abi="arm64-v8a"/>
   </ItemGroup>
   <Import Project="../Runtime.props"/>

@@ -1,0 +1,68 @@
+name: Build APK
+
+# Runs only when started by hand: Actions > Build APK > Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      KEY_FILE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.101'
+
+      - name: Pin the SDK
+        run: dotnet new globaljson --sdk-version 11.0.101 --force
+
+      - name: Install the Android workload
+        run: dotnet workload install android --version 11.0.101.2
+
+      - name: Install the Android platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+
+      # Without these secrets the APK is signed with a key made for this one run,
+      # so it can't be installed over a copy that was signed with another key.
+      - name: Put the signing key in place
+        if: env.KEY_FILE != ''
+        run: |
+          mkdir -p "$HOME/.local/share/Xamarin/Mono for Android"
+          printf '%s' "$KEY_FILE" | base64 -d > "$HOME/.local/share/Xamarin/Mono for Android/debug.keystore"
+
+      - name: Build
+        run: bash tools/build-apk.sh -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+
+      - name: Collect
+        run: |
+          mkdir out
+          cp src/Editor.Android/bin/Release/net11.0-android/publish/*-Signed.apk out/Star3D-Studio.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs out/Star3D-Studio.apk | head -4
+          echo "Size: $(stat -c %s out/Star3D-Studio.apk) bytes" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Star3D-Studio-apk
+          path: out/Star3D-Studio.apk
+          if-no-files-found: error
+          retention-days: 30

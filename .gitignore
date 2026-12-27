@@ -3,3 +3,4 @@ obj/
 *.keystore
 *.jks
 .vs/
+*.kit

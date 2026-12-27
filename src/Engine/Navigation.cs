@@ -94,7 +94,7 @@ public sealed class NavMeshSurface : Behaviour {
     public void BuildNavMesh() { var d = Cook(Gather(), null); d.name = name; navMeshData = d; }
     /// Bakes on other threads and hands over the finished data. The old surface stays in use until then.
     public async Task<NavMeshData> BuildAsync(Action<float> progress = null) { var w = Gather(); return await Task.Run(() => Cook(w, progress)); }
-    public AsyncOperation UpdateNavMesh(NavMeshData _ = null) { var op = new AsyncOperation(); var w = Gather(); var t = Task.Run(() => Cook(w, p => op.progress = p * .99f)); Later.Add(() => { if (!t.IsCompleted) return false; if (t.Exception != null) Debug.LogException(t.Exception.InnerException, this); else if (gameObject != null) { t.Result.name = name; navMeshData = t.Result; } op.progress = 1; op.isDone = true; return true; }); return op; }
+    public AsyncOperation UpdateNavMesh(NavMeshData _ = null) { var op = new AsyncOperation(); var w = Gather(); var t = Task.Run(() => Cook(w, p => op.progress = p * .99f)); Later.Add(() => { if (!t.IsCompleted) return false; if (t.Exception != null) Debug.LogException(t.Exception.InnerException, this); else if (gameObject != null) { t.Result.name = name; navMeshData = t.Result; } op.Finish(); return true; }); return op; }
 }
 /// Things to look at once a frame until they are done.
 static class Later { static readonly List<Func<bool>> list = new(); internal static void Add(Func<bool> f) => list.Add(f); internal static void Tick() { for (int i = 0; i < list.Count; i++) { bool end; try { end = list[i](); } catch (Exception e) { Debug.LogException(e); end = true; } if (end) list.RemoveAt(i--); } } internal static void Clear() => list.Clear(); }

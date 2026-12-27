@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 namespace Star3D;
-public static class QualitySettings { public static int shadowCascades = 2, shadowResolution = 2048, antiAliasing = 4; public static float shadowDistance = 60; public static float renderScale = 1; }
 /// Immediate-mode lines and meshes for the editor and for scripts' Gizmos.
 public static class Gizmos {
     [StructLayout(LayoutKind.Sequential)] internal struct V { public Vector3 p; public Color c; } internal static readonly List<V> lines = new(), overlay = new(); internal static readonly List<(Mesh m, Matrix4x4 t, Color c, bool lit)> solids = new(); internal static readonly List<(Mesh m, Color c)> sheets = new(); /// A see-through surface that things in front of it hide.
