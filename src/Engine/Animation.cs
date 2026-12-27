@@ -123,6 +123,8 @@ public sealed partial class AnimationClip : Motion {
     /// Poses an object the way it is at one moment of this clip.
     public void SampleAnimation(GameObject g, float t) { var p = new BonePose(g.transform, null); p.Read(); p.Apply(this, t, 1, null, false, false); p.Write(); }
     /// Poses an object for display, giving body motion to its humanoid skeleton.
+    /// The place and turn the clip gives the object itself. Zero when it leaves it alone.
+    internal (Vector3 p, Quaternion q) RootAt(float t) { Vector3 a = default, e = default; var q = Quaternion.identity; bool euler = false; Span<float> o = stackalloc float[4]; foreach (var k in Round.tracks) { if (k.path != "" || k.times.Length == 0) continue; int h = 0; k.Sample(t, ref h, o); if (k.kind == TrackKind.Position) a = new(o[0], o[1], o[2]); else if (k.kind == TrackKind.Rotation) q = new(o[0], o[1], o[2], o[3]); else if (k.kind == TrackKind.Float && k.type == "Transform") { int i = k.property[^1] - 'x'; if (i is < 0 or > 2) continue; if (k.property.Contains("osition")) a[i] = o[0]; else if (k.property.Contains("uler")) { e[i] = o[0]; euler = true; } } } return (a, euler ? Quaternion.Euler(e) : q); }
     public void SampleOn(GameObject g, float t) { var av = g.GetComponent<Animator>()?.avatar; var p = shown is { } s && s.root == g.transform && s.avatar == av && !s.Lost ? s : shown = new BonePose(g.transform, av); p.Rest(); p.Apply(this, t, 1, null, false, false); p.Body(); p.Write(); } static BonePose shown;
     /// Rewrites bone movement as body movement relative to the T-pose, so another character can play it.
     public AnimationClip ToHuman(Avatar av, GameObject root)
@@ -296,7 +298,7 @@ public sealed partial class AnimationClip : Motion {
     {
         int num = t.times.Length;
         int size = t.Size;
-        if (num >= 2 && !t.step && t.refs == null)
+        if (num >= 2 && !t.step && t.refs is not { Count: > 0 })
         {
             float[] tangents = t.tangents;
             if (tangents == null || tangents.Length <= 0)
@@ -999,6 +1001,8 @@ sealed class BonePose {
     internal readonly Transform root; internal readonly Transform[] t; readonly Dictionary<string, int> at = new(); internal readonly Vector3[] p, s; internal readonly Quaternion[] r; readonly bool[] touched; readonly Dictionary<(string, string, string), Prop> props = new(); internal readonly Avatar avatar; internal readonly HumanRig rig; internal readonly int[] rigAt; internal readonly Quaternion[] body; internal Vector3 hips; internal bool bodyOn; Vector3 hipsAcc; readonly Dictionary<string, int> bodyAt = new(); internal sealed class Prop { public bool whole; public Action<float> set; public Func<float> get; public float v, first; public bool on; }
     Vector3[] p0, s0; Quaternion[] r0;
     internal BonePose(Transform root, Avatar av) { this.root = root; avatar = av; var l = new List<Transform>(); void Go(Transform x, string path) { at.TryAdd(path, l.Count); l.Add(x); foreach (var k in x.kids) Go(k, path == "" ? k.name : path + "/" + k.name); } Go(root, ""); t = l.ToArray(); p = new Vector3[t.Length]; s = new Vector3[t.Length]; r = new Quaternion[t.Length]; touched = new bool[t.Length]; Read(); p0 = (Vector3[])p.Clone(); s0 = (Vector3[])s.Clone(); r0 = (Quaternion[])r.Clone(); if (av is { isHuman: true }) { rig = av.Rig(); rigAt = av.bones.Select(b => at.GetValueOrDefault(b.path, -1)).ToArray(); body = new Quaternion[rig.bones.Length]; for (int i = 0; i < body.Length; i++) { body[i] = Quaternion.identity; bodyAt["#" + rig.bones[i]] = i; } } }
+    /// Where the object itself stands in this pose, also when single numbers are animated.
+    internal (Vector3 p, Quaternion q) Root { get { var a = p[0]; var e = r[0].eulerAngles; bool turned = false; foreach (var ((path, type, name), x) in props) { if (path != "" || type != "Transform" || x is not { on: true }) continue; int i = name[^1] - 'x'; if (i is < 0 or > 2) continue; if (name.Contains("osition")) a[i] = x.v; else if (name.Contains("uler")) { e[i] = x.v; turned = true; } } return (a, turned ? Quaternion.Euler(e) : r[0]); } set { p[0] = value.p; r[0] = value.q; touched[0] = true; var e = value.q.eulerAngles; foreach (var ((path, type, name), x) in props) { if (path != "" || type != "Transform" || x == null) continue; int i = name[^1] - 'x'; if (i is < 0 or > 2) continue; if (name.Contains("osition")) { x.v = value.p[i]; } else if (name.Contains("uler")) x.v = e[i]; } } }
     internal bool Lost => t.Any(x => x.destroyed); internal int IndexOf(string path) => at.GetValueOrDefault(path, -1); internal void Read() { for (int i = 0; i < t.Length; i++) { p[i] = t[i].localPosition; r[i] = t[i].localRotation; s[i] = t[i].localScale; } foreach (var x in props.Values) if (x is { on: true }) { x.on = false; x.v = x.get(); } } /// Back to how the object was before any animation.
     internal void Rest() { Array.Copy(p0, p, p.Length); Array.Copy(r0, r, r.Length); Array.Copy(s0, s, s.Length); foreach (var x in props.Values) x.v = x.first; if (body != null) { Array.Fill(body, Quaternion.identity); hips = Vector3.zero; } bodyOn = false; }
     internal BonePose Copy() { var c = (BonePose)MemberwiseClone(); return c; } readonly Dictionary<AnimationClip, int[]> hints = new(); readonly Dictionary<AnimationClip, (int at, Prop p)[]> binds = new();
@@ -1047,7 +1051,7 @@ sealed class BonePose {
                     List<Object> refs = track.refs;
                     ref float v = ref prop.v;
                     float num2;
-                    if (refs == null)
+                    if (refs is not { Count: > 0 })
                     {
                         num2 = o[0];
                     }
