@@ -150,7 +150,7 @@ public static class GameContents {
     if (settings != null) {
     foreach (string item in list)
     {
-        if (item.EndsWith(".asset") && LocalizationSettings.Is(g.Text(item)))
+        if (GameFiles.IsAsset(item) && LocalizationSettings.Is(g.Text(item)))
         {
             Take(item);
         }

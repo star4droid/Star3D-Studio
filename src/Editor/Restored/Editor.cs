@@ -2815,6 +2815,7 @@ internal static class Scripted
         return PropertyDrawer.For(f, t);
     }
 
+    public static MenuItem2[] Items(IEnumerable<(string path, bool on, bool off, Action run)> l) => Tree(l.Select(x => (x.path, x.path == null ? null : new MenuItem2(x.path[(x.path.LastIndexOf('/') + 1)..], () => Guard(x.path, x.run), null, x.on, x.off))));
     private static MenuItem2[] Tree(IEnumerable<(string path, MenuItem2 item)> l)
     {
         List<object> list = new List<object>();

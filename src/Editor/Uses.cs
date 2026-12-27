@@ -1,0 +1,9 @@
+using System; using System.Collections.Generic; using System.IO; using System.Linq; using Avalonia.Threading; using System.Threading.Tasks;
+namespace Star3D.Editor;
+/// Where a file is used: in the open scene, and in the other files of the project.
+static class Uses {
+    public static async void Open(Main m, string file) { var p = Project.Current; var id = p.GuidOf(file); if (id == null) return; var l = new List<(string, string, string, Action)>(); bool script = file.EndsWith(".cs"); var cls = Path.GetFileNameWithoutExtension(file);
+        foreach (var g in EditorState.All()) { bool here = g.prefabGuid == id; foreach (var c in g.GetComponents<Component>()) { if (here) break; if (c == null) continue; if (script ? c.GetType().Name == cls : Json.Block(c, SceneFile.AssetRef).ToJsonString().Contains(id)) here = true; } if (here) { var x = g; l.Add((g.name, L.T("In this scene"), "cuboid", () => { EditorState.Select(x); m.View.FocusOn(); })); } }
+        var files = p.AllFiles.Where(f => f != file).ToArray(); var word = script ? "\"" + cls + "\"" : id; var found = await Task.Run(() => files.Where(f => { var full = p.Full(f); var e = Path.GetExtension(f).ToLowerInvariant(); if (e is ".png" or ".jpg" or ".fbx" or ".glb" or ".wav" or ".mp3" or ".ogg" or ".ttf" or ".otf" or ".mp4" or ".cs") { full += ".meta"; if (!File.Exists(full)) return false; } var i = new FileInfo(full); if (i.Length > 40_000_000) return false; try { return File.ReadAllText(full).Contains(word, StringComparison.Ordinal); } catch (IOException) { return false; } }).ToArray());
+        foreach (var f in found) l.Add((Path.GetFileName(f), f, "file", () => { m.Show("Project"); EditorState.SelectFile(f); })); if (l.Count == 0) Ui.Toast(L.T("Nothing uses it")); else Picker.List(L.T("Where it is used") + ": " + Path.GetFileName(file), l); }
+}

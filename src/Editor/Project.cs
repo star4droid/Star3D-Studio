@@ -17,7 +17,7 @@ public sealed class Project : GameFiles {
     {
     }
     project.Name = ((string?)project.Settings["name"]) ?? project.Name;
-    Current = project;
+    Current = project; try { Environment.CurrentDirectory = project.Root; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } /* scripts name files from the project folder */
     if (!hooked)
     {
         hooked = true;

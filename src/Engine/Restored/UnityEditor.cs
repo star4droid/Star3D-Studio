@@ -131,7 +131,7 @@ public sealed class GenericMenu
 
     private readonly List<(string path, bool on, bool off, Action run)> l = new List<(string, bool, bool, Action)>();
 
-    public static Action<List<(string path, bool on, bool off, Action run)>> show;
+    public static Action<List<(string path, bool on, bool off, Action run)>> show; public List<(string path, bool on, bool off, Action run)> Items => l;
 
     public void AddItem(GUIContent c, bool on, MenuFunction f)
     {
@@ -2113,7 +2113,7 @@ public static partial class AssetDatabase
         {
             return null;
         }
-        Asset asset = Assets.Get(text, t);
+        Asset asset = Assets.Get(text, t); if (asset is null) return null;
         if (t == typeof(GameObject) && asset is PrefabAsset prefab)
         {
             return prefab.Root;
@@ -2241,7 +2241,7 @@ public static partial class AssetDatabase
                 k = k.Substring(k.LastIndexOf('.') + 1);
                 source = (kinds.TryGetValue(k, out var e) ? source.Where((string f) => e.Contains(Path.GetExtension(f).ToLowerInvariant())) : source.Where((string f) =>
                 {
-                    if (f.EndsWith(".asset"))
+                    if (GameFiles.IsAsset(f))
                     {
                         Star3D.Object obj = LoadMainAssetAtPath(f);
                         if ((object)obj != null)
@@ -2252,7 +2252,8 @@ public static partial class AssetDatabase
                     return false;
                 }));
             }
-            else if (!w.StartsWith("l:"))
+            else if (w.StartsWith("l:")) source = source.Where(f => GetLabels(new GUID(AssetPathToGUID(f))).Contains(w[2..], StringComparer.OrdinalIgnoreCase));
+            else
             {
                 source = source.Where((string f) => Path.GetFileNameWithoutExtension(f).Contains(w, StringComparison.OrdinalIgnoreCase));
             }
