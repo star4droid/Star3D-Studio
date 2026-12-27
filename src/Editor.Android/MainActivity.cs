@@ -17,8 +17,8 @@ public class StudioApplication : AvaloniaAndroidApplication<Star3D.Editor.App> {
 public class MainActivity : AvaloniaMainActivity {
     protected override void OnCreate(Bundle state) { ((StudioApplication)Application).Ready(); base.OnCreate(state); if (OperatingSystem.IsAndroidVersionAtLeast(28)) { var a = Window.Attributes; a.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges; Window.Attributes = a; } }
     public override void OnConfigurationChanged(Configuration c) { base.OnConfigurationChanged(c); Star3D.Editor.App.TextScale(c.FontScale); }
-    protected override void OnResume() { base.OnResume(); new Handler(Looper.MainLooper).PostDelayed(Stops.Fine, 5000); pulse ??= new Handler(Looper.MainLooper); pulse.RemoveCallbacksAndMessages(null); Beat(0); }
+    protected override void OnResume() { base.OnResume(); Star3D.Sound.Active(true); new Handler(Looper.MainLooper).PostDelayed(Stops.Fine, 5000); pulse ??= new Handler(Looper.MainLooper); pulse.RemoveCallbacksAndMessages(null); Beat(0); }
     Handler pulse; /// Some phones drop what the surface shows while nothing changes, so it is drawn again now and then, and quickly after coming back.
     void Beat(int n) { Star3D.Editor.App.Pulse(n); Again(Window?.DecorView); pulse.PostDelayed(() => Beat(n + 1), n < 8 ? 120 : 600); } static void Again(View v) { if (v == null) return; v.Invalidate(); if (v is ViewGroup g) for (int i = 0; i < g.ChildCount; i++) Again(g.GetChildAt(i)); }
-    protected override void OnPause() { pulse?.RemoveCallbacksAndMessages(null); Star3D.Editor.App.Leaving(); base.OnPause(); }
+    protected override void OnPause() { Star3D.Sound.Active(false); pulse?.RemoveCallbacksAndMessages(null); Star3D.Editor.App.Leaving(); base.OnPause(); }
 }
