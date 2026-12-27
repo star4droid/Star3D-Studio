@@ -392,6 +392,7 @@ public static class Runtime {
     Later.Clear();
     Schedule.all.Clear();
     Notices.Forget();
+    TMPro.TMPro_EventManager.Forget();
     Star3D.Tilemaps.Tilemap.Forget();
     Addressables.Refresh();
     LocalizationSettings.Forget();
