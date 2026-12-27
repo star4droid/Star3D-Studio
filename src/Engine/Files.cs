@@ -17,6 +17,8 @@ public static class Types {
         }
     }
 }
+    /// The classes of a library that can be made here; ones that need something missing are left out.
+    public static IEnumerable<Type> In(System.Reflection.Assembly a) { try { return a.GetTypes(); } catch (System.Reflection.ReflectionTypeLoadException e) { return e.Types.Where(t => t != null); } }
     public static event Action changed; public static void SetUser(IEnumerable<Type> t)
 {
     Every = t.ToArray();

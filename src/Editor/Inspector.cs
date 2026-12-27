@@ -2129,7 +2129,7 @@ sealed partial class InspectorPanel : UserControl {
     {
         Margin = new Thickness(0.0, 0.0, 0.0, 24.0)
     };
-    TextBlock textBlock = Ui.Text(Path.GetFileName(rel), 16.0, null, wrap: true, FontWeight.DemiBold);
+    TextBlock textBlock = Ui.Text(Path.GetFileName(rel), 16.0, null, wrap: true, FontWeight.DemiBold); if (Project.Current.LibraryAt(rel) is { } lib) { textBlock.Margin = new(12, 10, 12, 4); p.Children.Add(textBlock); void Line(string t, IBrush b = null) { var x = Ui.Text(t, 13.5, b ?? C.Dim); x.Margin = new(12, 3); p.Children.Add(x); } if (lib.Problem != null) { Line(L.T(lib.Problem), C.Warn); return p; } Line(L.F("Compiled library {0}", Ui.Ltr(lib.Name))); Line(L.T(lib.EditorOnly ? "Used only in the editor, not in games" : "Goes into the game")); if (lib.Needs.Count > 0) Line(L.F("Needs: {0}", Ui.Ltr(string.Join(", ", lib.Needs)))); if (lib.Missing.Count == 0) Line(L.T("Everything it uses is here"), C.Accent); else { Line(L.F("{0} things that it uses are not here. Parts that need them will not work:", lib.Missing.Count), C.Warn); foreach (var x in lib.Missing.Take(200)) { var t = Ui.Text(x, 12.5); t.FontFamily = C.Mono; t.FlowDirection = FlowDirection.LeftToRight; t.Margin = new(16, 1); p.Children.Add(t); } } return p; }
     textBlock.Margin = new Thickness(12.0, 10.0, 12.0, 6.0);
     p.Children.Add(textBlock);
     Asset selectedAsset = AssetOf(rel);

@@ -1376,7 +1376,7 @@ public static class StaticBatchingUtility
 [Serializable]
 public sealed class GUIStyleState
 {
-    public Texture2D background;
+    public Texture2D background; public Texture2D[] scaledBackgrounds = [];
 
     public Color textColor = Color.white;
 

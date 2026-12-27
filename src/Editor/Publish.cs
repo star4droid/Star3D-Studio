@@ -203,7 +203,7 @@ static class Publish {
         byte[] code = null;
         if (texts.Count > 0)
         {
-            ScriptService scriptService = new ScriptService(editor: false); scriptService.Define(P.scriptingDefineSymbols);
+            ScriptService scriptService = new ScriptService(editor: false); scriptService.Define(P.scriptingDefineSymbols); scriptService.Use(pj.Scripts.Libs.Where(l => !l.EditorOnly).ToList());
             foreach (var (file, text4) in texts)
             {
                 scriptService.Update(file, text4);
@@ -233,7 +233,7 @@ static class Publish {
                     parts.Add((u, array3.Length));
                     return array3;
                 }
-            })).ToList(), (float k) =>
+            })).Concat(pj.Scripts.Libs.Where(l => !l.EditorOnly && l.Code != null).Select(l => (("//lib/" + l.Name, (string)null, (JsonObject)null, (Func<byte[]>)(() => l.Code))))).ToList(), (float k) =>
             {
                 say("Packing the files", 0.18 + 0.55 * (double)k);
             });
