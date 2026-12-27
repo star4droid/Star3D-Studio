@@ -1,7 +1,7 @@
-using Android.App; using Android.Content.PM; using Android.Content.Res; using Android.OS; using Android.Runtime; using Android.Views; using Avalonia; using Avalonia.Android; using Star3D.Editor; using System; using System.IO; using Android.Content; using Android.Net; using Star3D.Video;
-namespace Star3D.Studio; using Orientation = Android.Content.Res.Orientation;
-using ScreenOrientation = Android.Content.PM.ScreenOrientation;
-[Android.App.Application]
+using global::Android.App; using global::Android.Content.PM; using global::Android.Content.Res; using global::Android.OS; using global::Android.Runtime; using global::Android.Views; using Avalonia; using Avalonia.Android; using Star3D.Editor; using System; using System.IO; using global::Android.Content; using global::Android.Net; using Star3D.Video;
+namespace Star3D.Studio; using Orientation = global::Android.Content.Res.Orientation;
+using ScreenOrientation = global::Android.Content.PM.ScreenOrientation;
+[global::Android.App.Application]
 public class StudioApplication : AvaloniaAndroidApplication<Star3D.Editor.App> {
     public StudioApplication(IntPtr h, JniHandleOwnership t) : base(h, t) { }
     public override void OnCreate() {
@@ -41,7 +41,7 @@ public class MainActivity : AvaloniaMainActivity {
         {
             try
             {
-                ((Context)(object)this).StartActivity(new Intent("android.intent.action.VIEW", Android.Net.Uri.Parse(u)));
+                ((Context)(object)this).StartActivity(new Intent("android.intent.action.VIEW", global::Android.Net.Uri.Parse(u)));
             }
             catch (ActivityNotFoundException)
             {
@@ -51,7 +51,7 @@ public class MainActivity : AvaloniaMainActivity {
     Hardware.Listen_ = () => EditorState.Playing || App.Listening;
     App.Turn = (string x) =>
     {
-        Android.Content.PM.ScreenOrientation requestedOrientation = ((x == "tall") ? Android.Content.PM.ScreenOrientation.SensorPortrait : ((!(x == "wide")) ? Android.Content.PM.ScreenOrientation.Unspecified : Android.Content.PM.ScreenOrientation.SensorLandscape));
+        global::Android.Content.PM.ScreenOrientation requestedOrientation = ((x == "tall") ? global::Android.Content.PM.ScreenOrientation.SensorPortrait : ((!(x == "wide")) ? global::Android.Content.PM.ScreenOrientation.Unspecified : global::Android.Content.PM.ScreenOrientation.SensorLandscape));
         ((Activity)(object)this).RequestedOrientation = requestedOrientation;
     };
     App.Turn(App.TurnWas);

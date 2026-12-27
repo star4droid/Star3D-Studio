@@ -264,7 +264,7 @@ public enum CollisionDetectionMode { Discrete, Continuous, ContinuousDynamic, Co
     }
 }
 /// A shape the simulation sees. Colliders under a Rigidbody join it; the others stand still.
-public abstract class Collider : Behaviour {
+public abstract partial class Collider : Behaviour {
     internal nint shape, own; Rigidbody body; int seen = -1; Vector3 lp, sz; Quaternion lr; internal bool pairs; bool trig; PhysicsMaterial mat; float offset = -1; int bits = -1, lay = -1; nint matPtr;
     [Show] public bool isTrigger { get => trig; set { if (trig == value) return; trig = value; if (shape != 0) Reattach(); } } [Show] public PhysicsMaterial sharedMaterial { get => mat; set { mat = value; Refilter(); } } public PhysicsMaterial material { get { if (mat == null || mat.guid != null) mat = mat == null ? new() : new(mat.name) { dynamicFriction = mat.dynamicFriction, staticFriction = mat.staticFriction, bounciness = mat.bounciness, frictionCombine = mat.frictionCombine, bounceCombine = mat.bounceCombine }; return mat; } set => sharedMaterial = value; } public float contactOffset { get => offset < 0 ? Physics.defaultContactOffset : offset; set { offset = value; Refilter(); } }
     public Rigidbody attachedRigidbody => World.open && shape != 0 ? body : FindBody(); internal Rigidbody attachedNow => body; internal bool ptrGone => shape == 0;

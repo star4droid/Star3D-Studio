@@ -695,7 +695,7 @@ public enum LineTextureMode
     RepeatPerSegment,
     Static
 } public enum LineAlignment { View, TransformZ }
-public abstract class FlowRenderer : Renderer { internal int asked = -9, drawnAt = -9; internal virtual float Fudge => 0; internal virtual SpriteMaskInteraction Mask => SpriteMaskInteraction.None; internal override Mesh DrawMesh => null; internal virtual int Parts => 1; internal virtual Material PartMaterial(int i) => sharedMaterial == null ? RenderPipeline.DotMat : sharedMaterial; internal abstract void Fill(int part, in RenderPipeline.View v, FlowMesh m); internal virtual bool Any => true; 
+public abstract partial class FlowRenderer : Renderer { internal int asked = -9, drawnAt = -9; internal virtual float Fudge => 0; internal virtual SpriteMaskInteraction Mask => SpriteMaskInteraction.None; internal override Mesh DrawMesh => null; internal virtual int Parts => 1; internal virtual Material PartMaterial(int i) => sharedMaterial == null ? RenderPipeline.DotMat : sharedMaterial; internal abstract void Fill(int part, in RenderPipeline.View v, FlowMesh m); internal virtual bool Any => true; 
     internal static List<Vector3> Round(List<Vector3> p, int n, Func<float, float> width, bool loop)
     {
         if (n <= 0 || p.Count < 3)

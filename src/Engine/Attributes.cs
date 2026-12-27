@@ -18,7 +18,7 @@ namespace Star3D;
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)] public sealed class RequireComponent(Type a, Type b = null, Type c = null) : Attribute { public readonly Type[] types = new[] { a, b, c }.Where(t => t != null).ToArray(); }
 [AttributeUsage(AttributeTargets.Class)] public sealed class DisallowMultipleComponent : Attribute { }
 [AttributeUsage(AttributeTargets.Class)] public sealed class DefaultExecutionOrder(int order) : Attribute { public readonly int order = order; }
-[AttributeUsage(AttributeTargets.Class)] public sealed class AddComponentMenu(string menu) : Attribute { public readonly string menu = menu; }
-[AttributeUsage(AttributeTargets.Method)] public sealed class ContextMenu(string name) : Attribute { public readonly string name = name; }
+[AttributeUsage(AttributeTargets.Class)] public sealed partial class AddComponentMenu(string menu) : Attribute { public readonly string menu = menu; }
+[AttributeUsage(AttributeTargets.Method)] public sealed partial class ContextMenu(string name) : Attribute { public readonly string name = name; }
 [AttributeUsage(AttributeTargets.Class)] public sealed class ExecuteAlways : Attribute { }
 [AttributeUsage(AttributeTargets.Class)] public sealed class CreateAssetMenuAttribute : Attribute { public string fileName, menuName; public int order; }

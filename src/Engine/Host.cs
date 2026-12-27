@@ -347,5 +347,9 @@ public enum GameTurn { AnyDirection, Portrait, Landscape, PortraitOnly, Landscap
 
     public bool location;
 
+    [Tooltip("Words that code can test with #if, with ; between them")] public string scriptingDefineSymbols = "";
+
     [HideInInspector] public Rendering.Universal.UniversalRendererData renderer;
+
+    [HideInInspector] public List<ScriptableObject> defaultPresets = new();
 }

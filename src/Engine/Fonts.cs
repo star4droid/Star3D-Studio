@@ -27,6 +27,8 @@ public partial class Font : Asset, IDisposable {
 }
 /// One of the pictures all letters are kept in.
 sealed class GlyphPage {
+    Texture2D flat; int flatRow = -1, flatX = -1; /// The letters as plain white shapes with soft edges, for meshes that scripts make.
+    internal Texture2D Picture { get { flat ??= new Texture2D(Size, Size) { name = "Font Texture", wrapMode = TextureWrapMode.Clamp }; if (flatRow == y && flatX == x) return flat; flatRow = y; flatX = x; var c = new Color32[Size * Size]; for (int i = 0; i < c.Length; i++) { float a = Mathf.Clamp01((px[i] / 255f - .5f) * Pad * 2 + .5f); c[i] = new Color32(255, 255, 255, (byte)(a * 255)); } flat.SetPixels32(c); flat.Apply(); return flat; } }
     internal const int Size = 2048, Pad = 6; internal const float Em = 48; internal static readonly List<GlyphPage> all = new(); readonly byte[] px = new byte[Size * Size]; int x, y, row, lo = 0, hi = 8, id, epoch;
     GlyphPage() { for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++) px[j * Size + i] = 255; x = 10; row = 10; } /// The middle of the filled square every page has, for lines and marks.
     internal const float Solid = 4f / Size;

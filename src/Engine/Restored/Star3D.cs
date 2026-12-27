@@ -109,7 +109,7 @@ public enum AvatarTarget
     RightHand
 }
 
-public static class ImageConversion
+public static partial class ImageConversion
 {
     private static readonly uint[] crc = Enumerable.Range(0, 256).Select((int n) =>
     {
@@ -1136,7 +1136,7 @@ public enum ImagePosition
     TextOnly
 }
 
-public static class GUIUtility
+public static partial class GUIUtility
 {
     internal static int next;
 
@@ -1485,7 +1485,7 @@ public enum DepthTextureMode
     MotionVectors = 4
 }
 
-public sealed class ParticleSystemForceField : Behaviour
+public sealed partial class ParticleSystemForceField : Behaviour
 {
     internal static readonly List<ParticleSystemForceField> all = new List<ParticleSystemForceField>();
 
@@ -1660,7 +1660,7 @@ public struct ArticulationDrive
     public ArticulationDriveType driveType;
 }
 
-public static class GUILayoutUtility
+public static partial class GUILayoutUtility
 {
     internal sealed class Node
     {
@@ -2294,7 +2294,7 @@ public static class GUILayoutUtility
     }
 }
 
-public sealed class WebCamTexture : Texture
+public sealed partial class WebCamTexture : Texture
 {
     public delegate void Frame(byte[] rgba, int w, int h, int turned, bool mirrored);
 
@@ -2534,7 +2534,7 @@ public enum CustomRenderTextureUpdateMode
 }
 
 [AttributeUsage(AttributeTargets.Field)]
-public sealed class GradientUsageAttribute(bool hdr) : PropertyAttribute
+public sealed partial class GradientUsageAttribute(bool hdr) : PropertyAttribute
 {
     public readonly bool hdr = hdr;
 }
@@ -2687,7 +2687,7 @@ public sealed class GUIContent
     }
 }
 
-public class AndroidJavaObject : IDisposable
+public partial class AndroidJavaObject : IDisposable
 {
     public static IJava bridge;
 
@@ -4561,7 +4561,13 @@ public enum EventType
     DragExited,
     ContextClick,
     MouseEnterWindow = 20,
-    MouseLeaveWindow
+    MouseLeaveWindow,
+    TouchDown = 30,
+    TouchUp,
+    TouchMove,
+    TouchEnter,
+    TouchLeave,
+    TouchStationary
 }
 
 public enum AnimationCompression
@@ -4865,7 +4871,7 @@ public sealed partial class Cubemap : Texture
     }
 }
 
-public static class GUI
+public static partial class GUI
 {
     public delegate void WindowFunction(int id);
 
@@ -4926,13 +4932,21 @@ public static class GUI
             end = e;
         }
 
+        protected Scope() { }
+
+        protected virtual void CloseScope() => end?.Invoke();
+
+        bool shut;
+
         public void Dispose()
         {
-            end();
+            if (shut) return;
+            shut = true;
+            CloseScope();
         }
     }
 
-    public sealed class GroupScope : Scope
+    public partial class GroupScope : GUI.Scope
     {
         public GroupScope(Rect r)
             : base(EndGroup)
@@ -4941,7 +4955,7 @@ public static class GUI
         }
     }
 
-    public sealed class ScrollViewScope : Scope
+    public partial class ScrollViewScope : GUI.Scope
     {
         public Vector2 scrollPosition;
 
@@ -5911,9 +5925,9 @@ public sealed class MultilineAttribute(int lines = 3) : PropertyAttribute
     public readonly int lines = lines;
 }
 
-public sealed class Event
+public sealed partial class Event
 {
-    public static Event current { get; internal set; } = new Event();
+    public static Event current { get; set; } = new Event();
 
     public EventType type { get; set; } = EventType.Repaint;
 
@@ -5933,43 +5947,18 @@ public sealed class Event
 
     public char character { get; set; }
 
-    public bool shift
-    {
-        get
-        {
-            if (!Input.GetKey(KeyCode.LeftShift))
-            {
-                return Input.GetKey(KeyCode.RightShift);
-            }
-            return true;
-        }
-    }
+    private bool? shift_;
 
-    public bool control
-    {
-        get
-        {
-            if (!Input.GetKey(KeyCode.LeftControl))
-            {
-                return Input.GetKey(KeyCode.RightControl);
-            }
-            return true;
-        }
-    }
+    public bool shift { get => shift_ ?? (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)); set => shift_ = value; }
 
-    public bool alt
-    {
-        get
-        {
-            if (!Input.GetKey(KeyCode.LeftAlt))
-            {
-                return Input.GetKey(KeyCode.RightAlt);
-            }
-            return true;
-        }
-    }
+    private bool? control_;
 
-    public bool command => false;
+    public bool control { get => control_ ?? (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)); set => control_ = value; }
+
+    private bool? alt_;
+
+    public bool alt { get => alt_ ?? (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)); set => alt_ = value; }
+
 
     public bool isMouse => type <= EventType.MouseDrag;
 
@@ -7124,9 +7113,9 @@ public enum MaskSource
     CopyFromOtherMask
 }
 
-public static class GUILayout
+public static partial class GUILayout
 {
-    public sealed class HorizontalScope : GUI.Scope
+    public partial class HorizontalScope : GUI.Scope
     {
         public HorizontalScope(params GUILayoutOption[] o)
             : base(EndHorizontal)
@@ -7141,7 +7130,7 @@ public static class GUILayout
         }
     }
 
-    public sealed class VerticalScope : GUI.Scope
+    public partial class VerticalScope : GUI.Scope
     {
         public VerticalScope(params GUILayoutOption[] o)
             : base(EndVertical)
@@ -7156,7 +7145,7 @@ public static class GUILayout
         }
     }
 
-    public sealed class AreaScope : GUI.Scope
+    public partial class AreaScope : GUI.Scope
     {
         public AreaScope(Rect r)
             : base(EndArea)
@@ -7171,7 +7160,7 @@ public static class GUILayout
         }
     }
 
-    public sealed class ScrollViewScope : GUI.Scope
+    public partial class ScrollViewScope : GUI.Scope
     {
         public Vector2 scrollPosition;
 
@@ -8462,11 +8451,13 @@ public sealed partial class MaterialPropertyBlock
         {
             materialPropertyBlock.v[key] = value;
         }
+        if (stores != null) materialPropertyBlock.stores = new(stores);
         return materialPropertyBlock;
     }
 
     internal void On(Material m)
     {
+        if (stores != null) foreach (var (k, b) in stores) m.SetBuffer(k, b);
         foreach (KeyValuePair<string, object> item in v)
         {
             item.Deconstruct(out var key, out var value);
@@ -9511,7 +9502,7 @@ public sealed partial class Texture2DArray : Texture
     }
 }
 
-public struct WebCamDevice
+public partial struct WebCamDevice
 {
     public string name { get; set; }
 
@@ -9597,7 +9588,7 @@ public sealed class SelectionBaseAttribute : Attribute
 }
 
 [Serializable]
-public sealed class GUIStyle
+public sealed partial class GUIStyle
 {
     public string name = "";
 
@@ -12603,6 +12594,9 @@ public sealed class Form
 
     private bool native;
 
+    /// The tooltip of the next control.
+    internal string tip;
+
     public Cell Add(string kind, string label, object value = null, Type type = null, GUILayoutOption[] o = null)
     {
         Cell cell = open.Peek();
@@ -12618,8 +12612,10 @@ public sealed class Form
             id = text + "#" + valueOrDefault,
             on = GUI.enabled,
             tint = ((GUI.backgroundColor != Color.white) ? GUI.backgroundColor : GUI.color),
-            depth = EditorGUI.indentLevel
+            depth = EditorGUI.indentLevel,
+            tip = tip ?? ""
         };
+        tip = null;
         if (o != null)
         {
             foreach (GUILayoutOption gUILayoutOption in o)
@@ -12806,7 +12802,7 @@ public enum CameraType
     Reflection = 0x10
 }
 
-public class AndroidJavaProxy
+public partial class AndroidJavaProxy
 {
     public readonly string javaInterface;
 
@@ -12908,7 +12904,7 @@ public sealed class HelpURLAttribute(string url) : Attribute
 }
 
 [DisallowMultipleComponent]
-public sealed class ArticulationBody : Behaviour
+public sealed partial class ArticulationBody : Behaviour
 {
     internal nint ptr;
 
@@ -14357,7 +14353,7 @@ public enum AnisotropicFiltering
 }
 
 [Serializable]
-public sealed class GUISkin : ScriptableObject
+public sealed partial class GUISkin : ScriptableObject
 {
     public Font font;
 

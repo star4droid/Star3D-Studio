@@ -374,7 +374,7 @@ public static class Runtime {
     starting.Clear();
     routines.Clear();
     pendingDestroy.Clear();
-    SceneManager.Quiet();
+    SceneManager.Quiet(); AssetBundle.Quiet();
     Host.later.Clear();
     Application.Forget();
     Application.ForgetMore();

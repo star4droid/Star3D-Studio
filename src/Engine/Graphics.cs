@@ -1226,6 +1226,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
             {
                 array = File.ReadAllBytes(text);
             }
+            else if (key != null) array = AssetBundle.Packed(key);
         }
         catch (IOException)
         {

@@ -1,5 +1,5 @@
 using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Input.TextInput; using Avalonia.Interactivity; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using AvaloniaEdit; using AvaloniaEdit.Document; using AvaloniaEdit.Editing; using AvaloniaEdit.Rendering; using System.Globalization;
-namespace Star3D.Editor;
+namespace Star3D.Editor; using TextEditor = AvaloniaEdit.TextEditor;
 using Grid = Avalonia.Controls.Grid; using Rect = Avalonia.Rect;
 /// Tells the phone's keyboard about the text in the code editor. The library's own one counts places from 1 and drops the keyboard's
 /// request to select a letter, so erasing took the letter after the cursor instead of the one before it.

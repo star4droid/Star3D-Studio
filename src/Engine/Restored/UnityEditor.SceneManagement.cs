@@ -8,7 +8,7 @@ public enum NewSceneSetup
     DefaultGameObjects
 }
 
-public static class EditorSceneManager
+public static partial class EditorSceneManager
 {
     public static int sceneCount => SceneManager.sceneCount;
 

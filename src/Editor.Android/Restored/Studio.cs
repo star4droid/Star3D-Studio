@@ -1,15 +1,15 @@
-using Android.App;
-using Android.Content;
-using Android.Content.PM;
-using Android.Graphics;
-using Android.Hardware.Camera2;
-using Android.Hardware.Camera2.Params;
-using Android.Locations;
-using Android.Media;
-using Android.OS;
-using Android.Runtime;
-using Android.Util;
-using Android.Views;
+using global::Android.App;
+using global::Android.Content;
+using global::Android.Content.PM;
+using global::Android.Graphics;
+using global::Android.Hardware.Camera2;
+using global::Android.Hardware.Camera2.Params;
+using global::Android.Locations;
+using global::Android.Media;
+using global::Android.OS;
+using global::Android.Runtime;
+using global::Android.Util;
+using global::Android.Views;
 using Java.Interop;
 using Java.Lang;
 using Java.Lang.Reflect;
@@ -254,7 +254,7 @@ internal sealed class Senses : Java.Lang.Object, ILocationListener, IJavaObject,
                 Activity activity = a;
                 bool num = p | u;
                 bool flag = l | r;
-                Android.Content.PM.ScreenOrientation requestedOrientation = (num ? ((!flag) ? ((p & u) ? Android.Content.PM.ScreenOrientation.UserPortrait : (p ? Android.Content.PM.ScreenOrientation.Portrait : Android.Content.PM.ScreenOrientation.ReversePortrait)) : Android.Content.PM.ScreenOrientation.FullUser) : ((!flag) ? Android.Content.PM.ScreenOrientation.FullUser : ((l & r) ? Android.Content.PM.ScreenOrientation.UserLandscape : ((!l) ? Android.Content.PM.ScreenOrientation.ReverseLandscape : Android.Content.PM.ScreenOrientation.Landscape))));
+                global::Android.Content.PM.ScreenOrientation requestedOrientation = (num ? ((!flag) ? ((p & u) ? global::Android.Content.PM.ScreenOrientation.UserPortrait : (p ? global::Android.Content.PM.ScreenOrientation.Portrait : global::Android.Content.PM.ScreenOrientation.ReversePortrait)) : global::Android.Content.PM.ScreenOrientation.FullUser) : ((!flag) ? global::Android.Content.PM.ScreenOrientation.FullUser : ((l & r) ? global::Android.Content.PM.ScreenOrientation.UserLandscape : ((!l) ? global::Android.Content.PM.ScreenOrientation.ReverseLandscape : global::Android.Content.PM.ScreenOrientation.Landscape))));
                 activity.RequestedOrientation = requestedOrientation;
             });
         };
@@ -396,7 +396,7 @@ internal sealed class Senses : Java.Lang.Object, ILocationListener, IJavaObject,
             DisplayCutout displayCutout = act.Window?.DecorView?.RootWindowInsets?.DisplayCutout;
             if (displayCutout != null)
             {
-                return displayCutout.BoundingRects.Select((Android.Graphics.Rect r) => new Rect((float)r.Left * k.x, (float)(k.h - r.Bottom) * k.y, (float)r.Width() * k.x, (float)r.Height() * k.y)).ToArray();
+                return displayCutout.BoundingRects.Select((global::Android.Graphics.Rect r) => new Rect((float)r.Left * k.x, (float)(k.h - r.Bottom) * k.y, (float)r.Width() * k.x, (float)r.Height() * k.y)).ToArray();
             }
         }
         return Array.Empty<Rect>();
@@ -499,7 +499,7 @@ internal sealed class JavaCalls(Activity act) : IJava
     {
         try
         {
-            return Class.ForName(n, initialize: true, Android.App.Application.Context.ClassLoader);
+            return Class.ForName(n, initialize: true, global::Android.App.Application.Context.ClassLoader);
         }
         catch (ClassNotFoundException inner)
         {
@@ -785,7 +785,7 @@ internal sealed class JavaCalls(Activity act) : IJava
 
     private static T Cast<T>(Java.Lang.Object o) where T : class, IJavaObject
     {
-        return (o as T) ?? Android.Runtime.Extensions.JavaCast<T>(o);
+        return (o as T) ?? global::Android.Runtime.Extensions.JavaCast<T>(o);
     }
 
     private static bool Args(Class[] p, object[] a, out Java.Lang.Object[] o, out int score)
@@ -953,7 +953,7 @@ internal sealed class JavaCalls(Activity act) : IJava
 
     public object Proxy(string iface, Func<string, object[], object> on)
     {
-        return Guard(iface, (Func<object>)(() => Java.Lang.Reflect.Proxy.NewProxyInstance(Android.App.Application.Context.ClassLoader, new Class[1] { Find(iface) }, new Ear(on))));
+        return Guard(iface, (Func<object>)(() => Java.Lang.Reflect.Proxy.NewProxyInstance(global::Android.App.Application.Context.ClassLoader, new Class[1] { Find(iface) }, new Ear(on))));
     }
 
     public void RunOnUi(Action a)

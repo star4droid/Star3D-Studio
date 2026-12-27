@@ -1,6 +1,6 @@
-using Android; using Android.App; using Android.Content; using Android.Content.PM; using Android.Hardware; using Android.OS; using Android.Runtime; using Android.Views; using Star3D.InputSystem; using Star3D.InputSystem.LowLevel; using System; using System.Collections.Generic; using Java.Interop; using Java.Lang;
+using Android; using global::Android.App; using global::Android.Content; using global::Android.Content.PM; using global::Android.Hardware; using global::Android.OS; using global::Android.Runtime; using global::Android.Views; using Star3D.InputSystem; using Star3D.InputSystem.LowLevel; using System; using System.Collections.Generic; using Java.Interop; using Java.Lang;
 namespace Star3D.Studio; using Math = System.Math;
-using Axis = Android.Views.Axis; using Sensor = Android.Hardware.Sensor; using InputDevice = Android.Views.InputDevice;
+using Axis = global::Android.Views.Axis; using Sensor = global::Android.Hardware.Sensor; using InputDevice = global::Android.Views.InputDevice;
 /// Game controllers, motion sensors, shaking and the microphone question.
 sealed class Hardware : Java.Lang.Object, ISensorEventListener {
     readonly Activity act; readonly SensorManager sm; int on; bool shown; Vector3 gravity = new(0, -1, 0); Action<bool> asked;
@@ -29,7 +29,7 @@ sealed class Hardware : Java.Lang.Object, ISensorEventListener {
     Add(32, SensorType.MagneticField);
     if ((on & 4) == 0)
     {
-        Android.Hardware.Sensor defaultSensor = sm.GetDefaultSensor(SensorType.Gravity);
+        global::Android.Hardware.Sensor defaultSensor = sm.GetDefaultSensor(SensorType.Gravity);
         if (defaultSensor != null)
         {
             sm.RegisterListener(this, defaultSensor, SensorDelay.Game);
@@ -39,7 +39,7 @@ sealed class Hardware : Java.Lang.Object, ISensorEventListener {
     {
         if ((on & bit) != 0)
         {
-            Android.Hardware.Sensor defaultSensor2 = sm.GetDefaultSensor(t);
+            global::Android.Hardware.Sensor defaultSensor2 = sm.GetDefaultSensor(t);
             if (defaultSensor2 != null)
             {
                 sm.RegisterListener(this, defaultSensor2, SensorDelay.Game);

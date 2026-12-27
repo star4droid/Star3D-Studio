@@ -392,6 +392,15 @@ public static unsafe partial class GL {
         flat = 1;
     }
 
+    /// What the next points go through in place of the camera.
+    static Matrix4x4 lens = Matrix4x4.identity;
+
+    public static void LoadProjectionMatrix(Matrix4x4 m)
+    {
+        lens = m;
+        flat = 3;
+    }
+
     public static void LoadPixelMatrix()
     {
         now = Matrix4x4.identity;
@@ -444,7 +453,7 @@ public static unsafe partial class GL {
             Camera main = Camera.main;
             if ((object)main != null)
             {
-                Vector2 vector = ((flat == 1) ? new Vector2(v.x, v.y) : new Vector2(v.x / (float)Math.Max(1, Screen.width), v.y / (float)Math.Max(1, Screen.height)));
+                Vector2 vector = flat == 3 ? ((Vector2)lens.MultiplyPoint(v) + Vector2.one) * .5f : ((flat == 1) ? new Vector2(v.x, v.y) : new Vector2(v.x / (float)Math.Max(1, Screen.width), v.y / (float)Math.Max(1, Screen.height)));
                 v = main.ViewportToWorldPoint(new Vector3(vector.x, vector.y, main.nearClipPlane * 1.05f));
             }
         }
@@ -655,4 +664,4 @@ public static unsafe partial class GL {
     }
 }
 /// A linked program with cached uniform locations. Rebuilds itself when the context is replaced.
-public sealed class ShaderProgram(string name, string vs, string fs) { internal string VertexText => vs; internal string FragmentText => fs; internal int serial; public bool quiet; public string[] feedback; public string Error { get { Use(); return error; } } int id, epoch; Dictionary<string, int> u; string error; public bool Use() { if (epoch != GL.epoch) { epoch = GL.epoch; id = 0; u = new(); error = null; string h = GL.es ? "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2DShadow;\n" : "#version 330 core\n"; try { id = GL.Program(h + vs, h + fs, name, feedback); } catch (Exception e) { error = e.Message; if (!quiet) Debug.LogError(error); } } if (id == 0) return false; GL.Use(id); return true; } public int this[string n] => u.TryGetValue(n, out var l) ? l : u[n] = GL.Uniform(id, n); }
+public sealed class ShaderProgram(string name, string vs, string fs) { internal string VertexText => vs; internal string FragmentText => fs; internal int serial; public bool quiet; public string[] feedback; public string Error { get { Use(); return error; } } int id, epoch; Dictionary<string, int> u; string error; public bool Use() { if (epoch != GL.epoch) { epoch = GL.epoch; id = 0; u = new(); error = null; bool st = vs.Contains("std430") || fs.Contains("std430"); string h = GL.es ? "#version " + (st ? "310" : "300") + " es\nprecision highp float; precision highp int; precision highp sampler2DShadow;\n" : st ? "#version 430 core\n" : "#version 330 core\n"; try { id = GL.Program(h + vs, h + fs, name, feedback); } catch (Exception e) { error = e.Message; if (!quiet) Debug.LogError(error); } } if (id == 0) return false; GL.Use(id); return true; } public int this[string n] => u.TryGetValue(n, out var l) ? l : u[n] = GL.Uniform(id, n); }

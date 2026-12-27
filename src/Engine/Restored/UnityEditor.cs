@@ -13,7 +13,7 @@ using Object = Star3D.Object; using GUIUtility = Star3D.GUIUtility;
 
 namespace UnityEditor;
 
-public static class HandleUtility
+public static partial class HandleUtility
 {
     public static float GetHandleSize(Vector3 p)
     {
@@ -116,10 +116,7 @@ public enum PlayModeStateChange
     ExitingPlayMode
 }
 
-public static class EditorUserBuildSettings
-{
-    public static BuildTarget activeBuildTarget => BuildTarget.Android;
-}
+
 
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class CanEditMultipleObjects : Attribute
@@ -178,7 +175,7 @@ public sealed class GenericMenu
     }
 }
 
-public class ScriptableWizard : EditorWindow
+public partial class ScriptableWizard : EditorWindow
 {
     public string helpString = "";
 
@@ -208,11 +205,7 @@ public class ScriptableWizard : EditorWindow
             EditorGUILayout.HelpBox(helpString, MessageType.Info);
         }
         EditorGUI.BeginChangeCheck();
-        Form.Cell cell = Form.Now?.Add("default", "");
-        if (cell != null)
-        {
-            cell.target = new Object[1] { this };
-        }
+        DrawWizardGUI();
         Editor.Call(this, "OnWizardUpdate");
         EditorGUI.EndChangeCheck();
         if (errorString != "")
@@ -235,7 +228,7 @@ public class ScriptableWizard : EditorWindow
     }
 }
 
-public static class Handles
+public static partial class Handles
 {
     public delegate void CapFunction(int id, Vector3 p, Quaternion r, float size, EventType e);
 
@@ -862,7 +855,7 @@ public static class Handles
     }
 }
 
-public static class SessionState
+public static partial class SessionState
 {
     private static readonly Dictionary<string, object> d = new Dictionary<string, object>();
 
@@ -916,7 +909,7 @@ public sealed class MenuCommand(Object c, int userData = 0)
     public int userData = userData;
 }
 
-public class Editor : ScriptableObject
+public partial class Editor : ScriptableObject
 {
     private SerializedObject so;
 
@@ -941,8 +934,11 @@ public class Editor : ScriptableObject
 
     public static Editor CreateEditor(Star3D.Object[] o, Type t = null)
     {
-        Editor editor = CreateEditor(o[0], t);
+        t ??= Of(o[0].GetType()) ?? typeof(Editor);
+        Editor editor = (Editor)ScriptableObject.CreateInstance(t);
+        editor.target = o[0];
         editor.targets = o;
+        Call(editor, "OnEnable");
         return editor;
     }
 
@@ -1045,7 +1041,7 @@ public class Editor : ScriptableObject
     }
 }
 
-public static class PrefabUtility
+public static partial class PrefabUtility
 {
     public static Object InstantiatePrefab(Object p, Transform parent = null)
     {
@@ -1159,7 +1155,7 @@ public sealed class InitializeOnLoadMethodAttribute : Attribute
 {
 }
 
-public static class ObjectNames
+public static partial class ObjectNames
 {
     public static string NicifyVariableName(string n)
     {
@@ -1214,7 +1210,7 @@ public abstract class PropertyDrawer : GUIDrawer
 
     public virtual void OnGUI(Rect position, SerializedProperty property, GUIContent label)
     {
-        EditorGUI.PropertyField(position, property, label, kids: true);
+        EditorGUI.PropertyField(position, property, label, includeChildren: true);
     }
 
     public virtual float GetPropertyHeight(SerializedProperty property, GUIContent label)
@@ -1262,7 +1258,7 @@ public abstract class PropertyDrawer : GUIDrawer
     }
 }
 
-public class SerializedProperty
+public partial class SerializedProperty : IDisposable
 {
     private readonly SerializedObject so;
 
@@ -1292,7 +1288,7 @@ public class SerializedProperty
 
     public string tooltip => top?.Get<TooltipAttribute>()?.tooltip ?? "";
 
-    public int depth => propertyPath.Count((char c) => c == '.');
+    public int depth => propertyPath.Replace(".Array.data[", "[").Count((char c) => c == '.') + propertyPath.Split(".Array.data[").Length - 1;
 
     public SerializedObject serializedObject => so;
 
@@ -1744,7 +1740,7 @@ public class SerializedProperty
         }
         set
         {
-            List<object> list = Copy();
+            List<object> list = Items();
             while (list.Count > Math.Max(0, value))
             {
                 list.RemoveAt(list.Count - 1);
@@ -1816,7 +1812,7 @@ public class SerializedProperty
         return o;
     }
 
-    private List<object> Copy()
+    private List<object> Items()
     {
         IList obj = get() as IList;
         return ((obj != null) ? obj.Cast<object>().ToList() : null) ?? new List<object>();
@@ -1859,21 +1855,21 @@ public class SerializedProperty
 
     public void InsertArrayElementAtIndex(int i)
     {
-        List<object> list = Copy();
+        List<object> list = Items();
         list.Insert(Math.Clamp(i, 0, list.Count), (list.Count > 0) ? Twin(list[Math.Clamp(i, 0, list.Count - 1)]) : New());
         Put(list);
     }
 
     public void DeleteArrayElementAtIndex(int i)
     {
-        List<object> list = Copy();
+        List<object> list = Items();
         list.RemoveAt(i);
         Put(list);
     }
 
     public bool MoveArrayElement(int a, int b)
     {
-        List<object> list = Copy();
+        List<object> list = Items();
         if (a < 0 || b < 0 || a >= list.Count || b >= list.Count)
         {
             return false;
@@ -1890,9 +1886,10 @@ public class SerializedProperty
         Put(new List<object>());
     }
 
+    /// Takes this row out of its list.
     public bool DeleteCommand()
     {
-        return false;
+        if (Row() is not { } r) return false; r.list.DeleteArrayElementAtIndex(r.i); return true;
     }
 
     public SerializedProperty FindPropertyRelative(string n)
@@ -2000,9 +1997,9 @@ public class SerializedProperty
         return true;
     }
 
-    public SerializedProperty Copy_()
+    public SerializedProperty Copy()
     {
-        return (SerializedProperty)MemberwiseClone();
+        var c = (SerializedProperty)MemberwiseClone(); if (walk != null) c.walk = [.. walk]; return c;
     }
 
     public void Reset()
@@ -2040,7 +2037,11 @@ public enum SerializedPropertyType
     Vector2Int = 20,
     Vector3Int = 21,
     RectInt = 22,
-    BoundsInt = 23
+    BoundsInt = 23,
+    ExposedReference = 18,
+    FixedBufferSize = 19,
+    ManagedReference = 24,
+    Hash128 = 22 + 3
 }
 
 [Flags]
@@ -2055,12 +2056,9 @@ public enum SelectionMode
     DeepAssets = 0x20
 }
 
-public enum BuildTarget
-{
-    Android = 13
-}
+public enum BuildTarget { NoTarget = -2, StandaloneOSX = 2, StandaloneWindows = 5, iOS = 9, Android = 13, StandaloneWindows64 = 19, WebGL = 20, WSAPlayer = 21, StandaloneLinux64 = 24, PS4 = 31, XboxOne = 33, tvOS = 37, Switch = 38, Stadia = 41, GameCoreXboxSeries = 42, GameCoreXboxOne = 43, PS5 = 44, EmbeddedLinux = 45, QNX = 46, VisionOS = 47 }
 
-public static class AssetDatabase
+public static partial class AssetDatabase
 {
     private static readonly Dictionary<string, string[]> kinds = new Dictionary<string, string[]>
     {
@@ -2446,7 +2444,7 @@ public static class AssetDatabase
     }
 }
 
-public class EditorWindow : ScriptableObject
+public partial class EditorWindow : ScriptableObject
 {
     internal static readonly List<EditorWindow> open = new List<EditorWindow>();
 
@@ -2564,12 +2562,9 @@ public class EditorWindow : ScriptableObject
     }
 }
 
-public static class BuildPipeline
-{
-    public static bool isBuildingPlayer => false;
-}
 
-public static class EditorUtility
+
+public static partial class EditorUtility
 {
     public static void SetDirty(Star3D.Object o)
     {
@@ -2675,32 +2670,38 @@ public sealed class Waiting : Exception
 }
 
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
-public sealed class MenuItem(string itemName, bool isValidateFunction = false, int priority = 1000) : Attribute
+public sealed class MenuItem : Attribute
 {
-    public readonly string menuItem = itemName;
+    public string menuItem;
 
-    public readonly bool validate = isValidateFunction;
+    public bool validate;
 
-    public readonly int priority = priority;
+    public int priority;
+
+    public MenuItem(string itemName) : this(itemName, false, 1000) { }
+
+    public MenuItem(string itemName, bool isValidateFunction) : this(itemName, isValidateFunction, 1000) { }
+
+    public MenuItem(string itemName, bool isValidateFunction, int priority) { menuItem = itemName; validate = isValidateFunction; this.priority = priority; }
 }
 
-public static class EditorGUI
+public static partial class EditorGUI
 {
     public sealed class DisabledScope : GUI.Scope
     {
-        public DisabledScope(bool off)
+        public DisabledScope(bool disabled)
             : base(EndDisabledGroup)
         {
-            BeginDisabledGroup(off);
+            BeginDisabledGroup(disabled);
         }
     }
 
     public sealed class DisabledGroupScope : GUI.Scope
     {
-        public DisabledGroupScope(bool off)
+        public DisabledGroupScope(bool disabled)
             : base(EndDisabledGroup)
         {
-            BeginDisabledGroup(off);
+            BeginDisabledGroup(disabled);
         }
     }
 
@@ -2818,24 +2819,25 @@ public static class EditorGUI
         return new Rect(r.x + (float)(indentLevel * 15), r.y, r.width - (float)(indentLevel * 15), r.height);
     }
 
-    public static float GetPropertyHeight(SerializedProperty p, bool kids = true)
+    public static float GetPropertyHeight(SerializedProperty property, bool includeChildren = true)
     {
-        return 20 * (1 + ((p.isExpanded & kids) ? p.Kids().Count() : 0));
+        var p = property;
+        return 20 * (1 + ((p.isExpanded & includeChildren) ? p.Kids().Count() : 0));
     }
 
-    public static float GetPropertyHeight(SerializedProperty p, GUIContent l, bool kids = true)
+    public static float GetPropertyHeight(SerializedProperty property, GUIContent label, bool includeChildren = true)
     {
-        return GetPropertyHeight(p, kids);
+        return GetPropertyHeight(property, includeChildren);
     }
 
-    public static bool PropertyField(Rect r, SerializedProperty p, bool kids = false)
+    public static bool PropertyField(Rect position, SerializedProperty property, bool includeChildren = false)
     {
-        return A(r, () => EditorGUILayout.PropertyField(p, kids));
+        return A(position, () => EditorGUILayout.PropertyField(property, includeChildren));
     }
 
-    public static bool PropertyField(Rect r, SerializedProperty p, GUIContent l, bool kids = false)
+    public static bool PropertyField(Rect position, SerializedProperty property, GUIContent label, bool includeChildren = false)
     {
-        return A(r, () => EditorGUILayout.PropertyField(p, l, kids));
+        return A(position, () => EditorGUILayout.PropertyField(property, label, includeChildren));
     }
 
     public static void LabelField(Rect r, string t)
@@ -3133,7 +3135,7 @@ public static class EditorGUI
     }
 }
 
-public static class EditorStyles
+public static partial class EditorStyles
 {
     public static GUIStyle label { get; } = S("label");
 
@@ -3212,7 +3214,7 @@ public sealed class InitializeOnLoadAttribute : Attribute
 {
 }
 
-public static class EditorGUILayout
+public static partial class EditorGUILayout
 {
     public sealed class HorizontalScope : GUI.Scope
     {
@@ -3281,23 +3283,25 @@ public static class EditorGUILayout
         return F.Take("value", l, v, typeof(T), o);
     }
 
-    public static bool PropertyField(SerializedProperty p, bool kids = true, params GUILayoutOption[] o)
+    public static bool PropertyField(SerializedProperty property, bool includeChildren = true, params GUILayoutOption[] options)
     {
+        var p = property; bool kids = includeChildren; var o = options;
         return PropertyField(p, new GUIContent(p.displayName, p.tooltip), kids, o);
     }
 
     public static bool PropertyField(SerializedProperty p, params GUILayoutOption[] o)
     {
-        return PropertyField(p, kids: true, o);
+        return PropertyField(p, includeChildren: true, o);
     }
 
     public static bool PropertyField(SerializedProperty p, GUIContent l, params GUILayoutOption[] o)
     {
-        return PropertyField(p, l, kids: true, o);
+        return PropertyField(p, l, includeChildren: true, o);
     }
 
-    public static bool PropertyField(SerializedProperty p, GUIContent l, bool kids, params GUILayoutOption[] o)
+    public static bool PropertyField(SerializedProperty property, GUIContent label, bool includeChildren, params GUILayoutOption[] options)
     {
+        var p = property; var l = label; bool kids = includeChildren; var o = options;
         if (l == null)
         {
             l = new GUIContent(p.displayName);
@@ -3388,7 +3392,7 @@ public static class EditorGUILayout
 
     public static int IntField(GUIContent l, int v, params GUILayoutOption[] o)
     {
-        return V(l.text, v, o);
+        return V(L(l), v, o);
     }
 
     public static int IntField(int v, params GUILayoutOption[] o)
@@ -3413,7 +3417,7 @@ public static class EditorGUILayout
 
     public static float FloatField(GUIContent l, float v, params GUILayoutOption[] o)
     {
-        return V(l.text, v, o);
+        return V(L(l), v, o);
     }
 
     public static float FloatField(float v, params GUILayoutOption[] o)
@@ -3438,7 +3442,7 @@ public static class EditorGUILayout
 
     public static string TextField(GUIContent l, string v, params GUILayoutOption[] o)
     {
-        return TextField(l.text, v, o);
+        return TextField(L(l), v, o);
     }
 
     public static string TextField(string v, params GUILayoutOption[] o)
@@ -3473,7 +3477,7 @@ public static class EditorGUILayout
 
     public static bool Toggle(GUIContent l, bool v, params GUILayoutOption[] o)
     {
-        return V(l.text, v, o);
+        return V(L(l), v, o);
     }
 
     public static bool Toggle(bool v, params GUILayoutOption[] o)
@@ -3488,7 +3492,7 @@ public static class EditorGUILayout
 
     public static bool ToggleLeft(GUIContent l, bool v, params GUILayoutOption[] o)
     {
-        return ToggleLeft(l.text, v, o);
+        return ToggleLeft(L(l), v, o);
     }
 
     public static float Slider(string l, float v, float a, float b, params GUILayoutOption[] o)
@@ -3502,7 +3506,7 @@ public static class EditorGUILayout
 
     public static float Slider(GUIContent l, float v, float a, float b, params GUILayoutOption[] o)
     {
-        return Slider(l.text, v, a, b, o);
+        return Slider(L(l), v, a, b, o);
     }
 
     public static float Slider(float v, float a, float b, params GUILayoutOption[] o)
@@ -3526,7 +3530,7 @@ public static class EditorGUILayout
 
     public static int IntSlider(GUIContent l, int v, int a, int b, params GUILayoutOption[] o)
     {
-        return IntSlider(l.text, v, a, b, o);
+        return IntSlider(L(l), v, a, b, o);
     }
 
     public static int IntSlider(int v, int a, int b, params GUILayoutOption[] o)
@@ -3582,7 +3586,7 @@ public static class EditorGUILayout
 
     public static int Popup(GUIContent l, int i, GUIContent[] opts, params GUILayoutOption[] o)
     {
-        return Popup(l.text, i, opts.Select((GUIContent x) => x.text).ToArray(), o);
+        return Popup(L(l), i, opts.Select((GUIContent x) => x.text).ToArray(), o);
     }
 
     public static int IntPopup(string l, int v, string[] names, int[] vals, params GUILayoutOption[] o)
@@ -3620,7 +3624,7 @@ public static class EditorGUILayout
 
     public static Enum EnumPopup(GUIContent l, Enum v, params GUILayoutOption[] o)
     {
-        return EnumPopup(l.text, v, o);
+        return EnumPopup(L(l), v, o);
     }
 
     public static Enum EnumPopup(Enum v, params GUILayoutOption[] o)
@@ -3663,7 +3667,7 @@ public static class EditorGUILayout
 
     public static Color ColorField(GUIContent l, Color v, params GUILayoutOption[] o)
     {
-        return V(l.text, v, o);
+        return V(L(l), v, o);
     }
 
     public static Color ColorField(Color v, params GUILayoutOption[] o)
@@ -3728,7 +3732,7 @@ public static class EditorGUILayout
 
     public static Star3D.Object ObjectField(GUIContent l, Star3D.Object v, Type t, bool scene = true, params GUILayoutOption[] o)
     {
-        return ObjectField(l.text, v, t, scene, o);
+        return ObjectField(L(l), v, t, scene, o);
     }
 
     public static Star3D.Object ObjectField(Star3D.Object v, Type t, bool scene = true, params GUILayoutOption[] o)
@@ -3743,7 +3747,7 @@ public static class EditorGUILayout
 
     public static string TagField(string l, string v, params GUILayoutOption[] o)
     {
-        string[] array = (from x in new string[7] { "Untagged", "MainCamera", "Player", "Finish", "Respawn", "EditorOnly", "GameController" }.Append(v)
+        string[] array = (from x in TagList.All.Append(v)
             where !string.IsNullOrEmpty(x)
             select x).Distinct().ToArray();
         int num = Popup(l, Array.IndexOf(array, v), array, o);
@@ -4012,7 +4016,7 @@ public sealed class SceneView : EditorWindow
     }
 }
 
-public static class EditorApplication
+public static partial class EditorApplication
 {
     public delegate void CallbackFunction();
 
@@ -4182,7 +4186,7 @@ public static class EditorApplication
         update = null;
         delayCall = null;
         playModeStateChanged = null;
-        hierarchyChanged = (projectChanged = (quitting = null));
+        hierarchyChanged = (projectChanged = (quitting = null)); ForgetMore(); SceneManagement.EditorSceneManager.Forget(); Compilation.CompilationPipeline.Forget(); Tools.Forget();
         Selection.Forget();
         Undo.Forget();
         SceneView.Forget();
@@ -4211,65 +4215,9 @@ public static class EditorApplication
     }
 }
 
-public static class EditorPrefs
-{
-    private static string K(string k)
-    {
-        return "Editor." + k;
-    }
 
-    public static int GetInt(string k, int d = 0)
-    {
-        return PlayerPrefs.GetInt(K(k), d);
-    }
 
-    public static void SetInt(string k, int v)
-    {
-        PlayerPrefs.SetInt(K(k), v);
-    }
-
-    public static float GetFloat(string k, float d = 0f)
-    {
-        return PlayerPrefs.GetFloat(K(k), d);
-    }
-
-    public static void SetFloat(string k, float v)
-    {
-        PlayerPrefs.SetFloat(K(k), v);
-    }
-
-    public static string GetString(string k, string d = "")
-    {
-        return PlayerPrefs.GetString(K(k), d);
-    }
-
-    public static void SetString(string k, string v)
-    {
-        PlayerPrefs.SetString(K(k), v);
-    }
-
-    public static bool GetBool(string k, bool d = false)
-    {
-        return GetInt(k, d ? 1 : 0) != 0;
-    }
-
-    public static void SetBool(string k, bool v)
-    {
-        SetInt(k, v ? 1 : 0);
-    }
-
-    public static bool HasKey(string k)
-    {
-        return PlayerPrefs.HasKey(K(k));
-    }
-
-    public static void DeleteKey(string k)
-    {
-        PlayerPrefs.DeleteKey(K(k));
-    }
-}
-
-public static class EditorGUIUtility
+public static partial class EditorGUIUtility
 {
     public static float singleLineHeight => 18f;
 
@@ -4407,7 +4355,7 @@ public sealed class DrawGizmo(GizmoType t) : Attribute
     public readonly GizmoType gizmo = t;
 }
 
-public static class Selection
+public static partial class Selection
 {
     internal static Action Changed => selectionChanged;
 
@@ -4523,7 +4471,7 @@ public sealed class CustomPropertyDrawer(Type t, bool useForChildren = false) : 
     public readonly bool kids = useForChildren;
 }
 
-public static class EditorHost
+public static partial class EditorHost
 {
     public static Func<string, string, string, string, bool?> ask;
 
@@ -4620,7 +4568,7 @@ public abstract class GUIDrawer
 {
 }
 
-public class SerializedObject : IDisposable
+public partial class SerializedObject : IDisposable
 {
     private readonly Star3D.Object[] t;
 
@@ -4710,9 +4658,9 @@ public class SerializedObject : IDisposable
             }
             if (serializedProperty == null)
             {
-                if (n == "m_Script")
+                if (n == "m_Script" && Script is { } ms)
                 {
-                    return null;
+                    return ms;
                 }
                 Field field = Field.Of(t[0].GetType()).FirstOrDefault((Field x) => x.Name == n) ?? Field.Of(t[0].GetType()).FirstOrDefault((Field x) => x.Name.Equals(Clean(n), StringComparison.OrdinalIgnoreCase));
                 if (field == null)
@@ -4766,13 +4714,13 @@ public class SerializedObject : IDisposable
         {
         })
         {
-            walk = All().ToList(),
+            walk = (Script is { } sc ? All().Prepend(sc) : All()).ToList(),
             at = -1
         };
     }
 }
 
-public static class Undo
+public static partial class Undo
 {
     public static string name = "";
 

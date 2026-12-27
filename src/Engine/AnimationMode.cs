@@ -1,6 +1,6 @@
 namespace Star3D;
 /// Lets the editor pose objects of the open scene with a clip and put them back exactly as they were.
-public static class AnimationMode {
+public static partial class AnimationMode {
     static BonePose pose; public static GameObject Root { get; private set; } public static bool On => Root != null;
     public static void Begin(GameObject g) { End(); Root = g; pose = new BonePose(g.transform, g.GetComponent<Animator>()?.avatar); } public static void End() { if (Root is not null && !Root.destroyed && pose != null && !pose.Lost) { pose.Rest(); pose.WriteAll(); } Root = null; pose = null; }
     public static void Sample(AnimationClip c, float t) { if (pose == null || Root == null) return; if (pose.Lost) { Begin(Root); } pose.Rest(); pose.WriteAll(); pose.Apply(c, t, 1, null, false, false); pose.Body(); pose.Write(); }
@@ -18,3 +18,11 @@ public static class AnimationMode {
     public static int MoveKey(Track t, int i, float time) { time = Mathf.Max(0, time); int w = t.Size; var keys = Enumerable.Range(0, t.times.Length).Select(k => (t: k == i ? time : t.times[k], v: t.values.AsSpan(k * w, w).ToArray(), g: t.tangents is { Length: > 0 } ? t.tangents.AsSpan(k * 2 * w, 2 * w).ToArray() : null, me: k == i)).Where(k => k.me || MathF.Abs(k.t - time) > 1e-4f).OrderBy(k => k.t).ToArray(); t.times = keys.Select(k => k.t).ToArray(); t.values = keys.SelectMany(k => k.v).ToArray(); if (t.tangents is { Length: > 0 }) t.tangents = keys.SelectMany(k => k.g).ToArray(); int j = Array.FindIndex(keys, k => k.me); if (t.kind == TrackKind.Float) for (int k = -1; k <= 1; k++) Smooth(t, j + k); return j; }
     public static float Read(Track t, float time, int c = 0) { Span<float> o = stackalloc float[4]; int h = 0; t.Sample(time, ref h, o); return t.refs is { } r ? o[0] >= 0 && o[0] < r.Count ? AssetTable.Of(r[(int)o[0]]) : 0 : o[c]; }
 }
+
+public static partial class AnimationMode { static bool mine; static GameObject posed; public static bool InAnimationMode() => On || mine; public static void StartAnimationMode() => mine = true; public static void StopAnimationMode() { mine = false; posed = null; End(); } public static void BeginSampling() { } public static void EndSampling() { }
+    /// Poses the object as it is at that time of the clip, until StopAnimationMode puts everything back.
+    public static void SampleAnimationClip(GameObject gameObject, AnimationClip clip, float time) { if (!mine) throw new InvalidOperationException("Call AnimationMode.StartAnimationMode first"); if (Root != gameObject) Begin(gameObject); posed = gameObject; used = clip; Sample(clip, time); }
+    static AnimationClip used; public static bool IsPropertyAnimated(Object target, string propertyPath) { var g = target as GameObject ?? (target as Component)?.gameObject; if (!On || g == null || used == null) return false; var at = PathOf(g, Root); var p = propertyPath.StartsWith("m_") && propertyPath != "m_IsActive" ? propertyPath[2..] : propertyPath; return used.tracks.Any(t => t.path == at && (t.property ?? t.kind.ToString()).StartsWith(p, StringComparison.OrdinalIgnoreCase)); }
+    public static Color animatedPropertyColor => new(.82f, .97f, 1); public static Color recordedPropertyColor => new(1, .6f, .6f); public static Color candidatePropertyColor => new(1, .7f, .6f); }
+/// The words that objects can be marked with: the built-in ones and those of the project.
+public static class TagList { static readonly string[] built = ["Untagged", "Respawn", "Finish", "EditorOnly", "MainCamera", "Player", "GameController"]; public static Func<string[]> more; public static string[] All => [.. built.Concat(more?.Invoke() ?? []).Distinct()]; }

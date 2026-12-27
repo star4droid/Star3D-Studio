@@ -1,5 +1,5 @@
 using Avalonia; using Avalonia.Controls; using Avalonia.Input; using Avalonia.Interactivity; using Avalonia.Layout; using Avalonia.Media; using Avalonia.Threading; using AvaloniaEdit; using AvaloniaEdit.Document; using AvaloniaEdit.Rendering; using Star3D.Scripting; using System; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Text.RegularExpressions; using System.Threading.Tasks; using System.Xml; using System.Xml.Linq; using Avalonia.Controls.Documents; using Avalonia.Controls.Primitives; using Avalonia.Input.TextInput; using AvaloniaEdit.Indentation.CSharp; using Star3D.UIElements;
-namespace Star3D.Editor; using Grid = Avalonia.Controls.Grid;
+namespace Star3D.Editor; using Grid = Avalonia.Controls.Grid; using TextEditor = AvaloniaEdit.TextEditor;
 using Rect = Avalonia.Rect;
 /// The script editor: colours, live errors, completion strip and a row of symbols above the keyboard.
 sealed class CodePage : UserControl {
