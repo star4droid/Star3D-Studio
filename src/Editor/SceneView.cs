@@ -628,7 +628,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     base.OnPointerPressed(e);
     Focus();
     Point position = e.GetPosition(this);
-    bool flag = e.Pointer.Type != PointerType.Mouse;
+    bool flag = e.Pointer.Type != Avalonia.Input.PointerType.Mouse;
     e.Pointer.Capture(this);
     e.Handled = true;
     if (Game)
@@ -720,7 +720,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     {
         if (ids.TryGetValue(e.Pointer, out var value2))
         {
-            Input.FeedPointer(value2, GamePos(position), TouchPhase.Moved, e.Pointer.Type != PointerType.Mouse);
+            Input.FeedPointer(value2, GamePos(position), TouchPhase.Moved, e.Pointer.Type != Avalonia.Input.PointerType.Mouse);
         }
         return;
     }
@@ -756,7 +756,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         }
         Redraw();
     }
-    else if (moved || !(Len(position, start) < (double)((e.Pointer.Type == PointerType.Mouse) ? 4 : 10)))
+    else if (moved || !(Len(position, start) < (double)((e.Pointer.Type == Avalonia.Input.PointerType.Mouse) ? 4 : 10)))
     {
         moved = true;
         if (grab >= 0)
@@ -784,7 +784,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     }
     if (ids.Remove(q, out var value))
     {
-        Input.FeedPointer(value, GamePos(p), lost ? TouchPhase.Canceled : TouchPhase.Ended, q.Type != PointerType.Mouse);
+        Input.FeedPointer(value, GamePos(p), lost ? TouchPhase.Canceled : TouchPhase.Ended, q.Type != Avalonia.Input.PointerType.Mouse);
         return;
     }
     if (ptr.Count >= 2)
@@ -825,9 +825,9 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     {
         Release();
     }
-    else if ((moved || lost || button != MouseButton.Left || !Own_ || !(tool2 is IShaper shaper2) || !shaper2.Tap(p, q.Type != PointerType.Mouse, mod.HasFlag(KeyModifiers.Control) || mod.HasFlag(KeyModifiers.Shift))) && !moved && !lost && button == MouseButton.Left && Preview == null)
+    else if ((moved || lost || button != MouseButton.Left || !Own_ || !(tool2 is IShaper shaper2) || !shaper2.Tap(p, q.Type != Avalonia.Input.PointerType.Mouse, mod.HasFlag(KeyModifiers.Control) || mod.HasFlag(KeyModifiers.Shift))) && !moved && !lost && button == MouseButton.Left && Preview == null)
     {
-        EditorState.Select(Owner(Pick(p, q.Type != PointerType.Mouse)), mod.HasFlag(KeyModifiers.Control));
+        EditorState.Select(Owner(Pick(p, q.Type != Avalonia.Input.PointerType.Mouse)), mod.HasFlag(KeyModifiers.Control));
         Tapped?.Invoke();
     }
     Redraw();

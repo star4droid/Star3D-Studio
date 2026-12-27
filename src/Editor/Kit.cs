@@ -123,7 +123,7 @@ static class Ui {
     }
     return textBlock;
 } /// In the Arabic interface, an English name still starts from its first letter: cut at its end, not at its start.
-    public static T Dir<T>(T c) where T : Control { string s = c is TextBlock t ? t.Text : (c as TextBox)?.Text; if (!L.Rtl) return c; char k = (s ?? "").FirstOrDefault(char.IsLetter); bool en = k != 0 && k < 0x590; if (en) c.FlowDirection = FlowDirection.LeftToRight; else c.ClearValue(Visual.FlowDirectionProperty); if (c is TextBlock b) b.TextAlignment = en ? TextAlignment.Right : TextAlignment.Start; else if (c is TextBox x) x.TextAlignment = en ? TextAlignment.Right : TextAlignment.Start; return c; }
+    public static T Dir<T>(T c) where T : Control { string s = c is TextBlock t ? t.Text : (c as TextBox)?.Text; if (!L.Rtl) return c; char k = (s ?? "").FirstOrDefault(char.IsLetter); bool en = k != 0 && k < 0x590; if (en) c.FlowDirection = FlowDirection.LeftToRight; else c.ClearValue(Visual.FlowDirectionProperty); if (c is TextBlock b) b.TextAlignment = en ? Avalonia.Media.TextAlignment.Right : Avalonia.Media.TextAlignment.Start; else if (c is TextBox x) x.TextAlignment = en ? Avalonia.Media.TextAlignment.Right : Avalonia.Media.TextAlignment.Start; return c; }
     /// Lets long joined words break where a new word starts, not in the middle of one.
     /// A path, a unit or a size keeps its order inside Arabic text.
     public static string Ltr(string s) => L.Rtl ? "\u2066" + s + "\u2069" : s;
@@ -192,7 +192,7 @@ static class Ui {
     }
 }
     public static ScrollViewer Scroll(Control c) => new() { Content = c, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-    public static Control Empty(string icon, string text, Btn action = null) { var p = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(20), MaxWidth = 360 }; p.Children.Add(new Icon(icon, 30, C.Dim)); var t = Text(text, 14, C.Dim); t.TextAlignment = TextAlignment.Center; p.Children.Add(t); if (action != null) { action.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(action); } return Scroll(p); }
+    public static Control Empty(string icon, string text, Btn action = null) { var p = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(20), MaxWidth = 360 }; p.Children.Add(new Icon(icon, 30, C.Dim)); var t = Text(text, 14, C.Dim); t.TextAlignment = Avalonia.Media.TextAlignment.Center; p.Children.Add(t); if (action != null) { action.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(action); } return Scroll(p); }
     static void Push(Control c, Action closed = null) { Layer.Children.Add(c); stack.Add((c, closed)); } public static void Close(Control c) { int i = stack.FindIndex(s => s.c == c); if (i < 0) return; var s = stack[i]; stack.RemoveAt(i); Layer.Children.Remove(c); s.close?.Invoke(); } public static bool Back() { if (stack.Count == 0) return false; Close(stack[^1].c); return true; } public static void CloseAll() { while (Back()) { } }
     static Grid Shade(Action tap, double dark = 1) { var g = new Grid { Background = dark > 0 ? C.Shade : C.Clear }; g.PointerPressed += (_, e) => { if (ReferenceEquals(e.Source, g)) { e.Handled = true; tap(); } }; return g; }
     /// A page over the editor: a bottom sheet on a phone held upright, a centred window elsewhere. The body scrolls, title and buttons don't.

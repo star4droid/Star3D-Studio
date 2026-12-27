@@ -3443,7 +3443,7 @@ internal sealed class FormView : UserControl
             textBlock.VerticalAlignment = VerticalAlignment.Center;
             if (c.text.Contains("center"))
             {
-                textBlock.TextAlignment = TextAlignment.Center;
+                textBlock.TextAlignment = Avalonia.Media.TextAlignment.Center;
             }
             return textBlock;
         }
