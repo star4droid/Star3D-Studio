@@ -2737,7 +2737,7 @@ internal static class Scripted
             return;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(current.Full(f)));
-        string text = o is GameObject g ? SceneFile.WritePrefab(g) : o is Asset wa ? Project.TextOf(wa) : null; if (o is TerrainData td) { File.WriteAllBytes(current.Full(f), td.Save(x => SceneFile.AssetRef(x))); current.Scan(); if (current.GuidOf(f) is { } tg) td.guid = tg; return; }
+        string text = o is GameObject g ? SceneFile.WritePrefab(g) : o is Asset wa ? Project.TextOf(wa) : null; if (o is Mesh me) { File.WriteAllBytes(current.Full(f), me.ToFile()); current.Scan(); if (current.GuidOf(f) is { } mg) { me.guid = mg; Assets.Put(me); } return; } if (o is TerrainData td) { File.WriteAllBytes(current.Full(f), td.Save(x => SceneFile.AssetRef(x))); current.Scan(); if (current.GuidOf(f) is { } tg) td.guid = tg; return; }
         string text2 = text;
         if (o is Texture2D t)
         {

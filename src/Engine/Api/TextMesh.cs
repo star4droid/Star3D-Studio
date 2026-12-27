@@ -1,0 +1,8 @@
+namespace Star3D;
+/// The old text that stands in the scene. It draws like TextMeshPro and keeps the names scripts know.
+[AddComponentMenu("Mesh/Text Mesh")] public sealed class TextMesh : TMPro.TextMeshPro {
+    float size = 1; int px; TextAnchor at = TextAnchor.UpperLeft; Star3D.TextAlignment side; public TextMesh() { enableWordWrapping = false; Fit(); }
+    void Fit() { base.fontSize = (px <= 0 ? 13 : px) * size; int col = (int)at % 3, row = (int)at / 3; alignment_ = (row, col) switch { (0, 0) => TMPro.TextAlignmentOptions.TopLeft, (0, 1) => TMPro.TextAlignmentOptions.Top, (0, 2) => TMPro.TextAlignmentOptions.TopRight, (1, 0) => TMPro.TextAlignmentOptions.Left, (1, 1) => TMPro.TextAlignmentOptions.Center, (1, 2) => TMPro.TextAlignmentOptions.Right, (2, 0) => TMPro.TextAlignmentOptions.BottomLeft, (2, 1) => TMPro.TextAlignmentOptions.Bottom, _ => TMPro.TextAlignmentOptions.BottomRight }; } TMPro.TextAlignmentOptions alignment_ { set => base.alignment = value; }
+    /// The size of a letter in the world. It works together with the font size.
+    [Show] public float characterSize { get => size; set { size = value; Fit(); } } [Show, Tooltip("0 uses the size of the font")] public new int fontSize { get => px; set { px = value; Fit(); } } [Show] public TextAnchor anchor { get => at; set { at = value; Fit(); } } [Show] public new TextAlignment alignment { get => side; set => side = value; } public new FontStyle fontStyle { get => (FontStyle)((int)base.fontStyle & 3); set => base.fontStyle = (TMPro.FontStyles)(int)value; } public float tabSize { get; set; } = 4; public float offsetZ { get; set; }
+}

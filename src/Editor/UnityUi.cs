@@ -15,7 +15,7 @@ static class UnityBring {
     public static async Task<string[]> Offer(Main m, string file, string title, bool ask = true) {
         if (busy || EditorState.Playing) { Ui.Toast(L.T(busy ? "Files are still being taken in" : "Stop the game first")); return null; } busy = true; UnityImporter u = null;
         try { m.Working(L.T("Opening"), title, 0); u = await Read(file); m.Working(null, null, 0); bool whole = u.settings.Count > 0; if (ask) { var r = await Choose(u, title); if (r == null) return null; whole = r.Value; } return await Bring(m, u, whole, false); }
-        finally { m.Working(null, null, 0); u?.Dispose(); busy = false; }
+        finally { m.Working(null, null, 0); u?.Dispose(); busy = false; GameFiles.unready = false; }
     }
     static async Task<string[]> Bring(Main m, UnityImporter u, bool settings, bool fresh) {
         var p = Project.Current; if (EditorState.PrefabPath != null) EditorState.ClosePrefab(); m.AutoSave(); await Task.Delay(30); var here = new Here(m);
@@ -58,7 +58,7 @@ static class UnityBring {
     public static bool Named(string n) => Path.GetExtension(n).ToLowerInvariant() is ".unitypackage" or UnityImporter.Own;
     /// A new project made of a package or a zipped project of Unity.
     public static async Task Fresh(Root root, string file) { var n = Path.GetFileNameWithoutExtension(file); var dir = Project.Create(App.ProjectsDir, n); if (!root.OpenProject(dir)) return; var m = root.Main; while (Project.Current.Compiling || EditorState.Scene == null) await Task.Delay(50); busy = true; UnityImporter u = null;
-        try { m.Working(L.T("Opening"), n, 0); u = await Read(file); var files = await Bring(m, u, u.settings.Count > 0, true); var first = SceneManager.buildScenes.FirstOrDefault() ?? files.FirstOrDefault(f => f.EndsWith(".scene")); if (first != null) { EditorState.OpenScene(first); m.Refresh(); if (SceneManager.buildScenes.Count == 0) SceneManager.buildScenes.Add(first); Project.Current.SaveSettings(); } }
+        try { m.Working(L.T("Opening"), n, 0); u = await Read(file); if (u.items.Any(i => i.path.EndsWith(".unity"))) foreach (var f in new[] { "Assets/Scenes/Main.scene", "Assets/Scenes/Main.scene.meta" }) File.Delete(Project.Current.Full(f)); Project.Current.Scan(); var files = await Bring(m, u, u.settings.Count > 0, true); var first = SceneManager.buildScenes.FirstOrDefault() ?? files.FirstOrDefault(f => f.EndsWith(".scene")); if (first != null) { EditorState.OpenScene(first); m.Refresh(); if (SceneManager.buildScenes.Count == 0) SceneManager.buildScenes.Add(first); Project.Current.SaveSettings(); } }
         catch (Exception e) { Debug.LogException(e); Ui.Toast(e.Message); } finally { m.Working(null, null, 0); u?.Dispose(); busy = false; try { File.Delete(file); } catch (IOException) { } } }
     public static void Join(Main m) {
         UnityEditor.EditorHost.importPackage = (f, ask, done, fail) => Dispatcher.UIThread.Post(async () => { try { var l = await Offer(m, f, Path.GetFileNameWithoutExtension(f), ask); if (l == null) fail(null); else done(l); } catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { fail(e.Message); } });

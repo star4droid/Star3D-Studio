@@ -22,6 +22,8 @@ public abstract class GameFiles {
     /// The text of a file that a shader includes: beside it, or anywhere under the same name.
     string Included(string n, string from) { n = n.Replace('\\', '/'); var parts = ((from.Contains('/') ? from[..from.LastIndexOf('/')] + "/" : "") + n).Split('/').ToList(); for (int i = 0; i < parts.Count; i++) if (parts[i] == "." || parts[i] == "") parts.RemoveAt(i--); else if (parts[i] == ".." && i > 0) { parts.RemoveRange(i - 1, 2); i -= 2; } var p = string.Join('/', parts); if (Has(p)) return Text(p); if (n.StartsWith("Assets/")) return Has(n) ? Text(n) : null; if (n.StartsWith("Packages/com.unity")) return null; var last = "/" + n[(n.LastIndexOf('/') + 1)..]; var hit = All.FirstOrDefault(f => f.EndsWith(last, StringComparison.OrdinalIgnoreCase)); return hit == null ? null : Text(hit); }
     internal static void Tune() { if (tuned != null) Physics_(tuned); ProjectTuning.Start(); } static void Physics_(JsonObject Settings) { tuned = Settings; ProjectTuning.Read(Settings["tuning"] as JsonObject); var j = Settings["physics"] as JsonObject; var g = j?["gravity"] as JsonArray; Physics.gravity = g is { Count: 3 } ? new(F(g[0], 0), F(g[1], -9.81f), F(g[2], 0)) : new(0, -9.81f, 0); var g2 = j?["gravity2D"] as JsonArray; Physics2D.gravity = g2 is { Count: 2 } ? new(F(g2[0], 0), F(g2[1], -9.81f)) : new(0, -9.81f); Physics2D.queriesHitTriggers = (bool?)j?["queriesHitTriggers2D"] ?? true; Physics.bounceThreshold = F(j?["bounceThreshold"], 2); Physics.sleepThreshold = F(j?["sleepThreshold"], .005f); Physics.defaultContactOffset = F(j?["contactOffset"], .01f); Physics.defaultSolverIterations = (int)F(j?["iterations"], 6); Physics.queriesHitTriggers = (bool?)j?["queriesHitTriggers"] ?? true; Time.fixedDeltaTime = F(j?["fixedStep"], .02f); var m = j?["layers"] as JsonArray; for (int a = 0; a < 32; a++) for (int b = 0; b <= a; b++) { bool ig = m != null && a < m.Count && ((long)F(m[a], uint.MaxValue) >> b & 1) == 0; Physics.IgnoreLayerCollision(a, b, ig); Physics2D.IgnoreLayerCollision(a, b, ig); } Nav_(Settings); SortingLayer.SetNames((Settings["sortingLayers"] as JsonArray)?.Select(x => (string)x) ?? ["Default"]); if (Settings["layerNames"] is JsonArray n) for (int i = 0; i < 32 && i < n.Count; i++) LayerMask.names[i] = (string)n[i] ?? ""; else for (int i = 0; i < 32; i++) LayerMask.names[i] = i switch { 0 => "Default", 1 => "TransparentFX", 2 => "Ignore Raycast", 4 => "Water", 5 => "UI", _ => "" }; }
+    /// While files come in, some hold only their place and are filled later.
+    internal static bool unready;
     public Asset Load(string guid, Type t)
 {
     string rel = PathOf(guid);
@@ -29,6 +31,8 @@ public abstract class GameFiles {
     {
         return null;
     }
+    if (unready && Read(rel).Length == 0) return null;
+    if (Path.GetExtension(rel).ToLowerInvariant() is ".asset" or ".lighting" or ".mixer" or ".playable" or ".preset" or ".guiskin" or ".signal" && Read(rel) is { Length: > 5 } raw && raw[0] == (byte)'%' && raw[1] == (byte)'Y') return null; /* a file of Unity that could not be taken over */
     Asset asset = null;
     try
     {
@@ -275,6 +279,7 @@ public abstract class GameFiles {
             break;
         case ".asset": case ".preset": case ".guiskin": case ".brush": case ".signal":  case ".fontsettings":
         {
+            if (Read(rel) is var whole && Mesh.IsFile(whole)) { asset = Mesh.FromFile(whole); asset.name = Path.GetFileNameWithoutExtension(rel); break; }
             JsonObject jsonObject = JsonNode.Parse(Text(rel)).AsObject();
             if ((string?)jsonObject["type"] == "TMP_FontAsset") { asset = TMP_FontAsset.From(jsonObject["data"] as JsonObject, guid); break; }
             Type type = Types.Find((string?)jsonObject["type"]);
