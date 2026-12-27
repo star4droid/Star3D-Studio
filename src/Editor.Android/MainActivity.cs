@@ -5,7 +5,7 @@ public class StudioApplication : AvaloniaAndroidApplication<Star3D.Editor.App> {
     public StudioApplication(IntPtr h, JniHandleOwnership t) : base(h, t) { }
     public override void OnCreate() {
         var dir = GetExternalFilesDir(null) ?? FilesDir; Star3D.Editor.App.ProjectsDir = Path.Combine(dir.AbsolutePath, "Projects"); Directory.CreateDirectory(Star3D.Editor.App.ProjectsDir);
-        Crash.Device = $"{Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release}"; Stops.Set(dir.AbsolutePath); Stops.Version = PackageManager.GetPackageInfo(PackageName, 0).VersionName; Crash.Version = Stops.Version; AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => Crash.Write(e.Exception);
+        Crash.Device = $"{Build.Manufacturer} {Build.Model}, Android {Build.VERSION.Release}"; Stops.Set(dir.AbsolutePath); Stops.Version = PackageManager.GetPackageInfo(PackageName, 0).VersionName; Crash.Version = Stops.Version; AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => { if (ready) { e.Handled = true; Star3D.Debug.LogException(e.Exception); } else Crash.Write(e.Exception); };
         S.Scale = Math.Clamp(Resources.Configuration.FontScale, .85, 2);
     }
     bool ready; /// Starts the interface. Kept apart from the process start, so a failure can still be shown.
