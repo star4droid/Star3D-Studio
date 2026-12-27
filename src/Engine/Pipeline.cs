@@ -4,6 +4,8 @@ namespace Star3D;
 public static partial class Gizmos {
     [StructLayout(LayoutKind.Sequential)] internal struct V { public Vector3 p; public Color c; } internal static readonly List<V> lines = new(), overlay = new(); internal static readonly List<(Mesh m, Matrix4x4 t, Color c, bool lit)> solids = new(); internal static readonly List<(Mesh m, Color c)> sheets = new(); /// A see-through surface that things in front of it hide.
     public static void DrawSheet(Mesh m, Color c) => sheets.Add((m, c)); public static Color color = Color.white; public static Matrix4x4 matrix = Matrix4x4.identity; public static bool onTop;
+    internal static int[] Mark() => [lines.Count, overlay.Count, solids.Count, sheets.Count, icons.Count];
+    internal static void Back(int[] n) { static void Cut<T>(List<T> l, int k) { if (l.Count > k) l.RemoveRange(k, l.Count - k); } Cut(lines, n[0]); Cut(overlay, n[1]); Cut(solids, n[2]); Cut(sheets, n[3]); Cut(icons, n[4]); }
     public static void Reset()
 {
     lines.Clear();

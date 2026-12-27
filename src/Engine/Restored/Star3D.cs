@@ -1780,6 +1780,7 @@ public static class GUILayoutUtility
             num = Mathf.Max(num, root.w);
         }
         Tall(root, num);
+        Tall_ = root.h;
         Place(root, new Rect(pad.left, pad.top, num, Mathf.Max(root.h, area.height - (float)pad.vertical)));
         if (!fit)
         {
@@ -1793,8 +1794,12 @@ public static class GUILayoutUtility
         trees.Clear();
     }
 
+    /// How tall the content that was laid out last is.
+    internal static float Tall_;
+
     internal static Node Next(Func<Node> make)
     {
+        if (Form.On) { Form.Now.Ask(); Node n = make(); n.r = new Rect(0, 0, n.w, n.h); return n; }
         Node node = open.Peek();
         if (layout)
         {
@@ -1908,6 +1913,9 @@ public static class GUILayoutUtility
             opts.AddOrUpdate(n, o);
         }
     }
+
+    /// The place of the group that is open.
+    internal static Rect Group => open.Count > 0 ? open.Peek().r : default;
 
     internal static void Shut()
     {
@@ -2259,6 +2267,16 @@ public static class GUILayoutUtility
         }).r;
     }
 
+    public static Rect GetRect(float w, float h, GUIStyle s, params GUILayoutOption[] o) => GetRect(w, h, o);
+
+    /// A place that takes at least the first width and height and grows up to the second ones.
+    public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, params GUILayoutOption[] o) => Next(() => { var n = new Node { w = minWidth, minW = minWidth, maxW = maxWidth, h = minHeight, minH = minHeight, maxH = maxHeight, growW = maxWidth > minWidth, growH = maxHeight > minHeight }; Opt(n, o); return n; }).r;
+
+    public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, GUIStyle s, params GUILayoutOption[] o) => GetRect(minWidth, maxWidth, minHeight, maxHeight, o);
+
+    /// A place as wide as there is room for, with this width for each height.
+    public static Rect GetAspectRect(float aspect, params GUILayoutOption[] o) => Rect_(GUIContent.none, GUIStyle.none, [GUILayout.ExpandWidth(true), .. o], w => w / aspect);
+
     public static Rect GetRect(GUIContent c, GUIStyle s, params GUILayoutOption[] o)
     {
         return Rect_(c, s, o);
@@ -2266,6 +2284,7 @@ public static class GUILayoutUtility
 
     public static Rect GetLastRect()
     {
+        if (Form.On) { Form.Now.Ask(); return default; }
         Node node = open.Peek();
         if (node.at <= 0 || node.at > node.kids.Count)
         {
@@ -4533,8 +4552,16 @@ public enum EventType
     ScrollWheel,
     Repaint,
     Layout,
+    DragUpdated,
+    DragPerform,
     Ignore,
-    Used
+    Used,
+    ValidateCommand,
+    ExecuteCommand,
+    DragExited,
+    ContextClick,
+    MouseEnterWindow = 20,
+    MouseLeaveWindow
 }
 
 public enum AnimationCompression
@@ -4941,7 +4968,7 @@ public static class GUI
 
     private static Vector2? moved;
 
-    private static readonly Dictionary<int, Win> wins = new Dictionary<int, Win>();
+    private static Dictionary<int, Win> wins = new Dictionary<int, Win>();
 
     private static int top;
 
@@ -5005,7 +5032,7 @@ public static class GUI
         changed = false;
         depth = 0;
         mt = Matrix4x4.identity;
-        sk = null;
+        sk = GuiPaint.pen != null ? GuiPaint.EditorSkin : null;
         tooltip = "";
     }
 
@@ -5298,6 +5325,7 @@ public static class GUI
         {
             t = "";
         }
+        if (Form.Now is { Free: true } fm) { string got = fm.At(r, () => fm.Take(many ? "area" : secret ? "password" : "value", "", t, typeof(string))) ?? ""; return max >= 0 && got.Length > max ? got.Substring(0, max) : got; }
         int controlID = GUIUtility.GetControlID(FocusType.Keyboard);
         Name(controlID);
         Typing typing = (Typing)GUIUtility.GetStateObject(typeof(Typing), controlID);
@@ -5737,6 +5765,7 @@ public static class GUI
 
     internal static Rect Win_(int id, Rect r, WindowFunction f, GUIContent c, GUIStyle s, bool lay)
     {
+        if (Form.On) { Form.Now.Ask(); return r; }
         if (!wins.TryGetValue(id, out var value))
         {
             Dictionary<int, Win> dictionary = wins;
@@ -5803,6 +5832,14 @@ public static class GUI
         }
     }
 
+    /// The windows that OnGUI code of one place has open. Each editor window has its own ones.
+    internal static object Wins(object mine)
+    {
+        object was = wins;
+        wins = (mine as Dictionary<int, Win>) ?? new Dictionary<int, Win>();
+        return was;
+    }
+
     internal static void Windows(bool lay)
     {
         Win[] array = wins.Values.Where((Win w) => w.seen != turn).ToArray();
@@ -5822,7 +5859,8 @@ public static class GUI
         {
             Win win2 = (inside = array[num]);
             Fresh();
-            GUIUtility.next = 1000000 + win2.id * 10000;
+            GUIUtility.next = (GuiPaint.pen != null ? 500000000 : 1000000) + win2.id * 10000;
+            if (GuiPaint.pen != null) Form.Now?.covers.Add((Form.Now.placed.Count, win2.r));
             bool flag = E.type == EventType.MouseDown && Over(win2.r);
             if (flag)
             {
@@ -5881,7 +5919,9 @@ public sealed class Event
 
     public EventType rawType => type;
 
-    public Vector2 mousePosition { get; set; }
+    private Vector2 mouse;
+
+    public Vector2 mousePosition { get { if (Form.On) Form.Now.Ask(); return mouse; } set => mouse = value; }
 
     public Vector2 delta { get; set; }
 
@@ -11551,7 +11591,7 @@ public enum ArticulationDriveType
     Velocity
 }
 
-internal static class GuiPaint
+internal static partial class GuiPaint
 {
     private sealed class Clip
     {
@@ -11766,6 +11806,8 @@ internal static class GuiPaint
 
     internal static void Back(Rect r, GUIStyleState s, RectOffset border)
     {
+        if (Asks) return;
+        if (pen != null) { if (Painting && r.width > 0f && r.height > 0f) { if (s.background != null) pen.Image(s.background, r, new Rect(0, 0, 1, 1), border, GUI.color * GUI.backgroundColor * Fade, Here, See); else if (s.back.a > 0f) pen.Fill(r, s.back * GUI.color * GUI.backgroundColor * Fade, 4, Here, See); } return; }
         if (Painting && !(r.width <= 0f) && !(r.height <= 0f))
         {
             if (s.background != null)
@@ -11800,7 +11842,7 @@ internal static class GuiPaint
 
     internal static void Picture(Rect r, Texture t, Color c, ScaleMode m = ScaleMode.StretchToFill, float aspect = 0f, Rect? uv = null)
     {
-        if (!Painting || t == null)
+        if (Asks || !Painting || t == null)
         {
             return;
         }
@@ -11833,6 +11875,7 @@ internal static class GuiPaint
                 uvRect = new Rect(0f, (1f - num6) / 2f, 1f, num6);
             }
         }
+        if (pen != null) { pen.Image(t, r, uvRect, null, c, Here, See); return; }
         RawImage rawImage = Next(pics, ref np);
         rawImage.texture = t;
         rawImage.uvRect = uvRect;
@@ -11856,6 +11899,8 @@ internal static class GuiPaint
         {
             return (w: 0f, h: 0f);
         }
+        if (pen != null) return pen.Measure(s, st, width);
+        if (Form.Now != null) return (w: s.Length * st.Size * .55f, h: st.Size * 1.2f);
         Make();
         if (ruler == null)
         {
@@ -11877,6 +11922,8 @@ internal static class GuiPaint
 
     internal static void Letters(Rect r, string s, GUIStyle st, Color c)
     {
+        if (Asks) return;
+        if (pen != null) { if (Painting && !string.IsNullOrEmpty(s)) pen.Text(s, r, st, c * GUI.color * GUI.contentColor * Fade, Here, See); return; }
         if (Painting && !string.IsNullOrEmpty(s))
         {
             Text text = Next(texts, ref nt);
@@ -11919,8 +11966,10 @@ internal static class GuiPaint
 
     internal static void Push(Rect r, Vector2 scroll)
     {
+        if (Asks) return;
         Clip clip = clips.Peek();
         Vector2 vector = new Vector2(clip.at.x + r.x, clip.at.y + r.y);
+        if (pen != null) { Rect whole = Whole(r); clips.Push(new Clip { at = whole.position - scroll, see = Meet(clip.see, whole) }); Event.current.mousePosition = Mouse(); return; }
         Rect see = Meet(clip.see, new Rect(vector.x, vector.y, r.width, r.height));
         Transform transform = clip.t;
         if (Painting)
@@ -11956,6 +12005,7 @@ internal static class GuiPaint
 
     internal static void Pop()
     {
+        if (Asks) return;
         if (clips.Count > 1)
         {
             clips.Pop();
@@ -12460,7 +12510,43 @@ public sealed class Form
 
     public static Form Now => now;
 
-    public static bool On => now != null;
+    public static bool On => now != null && !now.Free;
+
+    /// Set while the code places everything itself. Its fields then keep the place that they were given.
+    internal bool Free;
+
+    /// Set when the code used something that only free drawing has.
+    internal bool Wants;
+
+    /// Stops the code here, so that it runs again with free drawing.
+    internal void Ask() { Wants = true; throw new ExitGUIException(); }
+
+    private Rect? at;
+
+    private readonly Stack<string> kinds = new Stack<string>();
+
+    /// How tall each control is that says so itself, by its id.
+    internal readonly Dictionary<string, float> talls = new Dictionary<string, float>();
+
+    /// The windows inside the window, each with how many controls were placed before it.
+    internal readonly List<(int n, Rect r)> covers = new List<(int, Rect)>();
+
+    /// The controls whose place the code chose itself.
+    internal readonly HashSet<string> asked = new HashSet<string>();
+
+    /// The controls of a free pass, with the part of the window where they may be seen.
+    internal readonly List<(Cell c, Rect see)> placed = new List<(Cell, Rect)>();
+
+    private void PlaceCell(Cell c, GUILayoutOption[] o)
+    {
+        float h = talls.TryGetValue(c.id, out var t) ? t : c.kind is "area" ? 76f : 34f;
+        Rect r = at ?? GUILayoutUtility.GetRect(c.width > 0f ? c.width : 60f, h, [GUILayout.ExpandWidth(c.width <= 0f && c.wide), .. (o ?? [])]);
+        if (at == null && c.depth > 0) { r.xMin += c.depth * 15; c.depth = 0; }
+        if (GUILayoutUtility.layout) return;
+        c.rect = GuiPaint.Whole(r);
+        if (at != null) asked.Add(c.id);
+        placed.Add((c, GuiPaint.See));
+    }
 
     public Cell Root { get; private set; }
 
@@ -12479,6 +12565,12 @@ public sealed class Form
         open.Clear();
         open.Push(Root);
         seen.Clear();
+        placed.Clear();
+        covers.Clear();
+        asked.Clear();
+        kinds.Clear();
+        at = null;
+        Wants = false;
         bool flag = GUI.changed;
         bool enabled = GUI.enabled;
         Color color = GUI.color;
@@ -12494,6 +12586,9 @@ public sealed class Form
         catch (ExitGUIException)
         {
         }
+        catch (TargetInvocationException e) when (e.InnerException is ExitGUIException)
+        {
+        }
         finally
         {
             changed = GUI.changed;
@@ -12505,6 +12600,8 @@ public sealed class Form
             pend = null;
         }
     }
+
+    private bool native;
 
     public Cell Add(string kind, string label, object value = null, Type type = null, GUILayoutOption[] o = null)
     {
@@ -12545,6 +12642,10 @@ public sealed class Form
             pend = null;
             GUI.changed = true;
         }
+        if (Free && kind == "space") GUILayout.Space(Convert.ToSingle(value ?? 6f));
+        else if (Free && kind == "flex") GUILayout.FlexibleSpace();
+        else if (Free && !native) PlaceCell(cell2, o);
+        native = false;
         return cell2;
     }
 
@@ -12566,8 +12667,10 @@ public sealed class Form
 
     public bool Hit(string label, GUILayoutOption[] o = null, Action<Cell> set = null, string kind = "button")
     {
+        native = Free;
         Cell cell = Add(kind, label, null, typeof(bool), o);
         set?.Invoke(cell);
+        if (Free) { var gc = new GUIContent(label ?? "", cell.image, cell.tip); return at is { } r ? GUI.Button(r, gc) : GUILayout.Button(gc, o ?? []); }
         object value = cell.value;
         bool result = value is bool && (bool)value;
         cell.value = null;
@@ -12576,6 +12679,17 @@ public sealed class Form
 
     public Cell Open(string kind, string label = "", GUILayoutOption[] o = null)
     {
+        if (Free)
+        {
+            kinds.Push(kind);
+            GUIStyle st = kind is "box" or "hbox" ? EditorStyles.helpBox : GUIStyle.none;
+            if (kind is "h" or "hbox") GUILayout.BeginHorizontal(st, o ?? []); else GUILayout.BeginVertical(st, o ?? []);
+            native = true;
+            Cell c = Add(kind, label, null, null, o);
+            c.kids = new List<Cell>();
+            open.Push(c);
+            return c;
+        }
         Cell cell = Add(kind, label, null, null, o);
         cell.kids = new List<Cell>();
         open.Push(cell);
@@ -12584,6 +12698,10 @@ public sealed class Form
 
     public void Shut()
     {
+        if (Free && kinds.Count > 0)
+        {
+            if (kinds.Pop() is "h" or "hbox") GUILayout.EndHorizontal(); else GUILayout.EndVertical();
+        }
         if (open.Count > 1)
         {
             open.Pop();
@@ -12592,6 +12710,7 @@ public sealed class Form
 
     public void Label(GUIContent c, GUIStyle s, GUILayoutOption[] o = null)
     {
+        if (Free) { s ??= GUI.skin.label; if (at is { } r) GUI.Label(r, c, s); else GUILayout.Label(c, s, o ?? []); return; }
         Cell cell = Add("label", c.text, null, null, o);
         cell.tip = c.tooltip;
         cell.image = c.image;
@@ -12614,6 +12733,7 @@ public sealed class Form
 
     public T At<T>(Rect r, Func<T> f)
     {
+        if (Free) { var was = at; at = r; try { return f(); } finally { at = was; } }
         Cell cell = open.Peek();
         int count = cell.kids.Count;
         T result = f();

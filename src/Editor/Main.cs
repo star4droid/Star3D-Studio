@@ -309,6 +309,8 @@ sealed class Main : UserControl, IDisposable {
     viewGrid = new Avalonia.Controls.Grid();
     viewGrid.Children.Add(View);
     viewGrid.Children.Add(new SceneWords(View));
+    var flats = new Form(); var cells = new Dictionary<string, Form.Cell>(); FormView maker = null;
+    viewGrid.Children.Add(View.Flats = new FreeView(this, flats, Scripted.Flat, L.T("Scene"), null, cells, (c, take) => (maker ??= new FormView(this, Insp, flats, cells, View)).One(c, take)) { Over = true, IsVisible = false, Margin = default });
     viewGrid.Children.Add(strip = new Strip(viewGrid)
     {
         Child = toolBar,

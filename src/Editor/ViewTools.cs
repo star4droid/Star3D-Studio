@@ -66,11 +66,45 @@ sealed partial class SceneView {
 
     internal void Tell(UnityEditor.SceneView v)
     {
-        v.pivot = pivot;
-        v.rotation = CamRot;
-        v.size = dist;
-        v.in2DMode = flat;
+        if (eyeCam == null)
+        {
+            var g = new GameObject("SceneCamera") { hideFlags = HideFlags.HideAndDontSave };
+            SceneManager.MoveGameObjectToScene(g, eyeScene ??= new Scene());
+            eyeCam = g.AddComponent<Camera>();
+            eyeCam.enabled = false;
+        }
+        eyeCam.transform.SetPositionAndRotation(CamPos, CamRot);
+        eyeCam.fieldOfView = 60;
+        eyeCam.orthographic = flat;
+        eyeCam.orthographicSize = dist * MathF.Tan(30 * Mathf.Deg2Rad);
+        eyeCam.aspect = (float)(Bounds.Width / Math.Max(1, Bounds.Height));
+        v.camera = eyeCam;
+        v.position = new Star3D.Rect(0, 0, (float)Bounds.Width, (float)Bounds.Height);
     }
+
+    private Camera eyeCam;
+
+    private Scene eyeScene;
+
+    /// What scripts of the editor ask the scene view for.
+    internal void Join()
+    {
+        EditorHost.rayAt = p => RayAt(new Avalonia.Point(p.x, p.y));
+        EditorHost.guiAt = w => { var v = View(); var c = (v.proj * v.view) * new Vector4(w.x, w.y, w.z, 1); float k = c.w == 0 ? 1 : c.w; return new Vector3((c.x / k + 1) / 2 * (float)Bounds.Width, (1 - c.y / k) / 2 * (float)Bounds.Height, c.w); };
+        EditorHost.pick = p => Under(new Avalonia.Point(p.x, p.y));
+        EditorHost.right = () => CamRot * Vector3.right;
+        EditorHost.eye = () => (pivot, CamRot, dist / 2);
+        EditorHost.look = (p, q, z) => { var e = q.eulerAngles; pivot = p; if (!flat) { pitch = Mathf.DeltaAngle(0, e.x); yaw = Mathf.DeltaAngle(0, e.y); } dist = Mathf.Clamp(z * 2, .05f, 5000); Redraw(); };
+        EditorHost.flat = () => Flat;
+        EditorHost.setFlat = v => Flat = v;
+        EditorHost.grid = () => ShowGrid;
+        EditorHost.setGrid = v => { ShowGrid = v; Redraw(); };
+        EditorHost.frame = FocusOn;
+        EditorHost.surface = p => { var y = RayAt(new Avalonia.Point(p.x, p.y)); if (Under(new Avalonia.Point(p.x, p.y)) is { } g && g.GetComponent<MeshFilter>()?.sharedMesh is { } m) { var t = g.transform; var o = t.InverseTransformPoint(y.origin); var d = t.InverseTransformVector(y.direction); var vs = m.vertices; var ix = m.triangles; float best = float.MaxValue; Vector3 n = default; for (int i = 0; i + 2 < ix.Length; i += 3) { Vector3 a = vs[ix[i]], b = vs[ix[i + 1]] - a, c = vs[ix[i + 2]] - a; var h = Vector3.Cross(d, c); float det = Vector3.Dot(b, h); if (MathF.Abs(det) < 1e-12f) continue; var s = o - a; float u = Vector3.Dot(s, h) / det; if (u < 0 || u > 1) continue; var q = Vector3.Cross(s, b); float w = Vector3.Dot(d, q) / det; if (w < 0 || u + w > 1) continue; float k = Vector3.Dot(c, q) / det; if (k > 0 && k < best) { best = k; n = Vector3.Cross(b, c); } } if (best < float.MaxValue) return (y.origin + y.direction * best, t.TransformDirection(n).normalized); } return new Plane(Vector3.up, Vector3.zero).Raycast(y, out var f) ? (y.GetPoint(f), Vector3.up) : null; };
+    }
+
+    /// The layer over the scene for what scripts draw flat and for the fingers that they follow.
+    internal FreeView Flats;
 
     private void IconMarks()
     {

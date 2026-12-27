@@ -903,6 +903,8 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         }
     }
 
+    internal int Changes => stamp;
+
     public void Apply(bool mips, bool noLongerReadable = false)
     {
         stamp++;

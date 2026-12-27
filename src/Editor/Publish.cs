@@ -5,7 +5,7 @@ using Color = Star3D.Color; using Grid = Avalonia.Controls.Grid; using Path = Sy
 static class Publish {
     /// The app gives these: the ready player, this app's own package, a private folder for keys, and a way to install.
     public static Func<Stream> Kit, Own; public static string KeysDir, Work; public static Action<string> Install; static CancellationTokenSource stop; static bool busy;
-    static PlayerSettings P => PlayerSettings.now;
+    static GameSettings P => GameSettings.now;
     // --- names
     static string Word(string s) { s = new string((s ?? "").ToLowerInvariant().Where(char.IsAsciiLetterOrDigit).ToArray()); return s != "" && char.IsDigit(s[0]) ? "g" + s : s; } static string Suggest() { string c = Word(P.companyName), g = Word(P.productName); if (c == "") c = "mycompany"; if (g == "") g = "game" + (uint)Project.Current.Name.Aggregate(17, (h, x) => h * 31 + x) % 10000; return $"com.{c}.{g}"; }
     static readonly HashSet<string> words = ["abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private", "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false", "null"];
@@ -148,7 +148,7 @@ static class Publish {
     /// Does the whole job and gives the file with the sizes of what went in.
     public static async Task<(string file, List<(string, long)> parts)> Make(bool store, Action<string, double> say, CancellationToken c)
 {
-    Project pj = Project.Current;
+    Project pj = Project.Current; var clock = System.Diagnostics.Stopwatch.StartNew(); try { UnityEditor.Build.BuildSteps.Before("Builds/" + pj.Name + (store ? ".aab" : ".apk")); } catch (UnityEditor.Build.BuildFailedException e) { throw new BuildError(e.Message); }
     if (EditorState.Dirty)
     {
         EditorState.Save();
@@ -188,7 +188,7 @@ static class Publish {
             texts.Add((text2, visualGraph.ToCode()));
         }
     }
-    return await Task.Run(() =>
+    var done = await Task.Run(() =>
     {
         Directory.CreateDirectory(Work);
         string[] files = Directory.GetFiles(Work);
@@ -257,7 +257,7 @@ static class Publish {
         File.Delete(text5);
         say("Ready", 1.0);
         return (file: text7, parts: parts);
-    }, c);
+    }, c); try { UnityEditor.Build.BuildSteps.After(done.file, new FileInfo(done.file).Length, clock.Elapsed); } catch (Exception e) { Star3D.Debug.LogException(e.InnerException ?? e); } return done;
 }
     static Stream Seek(Func<Stream> f, string name) { var s = f(); if (s.CanSeek) return s; var to = Path.Combine(Work, name); using (s) using (var o = File.Create(to)) s.CopyTo(o); return File.OpenRead(to); }
     private static AppInfo Info()

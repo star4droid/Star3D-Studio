@@ -25,14 +25,56 @@ public static class HandleUtility
         return unit(Gizmos.matrix.MultiplyPoint3x4(p)) * 80f;
     }
 
+    /// Set when a tool of a script takes the taps on empty places, so that they select nothing.
+    internal static bool taken;
+
+    static int nearest; static float near = float.MaxValue;
+
     public static void AddDefaultControl(int id)
     {
+        taken = true;
+        if (Event.current.type == EventType.Layout && near > 5f) { near = 5f; nearest = id; }
     }
 
-    public static Ray GUIPointToWorldRay(Vector2 p)
-    {
-        return EditorHost.mouse?.Invoke() ?? default(Ray);
-    }
+    /// The control under the finger.
+    public static int nearestControl { get => near <= 5f ? nearest : 0; set { nearest = value; near = 0; } }
+
+    public static void AddControl(int id, float distance) { if (Event.current.type == EventType.Layout && distance < near) { near = distance; nearest = id; } }
+
+    internal static void Fresh() { taken = false; near = float.MaxValue; nearest = 0; }
+
+    public static Ray GUIPointToWorldRay(Vector2 p) => EditorHost.rayAt?.Invoke(p) ?? default;
+
+    public static Vector2 WorldToGUIPoint(Vector3 w) => WorldToGUIPointWithDepth(w);
+
+    public static Vector3 WorldToGUIPointWithDepth(Vector3 w) => EditorHost.guiAt?.Invoke(Gizmos.matrix.MultiplyPoint3x4(w)) ?? default;
+
+    public static Vector2 GUIPointToScreenPixelCoordinate(Vector2 p) => p;
+
+    /// The object seen at a place of the scene view.
+    public static GameObject PickGameObject(Vector2 p, bool selectPrefabRoot) { var g = EditorHost.pick?.Invoke(p); return selectPrefabRoot && g != null ? PrefabUtility.GetOutermostPrefabInstanceRoot(g) ?? g : g; }
+
+    public static GameObject PickGameObject(Vector2 p, bool selectPrefabRoot, GameObject[] ignore) => PickGameObject(p, selectPrefabRoot) is { } g && !(ignore?.Contains(g) ?? false) ? g : null;
+
+    /// Finds the place and the direction of the surface under a place of the scene view.
+    public static bool PlaceObject(Vector2 p, out Vector3 at, out Vector3 normal) { var y = GUIPointToWorldRay(p); if (Physics.Raycast(y, out var h)) { at = h.point; normal = h.normal; return true; } if (EditorHost.surface?.Invoke(p) is { } q) { at = q.at; normal = q.up; return true; } at = default; normal = Vector3.up; return false; }
+
+    /// What a ray meets among the meshes of the scene, colliders or not.
+    public static object RaySnap(Ray y) => Physics.Raycast(y, out var h) ? h : null;
+
+    public static float DistanceToLine(Vector3 a, Vector3 b) => DistancePointLine(Event.current.mousePosition, WorldToGUIPoint(a), WorldToGUIPoint(b));
+
+    public static float DistanceToCircle(Vector3 p, float radius) { var a = WorldToGUIPoint(p); var b = WorldToGUIPoint(p + (EditorHost.right?.Invoke() ?? Vector3.right) * radius); return Mathf.Max(0f, (a - Event.current.mousePosition).magnitude - (a - b).magnitude); }
+
+    public static float DistanceToPolyLine(params Vector3[] p) { float d = float.MaxValue; for (int i = 0; i + 1 < p.Length; i++) d = Mathf.Min(d, DistanceToLine(p[i], p[i + 1])); return d; }
+
+    public static float DistanceToDisc(Vector3 c, Vector3 n, float radius) { var t = Vector3.Cross(n, MathF.Abs(n.y) < .9f ? Vector3.up : Vector3.right).normalized; return DistanceToPolyLine(Enumerable.Range(0, 41).Select(i => c + Quaternion.AngleAxis(i * 9, n) * t * radius).ToArray()); }
+
+    public static Vector3 ClosestPointToPolyLine(params Vector3[] p) { Vector2 m = Event.current.mousePosition; float d = float.MaxValue; Vector3 o = p[0]; for (int i = 0; i + 1 < p.Length; i++) { Vector2 a = WorldToGUIPoint(p[i]), b = WorldToGUIPoint(p[i + 1]); float k = Mathf.Clamp01(Vector2.Dot(m - a, b - a) / Mathf.Max(1e-6f, (b - a).sqrMagnitude)); float e = (Vector2.Lerp(a, b, k) - m).magnitude; if (e < d) { d = e; o = Vector3.Lerp(p[i], p[i + 1], k); } } return o; }
+
+    public static Vector3 ProjectPointLine(Vector3 p, Vector3 a, Vector3 b) { var v = b - a; return a + v * Mathf.Clamp01(Vector3.Dot(p - a, v) / Mathf.Max(1e-12f, v.sqrMagnitude)); }
+
+    public static float niceMouseDelta => Event.current.delta.x + -Event.current.delta.y;
 
     public static void Repaint()
     {
@@ -289,27 +331,32 @@ public static class Handles
 
     public static Color zAxisColor => new Color(0.35f, 0.6f, 0.95f);
 
+    static void Line_(Vector3 a, Vector3 b, float w = 0f) { if (Out) return; if (Form.On) { Form.Now.Ask(); return; } if (GuiPaint.pen != null) GuiPaint.Lines([a, b], Gizmos.color, w, false); else Gizmos.DrawLine(a, b); }
+
     public static void DrawLine(Vector3 a, Vector3 b, float thickness = 0f)
     {
-        Gizmos.DrawLine(a, b);
+        Line_(a, b, thickness);
     }
 
     public static void DrawDottedLine(Vector3 a, Vector3 b, float gap)
     {
+        if (GuiPaint.pen != null) { float len = (b - a).magnitude, step = Mathf.Max(2f, gap); Vector3 d = len > 0 ? (b - a) / len : default; for (float x = 0; x < len; x += step * 2) Line_(a + d * x, a + d * Mathf.Min(len, x + step)); return; }
         float magnitude = (b - a).magnitude;
         float num = HandleUtility.GetHandleSize(a) * 0.06f;
         int num2 = Mathf.Clamp((int)(magnitude / Mathf.Max(0.0001f, num * 2f)), 1, 400);
         for (int i = 0; i < num2; i++)
         {
-            Gizmos.DrawLine(Vector3.Lerp(a, b, (float)i / (float)num2), Vector3.Lerp(a, b, ((float)i + 0.5f) / (float)num2));
+            Line_(Vector3.Lerp(a, b, (float)i / (float)num2), Vector3.Lerp(a, b, ((float)i + 0.5f) / (float)num2));
         }
     }
 
     public static void DrawPolyLine(params Vector3[] p)
     {
+        if (Out) return;
+        if (GuiPaint.pen != null) { GuiPaint.Lines(p, Gizmos.color, 0, false); return; }
         for (int i = 0; i + 1 < p.Length; i++)
         {
-            Gizmos.DrawLine(p[i], p[i + 1]);
+            Line_(p[i], p[i + 1]);
         }
     }
 
@@ -318,18 +365,26 @@ public static class Handles
         DrawPolyLine(p);
     }
 
+    public static void DrawAAPolyLine(Texture2D t, params Vector3[] p) => DrawAAPolyLine(2f, p);
+
+    public static void DrawAAPolyLine(Texture2D t, float w, params Vector3[] p) => DrawAAPolyLine(w, p);
+
     public static void DrawAAPolyLine(float w, params Vector3[] p)
     {
+        if (Out) return;
+        if (GuiPaint.pen != null) { GuiPaint.Lines(p, Gizmos.color, w, false); return; }
         DrawPolyLine(p);
     }
 
     public static void DrawWireCube(Vector3 c, Vector3 s)
     {
+        if (GuiPaint.pen != null || Form.On) { Vector3 e = s / 2f; Vector3 q(int x, int y) => c + new Vector3(e.x * x, e.y * y, 0); DrawPolyLine(q(-1, -1), q(1, -1), q(1, 1), q(-1, 1), q(-1, -1)); return; }
         Gizmos.DrawWireCube(c, s);
     }
 
     public static void DrawWireDisc(Vector3 c, Vector3 n, float r)
     {
+        if (GuiPaint.pen != null || Form.On) { DrawWireArc(c, n, Vector3.Cross(n, (MathF.Abs(n.y) < 0.9f) ? Vector3.up : Vector3.right), 360f, r); return; }
         Gizmos.DrawCircle(c, n, r);
     }
 
@@ -340,13 +395,16 @@ public static class Handles
         for (int i = 1; i <= num; i++)
         {
             Vector3 vector = c + Quaternion.AngleAxis(deg * (float)i / (float)num, n) * from.normalized * r;
-            Gizmos.DrawLine(a, vector);
+            Line_(a, vector);
             a = vector;
         }
     }
 
     private static void Fan(Vector3 c, IList<Vector3> p)
     {
+        if (Out) return;
+        if (Form.On) { Form.Now.Ask(); return; }
+        if (GuiPaint.pen != null) { GuiPaint.Lines(p.ToArray(), Gizmos.color, 0, true); return; }
         while (fans.Count <= fanAt)
         {
             fans.Add(new Mesh());
@@ -410,7 +468,7 @@ public static class Handles
         Gizmos.color = line;
         for (int i = 0; i < 4; i++)
         {
-            Gizmos.DrawLine(v[i], v[(i + 1) % 4]);
+            Line_(v[i], v[(i + 1) % 4]);
         }
         Gizmos.color = color;
     }
@@ -419,13 +477,15 @@ public static class Handles
     {
         Color color = Gizmos.color;
         Gizmos.color = c;
+        if (Out) { Gizmos.color = color; return; }
+        if (GuiPaint.pen != null) { GuiPaint.Lines(Enumerable.Range(0, 33).Select(i => { float k = i / 32f, u = 1f - k; return a * (u * u * u) + ta * (3f * u * u * k) + tb * (3f * u * k * k) + b * (k * k * k); }).ToArray(), c, w, false); Gizmos.color = color; return; }
         Vector3 a2 = a;
         for (int i = 1; i <= 24; i++)
         {
             float num = (float)i / 24f;
             float num2 = 1f - num;
             Vector3 vector = a * (num2 * num2 * num2) + ta * (3f * num2 * num2 * num) + tb * (3f * num2 * num * num) + b * (num * num * num);
-            Gizmos.DrawLine(a2, vector);
+            Line_(a2, vector);
             a2 = vector;
         }
         Gizmos.color = color;
@@ -433,6 +493,8 @@ public static class Handles
 
     public static void Label(Vector3 p, string t)
     {
+        if (Out) return;
+        if (GuiPaint.pen != null) { GUI.Label(new Rect(p.x, p.y, 400, 20), t); return; }
         labels.Add((matrix.MultiplyPoint3x4(p), t, color));
     }
 
@@ -446,12 +508,56 @@ public static class Handles
         Label(p, t.text);
     }
 
+    /// Set while only what lies flat over the scene is drawn, between BeginGUI and EndGUI.
+    internal static bool flatOnly;
+
+    internal static bool inGui;
+
+    /// Set when a script drew something flat over the scene.
+    internal static bool wanted;
+
+    private static readonly IGuiPen nothing = new NoPen();
+
+    private sealed class NoPen : IGuiPen { public void Fill(Rect r, Color c, float round, Matrix4x4 m, Rect see) { } public void Image(Texture t, Rect r, Rect uv, RectOffset border, Color c, Matrix4x4 m, Rect see) { } public void Text(string s, Rect r, GUIStyle st, Color c, Matrix4x4 m, Rect see) { } public void Line(IList<Vector2> p, Color c, float width, bool fill, Rect see) { } public (float w, float h) Measure(string s, GUIStyle st, float width) => (s.Length * st.Size * .55f, st.Size * 1.2f); }
+
+    private static Matrix4x4 kept;
+
+    private static bool Out => flatOnly && !inGui;
+
     public static void BeginGUI()
     {
+        if (inGui) return;
+        inGui = wanted = true;
+        kept = Gizmos.matrix;
+        Gizmos.matrix = Matrix4x4.identity;
+        if (!flatOnly) { GuiPaint.pen = nothing; GUILayoutUtility.layout = true; GUILayoutUtility.Begin(nothing, new Rect(0, 0, 1000, 1000)); GuiPaint.Start(new Vector2(1000, 1000)); }
     }
 
     public static void EndGUI()
     {
+        if (!inGui) return;
+        inGui = false;
+        Gizmos.matrix = kept;
+        if (!flatOnly) { GuiPaint.pen = null; GUILayoutUtility.layout = false; }
+    }
+
+    /// Runs what scripts draw in the scene, with everything they put flat over it left out.
+    internal static void Solid(Form f, Action a, Vector2 mouse)
+    {
+        Event was = Event.current;
+        Event.current = new Event { type = EventType.Repaint, mousePosition = mouse };
+        f.Free = true;
+        try { f.Run(a); }
+        finally { f.Free = false; if (inGui) EndGUI(); Event.current = was; }
+    }
+
+    /// Runs the same code for what lies flat over the scene, and for the finger.
+    internal static void OnlyFlat(Action a)
+    {
+        var n = Gizmos.Mark(); int k = next; bool was = flatOnly; flatOnly = true;
+        HandleUtility.Fresh();
+        try { a(); }
+        finally { if (inGui) EndGUI(); flatOnly = was; next = k; Gizmos.Back(n); }
     }
 
     public static void Start()
@@ -475,6 +581,7 @@ public static class Handles
     private static Vector3 G(Vector3 p, float size, Vector3? along = null, Vector3? flat = null)
     {
         int num = next++;
+        if (flatOnly) return p;
         grips.Add(new Grip
         {
             id = num,
@@ -689,6 +796,7 @@ public static class Handles
     {
         cap?.Invoke(0, p, r, size, EventType.Repaint);
         int num = next++;
+        if (flatOnly) return false;
         grips.Add(new Grip
         {
             id = num,
@@ -990,6 +1098,46 @@ public static class PrefabUtility
     {
         return AssetDatabase.GetAssetPath(o);
     }
+
+    static GameObject G(Object o) => o as GameObject ?? (o as Component)?.gameObject;
+    static GameObject Up(GameObject g) { for (var t = g?.transform; t != null; t = t.parent) if (t.gameObject.prefabGuid != null) return t.gameObject; return null; }
+    static PrefabAsset File_(GameObject g) => g?.prefabGuid is { } id ? Assets.Get(id) as PrefabAsset : g?.transform.root.gameObject.assetGuid is { } a ? Assets.Get(a.Split('#')[0]) as PrefabAsset : null;
+
+    /// The object at the top of the instance that this object belongs to.
+    public static GameObject GetNearestPrefabInstanceRoot(Object o) => Up(G(o));
+    public static GameObject GetOutermostPrefabInstanceRoot(Object o) { GameObject best = null; for (var t = G(o)?.transform; t != null; t = t.parent) if (t.gameObject.prefabGuid != null) best = t.gameObject; return best; }
+    public static bool IsAnyPrefabInstanceRoot(GameObject g) => g != null && g.prefabGuid != null;
+    public static bool IsOutermostPrefabInstanceRoot(GameObject g) => g != null && GetOutermostPrefabInstanceRoot(g) == g;
+    public static bool IsPartOfPrefabAsset(Object o) => G(o)?.transform.root.gameObject.assetGuid != null;
+    public static bool IsPartOfModelPrefab(Object o) => File_(Up(G(o)) ?? G(o)) is ModelAsset;
+    public static bool IsPartOfRegularPrefab(Object o) => File_(Up(G(o)) ?? G(o)) is { } p and not ModelAsset;
+    public static bool IsPartOfVariantPrefab(Object o) => GetPrefabAssetType(o) == PrefabAssetType.Variant;
+    public static bool IsAddedGameObjectOverride(GameObject g) => g != null && Up(g) != null && g.prefabId == 0;
+    public static bool IsAddedComponentOverride(Object o) => o is Component c && Up(c.gameObject) != null && c.prefabId == 0;
+    public static PrefabAssetType GetPrefabAssetType(Object o)
+    {
+        var own = G(o); if (own?.transform.root.gameObject is { assetGuid: { } id } && (own.transform.parent == null || Up(own) == null)) return Kind(Assets.Get(id.Split('#')[0]) as PrefabAsset);
+        static PrefabAssetType Kind(PrefabAsset f) => f switch { null => PrefabAssetType.MissingAsset, ModelAsset => PrefabAssetType.Model, { } p => p.json is { } j && System.Text.Json.Nodes.JsonNode.Parse(j)?["objects"]?[0]?["prefab"] != null ? PrefabAssetType.Variant : PrefabAssetType.Regular };
+        var g = Up(own) ?? own; if (g == null || g.prefabGuid == null && g.transform.root.gameObject.assetGuid == null) return PrefabAssetType.NotAPrefab;
+        return Kind(File_(g));
+    }
+    public static PrefabInstanceStatus GetPrefabInstanceStatus(Object o) => Up(G(o)) is not { } g ? PrefabInstanceStatus.NotAPrefab : File_(g) == null ? PrefabInstanceStatus.MissingAsset : PrefabInstanceStatus.Connected;
+
+    /// The same object inside the prefab's file.
+    public static T GetCorrespondingObjectFromSource<T>(T o) where T : Object
+    {
+        var root = Up(G(o)); if (root == null || File_(root)?.Root is not { } top) return null; long id = o switch { GameObject g => g.prefabId, Component c => c.prefabId, _ => 0 };
+        foreach (var t in top.GetComponentsInChildren<Transform>(true)) { if (o is GameObject && t.gameObject.fileId == id) return t.gameObject as T; if (o is Component) foreach (var c in t.GetComponents<Component>()) if (c.fileId == id) return c as T; } return null;
+    }
+    public static T GetCorrespondingObjectFromOriginalSource<T>(T o) where T : Object => GetCorrespondingObjectFromSource(o);
+    public static void ApplyPrefabInstance(GameObject g, InteractionMode m) { if (GetOutermostPrefabInstanceRoot(g) is { } r) EditorHost.applyPrefab?.Invoke(r); }
+    public static void RevertPrefabInstance(GameObject g, InteractionMode m) { if (GetOutermostPrefabInstanceRoot(g) is { } r) EditorHost.revertPrefab?.Invoke(r); }
+    public static void UnpackPrefabInstance(GameObject g, PrefabUnpackMode u, InteractionMode m) => EditorHost.unpackPrefab?.Invoke(g);
+
+    /// A copy of a prefab's objects to change outside any scene that is shown. Save it with SaveAsPrefabAsset and then unload it.
+    public static GameObject LoadPrefabContents(string path) { var p = AssetDatabase.LoadAssetAtPath<PrefabAsset>(path) ?? throw new ArgumentException("There is no prefab at " + path); var s = new Scene(); SceneFile.Fill(s, System.Text.Json.Nodes.JsonNode.Parse(p.json).AsObject(), p); return s.GetRootGameObjects()[0]; }
+    public static void UnloadPrefabContents(GameObject g) { if (g != null) Object.DestroyImmediate(g); }
+    public static GameObject SavePrefabAsset(GameObject g) { var p = AssetDatabase.GetAssetPath(g); return p == "" ? throw new ArgumentException("This object is not the top of a prefab's file") : SaveAsPrefabAsset(g, p); }
 
     public static bool IsPartOfAnyPrefab(Object o)
     {
@@ -2313,6 +2461,11 @@ public class EditorWindow : ScriptableObject
 
     public bool maximized { get; set; }
 
+    /// The windows that OnGUI opens with GUI.Window stand between these two. They are drawn above all the rest.
+    protected void BeginWindows() { }
+
+    protected void EndWindows() { }
+
     public bool wantsMouseMove { get; set; }
 
     public static EditorWindow focusedWindow => open.LastOrDefault();
@@ -2930,6 +3083,7 @@ public static class EditorGUI
 
     public static void ProgressBar(Rect r, float v, string t)
     {
+        if (GuiPaint.pen != null) { GuiPaint.Fill(r, new Color(.1f, .11f, .13f), 4); GuiPaint.Fill(new Rect(r.x, r.y, r.width * Mathf.Clamp01(v), r.height), new Color(.2f, .45f, .75f), 4); GUI.Label(r, t, new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter }); return; }
         A(r, () =>
         {
             Form.Now?.Add("progress", t, v);
@@ -2939,6 +3093,8 @@ public static class EditorGUI
 
     public static void DrawRect(Rect r, Color c)
     {
+        if (GuiPaint.pen != null) { GuiPaint.Fill(r, c); return; }
+        if (Form.On && (r.height > 3f && r.width > 3f)) Form.Now.Ask();
         A(r, () =>
         {
             Form.Cell cell = Form.Now?.Add("line", "");
@@ -2957,6 +3113,7 @@ public static class EditorGUI
 
     public static void DrawPreviewTexture(Rect r, Texture t)
     {
+        if (GuiPaint.pen != null) { GUI.DrawTexture(r, t); return; }
         A(r, () =>
         {
             Form.Cell cell = Form.Now?.Add("image", "");
@@ -3027,6 +3184,16 @@ public static class EditorStyles
     public static GUIStyle linkLabel { get; } = S("link");
 
     public static GUIStyle inspectorDefaultMargins { get; } = S("none");
+
+    static EditorStyles()
+    {
+        static void B(GUIStyle s, float back, int x, int y, TextAnchor a = TextAnchor.MiddleCenter) { s.normal.back = s.focused.back = new Color(back, back + .02f, back + .05f); s.hover.back = new Color(back + .04f, back + .06f, back + .09f); s.active.back = new Color(back + .08f, back + .1f, back + .13f); s.onNormal.back = s.onActive.back = new Color(.14f, .42f, .4f); s.padding = new RectOffset(x, x, y, y); s.alignment = a; }
+        helpBox.normal.back = new Color(.1f, .11f, .13f, .7f); helpBox.padding = new RectOffset(6, 6, 6, 6); helpBox.margin = new RectOffset(4, 4, 3, 3); helpBox.wordWrap = true;
+        wordWrappedLabel.wordWrap = wordWrappedMiniLabel.wordWrap = true; toolbar.normal.back = new Color(.14f, .16f, .18f); toolbar.fixedHeight = 34f; toolbar.stretchWidth = true;
+        foreach (GUIStyle b in new[] { toolbarButton, toolbarDropDown, miniButton, miniButtonLeft, miniButtonMid, miniButtonRight }) B(b, .18f, 9, 7);
+        B(textField, .08f, 6, 6, TextAnchor.MiddleLeft); B(textArea, .08f, 6, 6, TextAnchor.UpperLeft); textArea.wordWrap = true; B(popup, .18f, 8, 7, TextAnchor.MiddleLeft);
+        linkLabel.normal.textColor = new Color(.42f, .66f, .96f);
+    }
 
     private static GUIStyle S(string n, FontStyle f = FontStyle.Normal, int size = 0)
     {
@@ -3659,7 +3826,7 @@ public static class EditorGUILayout
     public static Rect BeginHorizontal(params GUILayoutOption[] o)
     {
         F.Open("h", "", o);
-        return full;
+        return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
     public static Rect BeginHorizontal(GUIStyle s, params GUILayoutOption[] o)
@@ -3667,7 +3834,7 @@ public static class EditorGUILayout
         Form f = F;
         string text = s?.name;
         f.Open((text == "helpBox" || text == "box") ? "hbox" : "h", "", o);
-        return full;
+        return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
     public static void EndHorizontal()
@@ -3678,7 +3845,7 @@ public static class EditorGUILayout
     public static Rect BeginVertical(params GUILayoutOption[] o)
     {
         F.Open("v", "", o);
-        return full;
+        return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
     public static Rect BeginVertical(GUIStyle s, params GUILayoutOption[] o)
@@ -3686,13 +3853,13 @@ public static class EditorGUILayout
         Form f = F;
         string text = s?.name;
         f.Open((text == "helpBox" || text == "box") ? "box" : "v", "", o);
-        return full;
+        return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
     public static Rect BeginVertical(string s, params GUILayoutOption[] o)
     {
         F.Open((s == "box" || s == "helpBox") ? "box" : "v", "", o);
-        return full;
+        return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
     public static void EndVertical()
@@ -3702,12 +3869,14 @@ public static class EditorGUILayout
 
     public static Vector2 BeginScrollView(Vector2 p, params GUILayoutOption[] o)
     {
+        if (GuiPaint.pen != null) return GUILayout.BeginScrollView(p, o);
         F.Open("v", "", o);
         return p;
     }
 
     public static void EndScrollView()
     {
+        if (GuiPaint.pen != null) { GUILayout.EndScrollView(); return; }
         F.Shut();
     }
 
@@ -3734,32 +3903,80 @@ public static class EditorGUILayout
 
     public static Rect GetControlRect(params GUILayoutOption[] o)
     {
-        return new Rect(0f, rects++ * 20, 320f, 18f);
+        return GetControlRect(true, 18f, o);
     }
 
     public static Rect GetControlRect(bool label, float h, params GUILayoutOption[] o)
     {
-        return new Rect(0f, rects++ * 20, 320f, h);
+        return GuiPaint.pen != null ? GUILayoutUtility.GetRect(60f, h <= 20f ? 34f : h, [GUILayout.ExpandWidth(true), .. o]) : new Rect(0f, rects++ * 20, 320f, h);
     }
 }
 
-public sealed class SceneView
+public sealed class SceneView : EditorWindow
 {
     public static SceneView lastActiveSceneView { get; } = new SceneView();
 
     public static SceneView currentDrawingSceneView => lastActiveSceneView;
 
-    public static bool Wanted => duringSceneGui != null;
+    public static System.Collections.ArrayList sceneViews => new System.Collections.ArrayList { lastActiveSceneView };
 
-    public Vector3 pivot { get; set; }
+    public static bool Wanted => duringSceneGui != null || beforeSceneGui != null;
 
-    public Quaternion rotation { get; set; }
+    /// What the scene view looks at.
+    public Vector3 pivot { get => EditorHost.eye?.Invoke().pivot ?? default; set => Put(value, rotation, size); }
 
-    public float size { get; set; }
+    public Quaternion rotation { get => EditorHost.eye?.Invoke().turn ?? Quaternion.identity; set => Put(pivot, value, size); }
+
+    /// How much of the scene is seen, as the radius of a ball that just fits.
+    public float size { get => EditorHost.eye?.Invoke().size ?? 10f; set => Put(pivot, rotation, value); }
+
+    public float cameraDistance => camera != null ? (camera.transform.position - pivot).magnitude : size * 2f;
 
     public Camera camera { get; set; }
 
-    public bool in2DMode { get; set; }
+    public bool in2DMode { get => EditorHost.flat?.Invoke() ?? false; set => EditorHost.setFlat?.Invoke(value); }
+
+    public bool orthographic { get => in2DMode; set => in2DMode = value; }
+
+    public bool showGrid { get => EditorHost.grid?.Invoke() ?? true; set => EditorHost.setGrid?.Invoke(value); }
+
+    private static void Put(Vector3 p, Quaternion q, float s) => EditorHost.look?.Invoke(p, q, s);
+
+    public void LookAt(Vector3 p) => Put(p, rotation, size);
+
+    public void LookAt(Vector3 p, Quaternion q) => Put(p, q, size);
+
+    public void LookAt(Vector3 p, Quaternion q, float s) => Put(p, q, s);
+
+    public void LookAt(Vector3 p, Quaternion q, float s, bool ortho) => Put(p, q, s);
+
+    public void LookAt(Vector3 p, Quaternion q, float s, bool ortho, bool instant) => Put(p, q, s);
+
+    public void LookAtDirect(Vector3 p, Quaternion q) => Put(p, q, size);
+
+    public void LookAtDirect(Vector3 p, Quaternion q, float s) => Put(p, q, s);
+
+    public bool Frame(Bounds b, bool instant = true) { Put(b.center, rotation, Mathf.Max(.05f, b.extents.magnitude)); return true; }
+
+    public static bool FrameLastActiveSceneView() => lastActiveSceneView.FrameSelected();
+
+    public bool FrameSelected() { if (Selection.activeGameObject == null) return false; EditorHost.frame?.Invoke(); return true; }
+
+    public bool FrameSelected(bool lockView) => FrameSelected();
+
+    /// Turns and moves the view so that it sees what the object sees.
+    public void AlignViewToObject(Transform t) => Put(t.position + t.forward * size * 2f, t.rotation, size);
+
+    /// Moves the chosen object to where the view stands.
+    public void AlignWithView() { if (camera == null) return; foreach (var t in Selection.transforms) { Undo.RecordObject(t, "Align with view"); t.SetPositionAndRotation(camera.transform.position, camera.transform.rotation); } }
+
+    public void MoveToView() { if (Selection.activeTransform is { } t) MoveToView(t); }
+
+    public void MoveToView(Transform t) { Undo.RecordObject(t, "Move to view"); t.position = pivot; }
+
+    public void ResetCameraSettings() => Put(new Vector3(0, .5f, 0), Quaternion.Euler(25, -35, 0), 6f);
+
+    public static event Action<SceneView> beforeSceneGui;
 
     public static event Action<SceneView> duringSceneGui;
 
@@ -3768,26 +3985,28 @@ public sealed class SceneView
         EditorHost.repaint?.Invoke();
     }
 
-    public void Repaint()
-    {
-        EditorHost.repaint?.Invoke();
-    }
-
     public static void Draw()
     {
         try
         {
+            beforeSceneGui?.Invoke(lastActiveSceneView);
             duringSceneGui?.Invoke(lastActiveSceneView);
+        }
+        catch (Exception e) when (e is Waiting or ExitGUIException)
+        {
+            throw;
         }
         catch (Exception e)
         {
             Debug.LogException(e);
             duringSceneGui = null;
+            beforeSceneGui = null;
         }
     }
 
     public static void Forget()
     {
+        beforeSceneGui = null;
         duringSceneGui = null;
     }
 }
@@ -4350,6 +4569,38 @@ public static class EditorHost
     public static Action<GameObject, string> prefab;
 
     public static Action<GameObject, string> connect;
+
+    public static Action<GameObject> applyPrefab, revertPrefab, unpackPrefab;
+
+    public static Action keepSettings, bake, clearBake;
+
+    public static Func<int> tool;
+
+    public static Action<int> setTool;
+
+    public static Func<bool> global, baking;
+
+    public static Func<float> bakeProgress;
+
+    public static Action<bool> setGlobal, setFlat, setGrid;
+
+    public static Func<Vector2, Ray> rayAt;
+
+    public static Func<Vector3, Vector3> guiAt;
+
+    public static Func<Vector2, GameObject> pick;
+
+    public static Func<Vector2, (Vector3 at, Vector3 up)?> surface;
+
+    public static Func<Vector3> right;
+
+    public static Func<(Vector3 pivot, Quaternion turn, float size)> eye;
+
+    public static Action<Vector3, Quaternion, float> look;
+
+    public static Func<bool> flat, grid;
+
+    public static Action frame;
 
     public static Func<Star3D.Object, string> prefabOf;
 

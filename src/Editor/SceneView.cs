@@ -639,6 +639,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
 {
     base.OnPointerPressed(e);
     Focus();
+    if (!Game && ptr.Count == 0 && Own_ && Flats?.Try(e) == true) return;
     Point position = e.GetPosition(this);
     bool flag = e.Pointer.Type != Avalonia.Input.PointerType.Mouse;
     e.Pointer.Capture(this);

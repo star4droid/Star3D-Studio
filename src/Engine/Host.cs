@@ -337,7 +337,7 @@ public static partial class QualitySettings { public static int shadowCascades =
 }
 public enum GameTurn { AnyDirection, Portrait, Landscape, PortraitOnly, LandscapeOnly }
 /// What a finished game is called and how it opens.
-[Serializable] public sealed class PlayerSettings { public static PlayerSettings now = new();
+[Serializable] public sealed class GameSettings { public static GameSettings now = new();
     public string productName = "", companyName = "MyCompany", packageName = ""; public string version = "1.0"; [Min(1)] public int versionCode = 1; public Texture2D icon; [Tooltip("Shown around the icon by phones that cut icons to a shape")] public Color iconBackground = new(.13f, .15f, .18f);
     public GameTurn turning = GameTurn.AnyDirection; public bool fullScreen = true, keepScreenOn = true; [Tooltip("Uses the space beside the camera hole")] public bool useCutout = true;
     public Color splashColor = new(.08f, .09f, .11f); public Texture2D splashPicture; [Range(0, 5)] public float splashSeconds = .5f; public bool madeWith = true;

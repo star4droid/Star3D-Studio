@@ -2354,7 +2354,7 @@ internal sealed class WindowPage : UserControl
         Control control = ((info == null || !info.DeclaringType.IsInstanceOfType(w)) ? Ui.Empty("app-window", L.T("This window has no OnGUI method")) : Ui.Scroll(new FormView(m, m.Insp, () =>
         {
             info.Invoke(w, null);
-        }, w.titleContent.text, scene: false)
+        }, w.titleContent.text, scene: false, window: w)
         {
             Margin = new Thickness(0.0, 6.0, 0.0, 24.0)
         }));
@@ -2629,6 +2629,9 @@ internal static class Scripted
             }
         };
         EditorHost.connect = (GameObject g, string f) => PrefabOps.Connect(g, p.GuidOf(f));
+        EditorHost.applyPrefab = PrefabOps.Apply; EditorHost.revertPrefab = PrefabOps.Revert; EditorHost.unpackPrefab = PrefabOps.Unpack;
+        EditorHost.keepSettings = () => p.SaveSettings(); EditorHost.bake = () => Lighting.Start(m); EditorHost.clearBake = () => { if (EditorState.Scene is { } bs) { bs.render.lightingData = null; RenderPipeline.ForgetBaked(); EditorState.Touch(); m.View.Redraw(); } }; EditorHost.baking = () => Lighting.Busy; EditorHost.bakeProgress = () => Lighting.Progress;
+        EditorHost.tool = () => (int)m.View.Tool; EditorHost.setTool = (int t) => { if (Enum.IsDefined((Tool)t)) m.SetTool((Tool)t); }; EditorHost.global = () => !m.View.Local; EditorHost.setGlobal = (bool v) => { m.View.Local = !v; m.View.Redraw(); };
         EditorHost.prefabOf = (Object o) =>
         {
             GameObject gameObject = (o as GameObject) ?? (o as Component)?.gameObject;
@@ -2643,6 +2646,7 @@ internal static class Scripted
             return "";
         };
         EditorHost.unit = m.View.Unit;
+        m.View.Join();
         EditorHost.ping = (string f) =>
         {
             EditorState.SelectFile(f);
@@ -2872,7 +2876,7 @@ internal static class Scripted
                     });
                 });
             }, null, Checked: false, !Ok(x.a.menuItem)));
-        }));
+        }).Concat(pick != null && !pick("Tools/Settings/") || !"Tools/Settings/".StartsWith(start) ? [] : SettingsService.All().Select(p => ("Tools/Settings/".Substring(start.Length) + p.label, new MenuItem2(p.label, () => Guard(p.label, () => SettingsService.Show(p)), "settings")))));
         bool Ok(string path)
         {
             MethodInfo item = all.FirstOrDefault(((MethodInfo m, MenuItem a) x) => x.a.validate && x.a.menuItem == path).m;
@@ -2909,23 +2913,36 @@ internal static class Scripted
         return Array.Empty<UnityEditor.Editor>();
     }
 
+    private static readonly Form solid = new Form();
+
     public static void Scene()
     {
         if (busy || Types.Every.Length == 0)
         {
             return;
         }
+        Handles.wanted = false;
+        try { Handles.Solid(solid, Scene_, main.View.Flats?.Mouse ?? default); }
+        catch (Exception e) when (e is Waiting || e.InnerException is Waiting or ExitGUIException) { }
+        if (main.View.Flats is { } f) { f.IsVisible = Draws && !EditorState.Playing && !main.View.Game; if (f.IsVisible) f.Soon(); }
+    }
+
+    /// The same code of scripts once more, only for what lies flat over the scene.
+    public static void Flat() => Handles.OnlyFlat(Scene_);
+
+    private static void Scene_()
+    {
+        if (busy) return;
         busy = true;
         try
         {
             UnityEditor.Editor[] array = SceneEditors();
             if (array.Length == 0 && !UnityEditor.SceneView.Wanted)
             {
-                Handles.grips.Clear();
-                Handles.labels.Clear();
+                if (!Handles.flatOnly) { Handles.grips.Clear(); Handles.labels.Clear(); }
                 return;
             }
-            Handles.Start();
+            if (!Handles.flatOnly) Handles.Start();
             UnityEditor.Editor[] array2 = array;
             foreach (UnityEditor.Editor o in array2)
             {
@@ -3070,7 +3087,7 @@ internal sealed class SceneHands
     }
 }
 
-internal sealed class FormView : UserControl
+internal sealed partial class FormView : UserControl
 {
     private readonly Main main;
 
@@ -3094,8 +3111,42 @@ internal sealed class FormView : UserControl
 
     private bool later;
 
-    public FormView(Main m, InspectorPanel i, Action gui, string label, bool scene = true)
+    private FreeView free;
+
+    private readonly UnityEditor.EditorWindow window;
+
+    /// Goes over to free drawing, because the code places or draws things itself.
+    private void GoFree()
     {
+        host.Children.Clear();
+        live.Clear();
+        now.Clear();
+        free = new FreeView(main, form, gui, label, window, now, One);
+        Content = free;
+    }
+
+    /// Only makes the controls for code that is drawn over the scene.
+    internal FormView(Main m, InspectorPanel i, Form f, Dictionary<string, Form.Cell> cells, SceneView over)
+    {
+        main = m;
+        insp = i;
+        form = f;
+        now = cells;
+        free = over.Flats;
+    }
+
+    internal Control One(Form.Cell c, Action<List<Action>> take)
+    {
+        int n = live.Count;
+        Control k = One(c, c.rect.Value.width < 170f);
+        take(live.Skip(n).ToList());
+        live.RemoveRange(n, live.Count - n);
+        return k;
+    }
+
+    public FormView(Main m, InspectorPanel i, Action gui, string label, bool scene = true, UnityEditor.EditorWindow window = null)
+    {
+        this.window = window;
         main = m;
         insp = i;
         this.gui = gui;
@@ -3115,10 +3166,20 @@ internal sealed class FormView : UserControl
 
     public void Show()
     {
+        if (free != null)
+        {
+            free.Soon();
+            return;
+        }
         bool flag = false;
         try
         {
             form.Run(gui);
+            if (form.Wants)
+            {
+                GoFree();
+                return;
+            }
         }
         catch (Exception ex)
         {
@@ -3195,6 +3256,7 @@ internal sealed class FormView : UserControl
 
     private void Edit(string id, object v)
     {
+        if (free != null) { free.Edit(id, v); return; }
         if (scene)
         {
             Scripted.Guard(label, Run);
@@ -3748,6 +3810,7 @@ internal sealed class FormView : UserControl
 
     private void Quiet(string id, object v)
     {
+        if (free != null) { free.Edit(id, v); return; }
         Scripted.Guard(label, Run);
         main.View.Redraw();
         if (!later)
