@@ -239,7 +239,7 @@ public abstract class GameFiles {
             }
             try
             {
-                modelAsset.source = ModelData.Load(Read(rel), rel, Beside, modelAsset.settings.convertUnits);
+                modelAsset.source = ModelData.Load(Read(rel), rel, Beside, modelAsset.settings.convertUnits, modelAsset.settings.unityLayout);
             }
             catch (Exception ex)
             {
@@ -277,10 +277,14 @@ public abstract class GameFiles {
             if ((object)type != null && typeof(ScriptableObject).IsAssignableFrom(type))
             {
                 ScriptableObject scriptableObject = ScriptableObject.CreateInstance(type);
+                scriptableObject.guid = guid; scriptableObject.assetPath = rel; var subs = new List<(Asset a, JsonObject d)>();
+                foreach (var x in jsonObject["subs"] as JsonArray ?? []) { var st = Types.Find((string)x["type"]); if (st == null || !typeof(Asset).IsAssignableFrom(st) || st.IsAbstract) continue; var sa = (Asset)Activator.CreateInstance(st, true); sa.name = (string)x["name"] ?? ""; scriptableObject.AddSub(sa, (string)x["id"]); subs.Add((sa, x["data"] as JsonObject)); }
+                Assets.Put(scriptableObject); /* before its values are read: others may point back to it */
                 if (jsonObject["data"] is JsonObject o2)
                 {
                     Json.Fill(scriptableObject, o2, Ref);
                 }
+                foreach (var (sa, sd) in subs) { if (sd != null) Json.Fill(sa, sd, Ref); (sa as Material)?.Sync(); }
                 asset = scriptableObject;
             }
             break;

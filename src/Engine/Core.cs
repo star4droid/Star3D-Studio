@@ -163,7 +163,9 @@ public partial class Object {
 public enum FindObjectsSortMode { None, InstanceID }
 /// A thing stored in a project file: a mesh, material, texture, prefab or ScriptableObject.
 public class Asset : Object { public string guid; public string assetPath; }
-public partial class ScriptableObject : Asset { public static T CreateInstance<T>() where T : ScriptableObject, new() => new(); public static ScriptableObject CreateInstance(Type t) => (ScriptableObject)Activator.CreateInstance(t); }
+public partial class ScriptableObject : Asset { /// Smaller assets kept in the same file, such as the steps of a dialogue.
+    [NonSerialized] public List<Asset> subs; public Asset Sub(string key) => subs?.Find(s => s.guid.EndsWith("#" + key, StringComparison.Ordinal)); public void AddSub(Asset a, string id = null) { (subs ??= new()).Add(a); a.guid = guid + "#Sub/" + (id ?? System.Random.Shared.NextInt64(1, 1L << 50).ToString()); a.assetPath = assetPath; }
+    public static T CreateInstance<T>() where T : ScriptableObject, new() => new(); public static ScriptableObject CreateInstance(Type t) => (ScriptableObject)Activator.CreateInstance(t); }
 public partial class Component : Object {
     public GameObject gameObject { get; internal set; } public Transform transform => gameObject?.transform; public override string name { get => gameObject?.name ?? ""; set { if (gameObject is not null) gameObject.name = value; } } public string tag { get => gameObject.tag; set => gameObject.tag = value; } public bool CompareTag(string t) => gameObject.tag == t;
     public T GetComponent<T>() => gameObject.GetComponent<T>(); public Component GetComponent(Type t) => gameObject.GetComponent(t); public bool TryGetComponent<T>(out T c) => gameObject.TryGetComponent(out c); public T[] GetComponents<T>() => gameObject.GetComponents<T>(); public T GetComponentInChildren<T>(bool inactive = false) => gameObject.GetComponentInChildren<T>(inactive); public T[] GetComponentsInChildren<T>(bool inactive = false) => gameObject.GetComponentsInChildren<T>(inactive); public T GetComponentInParent<T>() => GetComponentInParent<T>(false); /// Looks upward through switched off objects too.

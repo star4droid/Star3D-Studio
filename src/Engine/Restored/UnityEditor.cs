@@ -2140,6 +2140,7 @@ public static partial class AssetDatabase
     {
         if (EditorHost.guidOf?.Invoke(p) is { } mg && Assets.Get(mg) is ModelAsset model) return [model.Root, .. model.Parts.Values];
         Star3D.Object obj = LoadMainAssetAtPath(p);
+        if (obj is ScriptableObject { subs.Count: > 0 } wholeFile) return [wholeFile, .. wholeFile.subs.Where(s => s != null)];
         if (obj is Texture2D { sheet: not null } texture2D)
         {
             Star3D.Object obj2 = texture2D;
@@ -2282,6 +2283,9 @@ public static partial class AssetDatabase
         Refresh();
     }
 
+    /// Keeps an object inside the file of another asset.
+    public static void AddObjectToAsset(Star3D.Object o, Star3D.Object asset) { if (asset is not ScriptableObject { guid: not null } main || main.guid.Contains('#')) throw new UnityException("Only the file of a ScriptableObject can hold other objects"); if (o is not Asset a || a is PrefabAsset or Texture2D) throw new UnityException($"A {o?.GetType().Name} can't be kept inside another file"); if (a.guid != null) return; main.AddSub(a); EditorHost.store?.Invoke(main, null); } public static void AddObjectToAsset(Star3D.Object o, string path) => AddObjectToAsset(o, LoadMainAssetAtPath(path) ?? throw new UnityException("There is no asset at " + path));
+    public static void RemoveObjectFromAsset(Star3D.Object o) { if (o is not Asset { guid: { } g } a || g.IndexOf("#Sub/") is not (> 0 and var cut) || Assets.Get(g[..cut]) is not ScriptableObject main) return; main.subs.Remove(a); a.guid = null; EditorHost.store?.Invoke(main, null); }
     public static void SaveAssets()
     {
     }

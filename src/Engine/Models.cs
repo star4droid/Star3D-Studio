@@ -14,14 +14,14 @@ public sealed class ModelData {
     
     public static bool Is(string f) => System.IO.Path.GetExtension(f).ToLowerInvariant() is ".glb" or ".gltf" or ".fbx" or ".obj";
 
-    public static ModelData Load(byte[] d, string file, Func<string, byte[]> beside, bool metres = true)
+    public float unit = 1; public static ModelData Load(byte[] d, string file, Func<string, byte[]> beside, bool metres = true, bool like = false)
     {
         string text = System.IO.Path.GetExtension(file).ToLowerInvariant();
         if (text == ".glb" || text == ".gltf")
         {
             return Gltf.Read(d, beside);
         }
-        return Fbx.Read(d, file, beside, metres);
+        var r = Fbx.Read(d, file, beside, metres, like); r.unit = like ? Fbx.unit : 1; return r;
     }
 }
 /// glTF 2.0, text or binary.
@@ -53,10 +53,10 @@ static class Gltf {
 }
 /// FBX and OBJ, read by native/model.cpp.
 static unsafe class Fbx {
-    [DllImport("star3dphys")] static extern int px_model_read(byte* d, int n, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, float scale, int rate); [DllImport("star3dphys")] static extern byte* px_model_data(); [DllImport("star3dphys")] static extern void px_model_done(); [DllImport("star3dphys")] static extern byte* px_model_error(); static readonly object gate = new();
+    [ThreadStatic] internal static float unit; [DllImport("star3dphys")] static extern void px_model_like(int v); [DllImport("star3dphys")] static extern float px_model_unit(); [DllImport("star3dphys")] static extern int px_model_read(byte* d, int n, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, float scale, int rate); [DllImport("star3dphys")] static extern byte* px_model_data(); [DllImport("star3dphys")] static extern void px_model_done(); [DllImport("star3dphys")] static extern byte* px_model_error(); static readonly object gate = new();
     
 
-    public unsafe static ModelData Read(byte[] d, string path, Func<string, byte[]> beside, bool metres = true)
+    public unsafe static ModelData Read(byte[] d, string path, Func<string, byte[]> beside, bool metres = true, bool like = false)
     {
         byte[] b;
         int at;
@@ -65,14 +65,14 @@ static unsafe class Fbx {
             int num;
             fixed (byte* d2 = d)
             {
-                num = px_model_read(d2, d.Length, path, metres ? 1 : 0, 30);
+                px_model_like(like ? 1 : 0); num = px_model_read(d2, d.Length, path, metres ? 1 : 0, 30);
             }
             if (num == 0)
             {
                 string? text = Marshal.PtrToStringUTF8((nint)px_model_error());
                 throw new InvalidDataException(((text != null) ? text.Split('\n')[0] : null) ?? "Unknown format");
             }
-            b = new Span<byte>(px_model_data(), num).ToArray();
+            unit = px_model_unit(); b = new Span<byte>(px_model_data(), num).ToArray();
             px_model_done();
         }
             unsafe T[] A<T>(int n) where T : unmanaged
@@ -451,7 +451,7 @@ public bool calculateNormals; public ModelMaterials materials = ModelMaterials.F
 
     public bool importDeformPercent = true;
 
-    public bool preserveHierarchy;
+    public bool preserveHierarchy; [Tooltip("Lays the objects out as Unity does: a single top object becomes the model itself, and turned axes stay on the top objects")] public bool unityLayout;
 
     public bool sortHierarchyByName;
 
@@ -600,7 +600,7 @@ public sealed class ModelAsset : PrefabAsset {
     ModelData d = source;
     d.Paths();
     ModelSettings st = settings;
-    float k = st.scale;
+    float k = st.scale * (st.unityLayout && st.convertUnits ? d.unit : 1);
     Dictionary<(int, bool), Texture2D> tex = new Dictionary<(int, bool), Texture2D>();
     Material[] mats = new Material[d.materials.Count];
     for (int i = 0; i < mats.Length; i++)
@@ -683,7 +683,7 @@ public sealed class ModelAsset : PrefabAsset {
         where x.n.parent < 0 && !x.n.hidden
         select x).ToArray();
     int single = ((tops.Length == 1) ? tops[0].i : (-1));
-    bool fileRoot = !st.preserveHierarchy && single >= 0 && d.nodes[single].mesh < 0 && !d.nodes[single].bone && d.nodes[single].name == "Node" && d.nodes[single].t == Vector3.zero && Quaternion.Angle(d.nodes[single].r, Quaternion.identity) < 0.01f && d.nodes[single].s == Vector3.one;
+    bool fileRoot = !st.preserveHierarchy && single >= 0 && d.nodes[single].mesh < 0 && !d.nodes[single].bone && d.nodes[single].name == "Node" && d.nodes[single].t == Vector3.zero && Quaternion.Angle(d.nodes[single].r, Quaternion.identity) < 0.01f && d.nodes[single].s == Vector3.one; int only = -1; if (st.unityLayout && !st.preserveHierarchy && single >= 0) { if (!fileRoot) only = single; else { var under = Enumerable.Range(0, d.nodes.Count).Where(i => d.nodes[i].parent == single && !d.nodes[i].hidden).Take(2).ToArray(); if (under.Length == 1) only = under[0]; } }
     GameObject root = new GameObject(name ?? "Model", (Scene)null, (Type)null)
     {
         fileId = 1L,
@@ -1063,6 +1063,7 @@ public sealed class ModelAsset : PrefabAsset {
             paths[num5] = "";
             return go[num5] = root;
         }
+        if (num5 == only) { if (node.parent >= 0) Make(node.parent); paths[num5] = ""; root.transform.localPosition = node.t * k; root.transform.localRotation = node.r; root.transform.localScale = node.s; return go[num5] = root; }
         GameObject gameObject2 = ((node.parent < 0) ? root : Make(node.parent));
         string[] array2 = paths;
         string text = ((node.parent < 0) ? "" : paths[node.parent]);
