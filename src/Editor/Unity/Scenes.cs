@@ -3,7 +3,7 @@ namespace Star3D.Editor.UnityFiles;
 /// Turns scenes and prefabs of Unity into files of this engine. Every object keeps its number, so links between files go on working.
 sealed class SceneConverter(ISources from, Converter c) {
     List<YDoc> docs; Dictionary<long, YDoc> by; Converter.Source whole; readonly Dictionary<long, (YDoc d, string guid, Converter.Source src, Dictionary<long, long> ids, Dictionary<long, long> back)> insts = new(); JsonArray made; HashSet<long> done; string where;
-    public Action<List<YDoc>> inner; static readonly HashSet<string> without = ["CanvasRenderer", "GUILayer", "FlareLayer", "Halo", "Behaviour", "CinemachinePipeline"];
+    public Action<List<YDoc>> inner; static readonly HashSet<string> without = ["CanvasRenderer", "GUILayer", "TouchInputModule", "FlareLayer", "Halo", "Behaviour", "CinemachinePipeline"];
     public string Run(string text, string path, bool scene) {
         where = path; docs = YamlReader.Docs(text); inner?.Invoke(docs); by = new(); foreach (var d in docs) { if (d.type == "Prefab" && d.body["m_ParentPrefab"].Guid != null && d.id != 100100000) d.type = "PrefabInstance"; by[d.id] = d; } whole = new(); insts.Clear(); made = new(); done = new(); c.Local = id => by.TryGetValue(id, out var d) && d.type is "PrefabInstance" or "Prefab" ? 0 : id;
         foreach (var d in docs) if (!d.stripped && d.type != "PrefabInstance" && d.body.Has("m_GameObject")) whole.about[d.id] = (d.type, d.body["m_GameObject"].Id); foreach (var d in docs) if (!d.stripped && d.type == "GameObject") whole.about[d.id] = ("GameObject", d.id);

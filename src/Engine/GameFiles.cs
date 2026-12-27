@@ -32,7 +32,7 @@ public abstract class GameFiles {
         return null;
     }
     if (unready && Read(rel).Length == 0) return null;
-    if (Path.GetExtension(rel).ToLowerInvariant() is ".asset" or ".lighting" or ".mixer" or ".playable" or ".preset" or ".guiskin" or ".signal" && Read(rel) is { Length: > 5 } raw && raw[0] == (byte)'%' && raw[1] == (byte)'Y') return null; /* a file of Unity that could not be taken over */
+    if (Path.GetExtension(rel).ToLowerInvariant() is ".asset" or ".lighting" or ".mixer" or ".playable" or ".preset" or ".guiskin" or ".signal" && Read(rel) is { Length: > 5 } raw && (raw[0] == (byte)'%' && raw[1] == (byte)'Y' || raw[0] == 0 && raw[1] == 0)) return null; /* a file of Unity that could not be taken over */
     Asset asset = null;
     try
     {
@@ -279,6 +279,7 @@ public abstract class GameFiles {
             break;
         case ".asset": case ".preset": case ".guiskin": case ".brush": case ".signal":  case ".fontsettings":
         {
+            if (Read(rel) is { Length: > 4 } land && land.AsSpan(0, 4).SequenceEqual("S3DT"u8)) { asset = TerrainData.Load(land, Ref); break; }
             if (Read(rel) is var whole && Mesh.IsFile(whole)) { asset = Mesh.FromFile(whole); asset.name = Path.GetFileNameWithoutExtension(rel); break; }
             JsonObject jsonObject = JsonNode.Parse(Text(rel)).AsObject();
             if ((string?)jsonObject["type"] == "TMP_FontAsset") { asset = TMP_FontAsset.From(jsonObject["data"] as JsonObject, guid); break; }
