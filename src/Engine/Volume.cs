@@ -1,6 +1,6 @@
 namespace Star3D.Rendering;
 /// One effect inside a volume profile. It counts only while active.
-[Serializable] public abstract class VolumeComponent { public bool active; internal virtual void Neutral() { } internal bool Any => active; }
+[Serializable] public abstract class VolumeComponent : ISwitch { public bool active; bool ISwitch.On { get => active; set => active = value; } internal virtual void Neutral() { } internal bool Any => active; }
 [Serializable] public sealed class Bloom : VolumeComponent { [Min(0), Tooltip("Brighter than this glows")] public float threshold = .9f; [Min(0)] public float intensity = 1; [Range(0, 1)] public float scatter = .7f; public Color tint = Color.white; [Min(0)] public float clamp = 65472; internal override void Neutral() => intensity = 0; }
 public enum TonemappingMode { None, Neutral, ACES } [Serializable] public sealed class Tonemapping : VolumeComponent { public TonemappingMode mode = TonemappingMode.ACES; }
 [Serializable] public sealed class ColorAdjustments : VolumeComponent { public float postExposure; [Range(-100, 100)] public float contrast; public Color colorFilter = Color.white; [Range(-180, 180)] public float hueShift; [Range(-100, 100)] public float saturation; }
