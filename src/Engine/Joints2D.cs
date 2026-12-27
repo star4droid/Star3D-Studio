@@ -1,3 +1,4 @@
+using System; using System.Collections.Generic; using System.Linq;
 namespace Star3D;
 [Serializable] public struct JointMotor2D { public float motorSpeed, maxMotorTorque; } [Serializable] public struct JointAngleLimits2D { public float min, max; } [Serializable] public struct JointTranslationLimits2D { public float min, max; } [Serializable] public struct JointSuspension2D { public float dampingRatio, frequency, angle; } public enum JointLimitState2D { Inactive, LowerLimit, UpperLimit, EqualLimits } public enum JointBreakAction2D { Ignore, CallbackOnly, Disable, Destroy }
 /// Ties this body to another one, or to a point of the world.
@@ -35,7 +36,11 @@ public sealed class BuoyancyEffector2D : Effector2D { [Show] public float surfac
     static Vector2[] Caps(Vector2 a, Vector2 b, float r) { float t = MathF.Atan2(b.y - a.y, b.x - a.x) - MathF.PI / 2; return Enumerable.Range(0, 20).Select(i => (i < 10 ? b : a) + new Vector2(MathF.Cos(t + (i < 10 ? i : i - 1) * MathF.PI / 9), MathF.Sin(t + (i < 10 ? i : i - 1) * MathF.PI / 9)) * r).ToArray(); } static List<Vector2> Under(Vector2[] p, float y) { var o = new List<Vector2>(); for (int i = 0; i < p.Length; i++) { var a = p[i]; var b = p[(i + 1) % p.Length]; if (a.y <= y) o.Add(a); if (a.y <= y != b.y <= y) o.Add(a + (b - a) * ((y - a.y) / (b.y - a.y))); } return o; } }
 /// Questions and settings of the 2D physics.
 public static unsafe class Physics2D { static Vector2 g = new(0, -9.81f); public static Vector2 gravity { get => g; set { g = value; if (World2D.open) B2.b2_gravity(value.x, value.y); } } public static bool queriesHitTriggers { get; set; } = true; public static bool queriesStartInColliders { get; set; } = true; public static int simulationSubSteps { get; set; } = 4; public const int IgnoreRaycastLayer = 4, DefaultRaycastLayers = ~4, AllLayers = -1;
-    public static void IgnoreLayerCollision(int a, int b, bool ignore = true) { if (ignore) { World2D.matrix[a] &= ~(1u << b); World2D.matrix[b] &= ~(1u << a); } else { World2D.matrix[a] |= 1u << b; World2D.matrix[b] |= 1u << a; } World2D.Layers(); } public static bool GetIgnoreLayerCollision(int a, int b) => (World2D.matrix[a] >> b & 1) == 0; public static void IgnoreCollision(Collider2D a, Collider2D b, bool ignore = true) => B2.b2_ignore((ulong)a.GetInstanceID(), (ulong)b.GetInstanceID(), ignore ? 1 : 0); public static void SyncTransforms() => World2D.Sync(); public static bool Simulate(float dt) { World2D.Step(dt); return true; }
+    public static void IgnoreLayerCollision(int a, int b, bool ignore = true) { if (ignore) { World2D.matrix[a] &= ~(1u << b); World2D.matrix[b] &= ~(1u << a); } else { World2D.matrix[a] |= 1u << b; World2D.matrix[b] |= 1u << a; } World2D.Layers(); } public static bool GetIgnoreLayerCollision(int a, int b) => (World2D.matrix[a] >> b & 1) == 0; public static void IgnoreCollision(Collider2D a, Collider2D b, bool ignore = true)
+{
+    Note(a, b, ignore);
+    B2.b2_ignore((ulong)a.GetInstanceID(), (ulong)b.GetInstanceID(), ignore ? 1 : 0);
+} public static void SyncTransforms() => World2D.Sync(); public static bool Simulate(float dt) { World2D.Step(dt); return true; }
     static readonly List<RaycastHit2D> buf = new(); static void Read(B2.Hit* h, int n, Vector2 o, Vector2 d, float dist, bool sweep) { for (int i = 0; i < n; i++) { if (World2D.Col(h[i].id) is not { } c || buf.Any(x => ReferenceEquals(x.collider, c))) continue; if (!queriesStartInColliders && h[i].f <= 0) continue; buf.Add(new() { collider = c, point = h[i].p, normal = h[i].n, fraction = h[i].f, distance = h[i].f * dist, centroid = sweep ? o + d * (h[i].f * dist) : h[i].p }); } }
     static List<RaycastHit2D> Ray(Vector2 o, Vector2 d, float dist, int mask, bool trig) { buf.Clear(); if (!World2D.open) return buf; World2D.Sync(); d = d.normalized; if (d == Vector2.zero) { int k = B2.b2_overlap(&o, 1, 0, (uint)mask, trig ? 1 : 0, out var q); Read(q, k, o, d, 0, false); return buf; } dist = Mathf.Min(dist, 10000); int n = B2.b2_ray(o, d * dist, (uint)mask, trig ? 1 : 0, out var h); Read(h, n, o, d, dist, false); return buf; }
     internal static List<RaycastHit2D> Sweep(Vector2[] p, float r, Vector2 d, float dist, int mask, bool trig) { buf.Clear(); if (!World2D.open || p.Length == 0) return buf; World2D.Sync(); d = d.normalized; dist = Mathf.Min(dist, 10000); Vector2 c = default; foreach (var v in p) c += v; c /= p.Length; fixed (Vector2* q = p) { int m = B2.b2_overlap(q, Math.Min(p.Length, 8), r, (uint)mask, trig ? 1 : 0, out var h); Read(h, m, c, d, 0, true); for (int i = 0; i < buf.Count; i++) buf[i] = buf[i] with { point = c, centroid = c, normal = -d }; if (d != Vector2.zero && dist > 0) { m = B2.b2_cast(q, Math.Min(p.Length, 8), r, d * dist, (uint)mask, trig ? 1 : 0, out h); Read(h, m, c, d, dist, true); } } return buf.ToList(); }
@@ -46,4 +51,123 @@ public static unsafe class Physics2D { static Vector2 g = new(0, -9.81f); public
     public static RaycastHit2D CircleCast(Vector2 o, float r, Vector2 d, float distance = I, int layerMask = DefaultRaycastLayers) => Sweep([o], r, d, distance, layerMask, queriesHitTriggers).FirstOrDefault(); public static RaycastHit2D[] CircleCastAll(Vector2 o, float r, Vector2 d, float distance = I, int layerMask = DefaultRaycastLayers) => Sweep([o], r, d, distance, layerMask, queriesHitTriggers).ToArray(); public static int CircleCastNonAlloc(Vector2 o, float r, Vector2 d, RaycastHit2D[] h, float distance = I, int layerMask = DefaultRaycastLayers) => Out(Sweep([o], r, d, distance, layerMask, queriesHitTriggers), h);
     public static RaycastHit2D BoxCast(Vector2 o, Vector2 s, float a, Vector2 d, float distance = I, int layerMask = DefaultRaycastLayers) => Sweep(Box(o, s, a), 0, d, distance, layerMask, queriesHitTriggers).FirstOrDefault(); public static RaycastHit2D[] BoxCastAll(Vector2 o, Vector2 s, float a, Vector2 d, float distance = I, int layerMask = DefaultRaycastLayers) => Sweep(Box(o, s, a), 0, d, distance, layerMask, queriesHitTriggers).ToArray(); public static int BoxCastNonAlloc(Vector2 o, Vector2 s, float a, Vector2 d, RaycastHit2D[] h, float distance = I, int layerMask = DefaultRaycastLayers) => Out(Sweep(Box(o, s, a), 0, d, distance, layerMask, queriesHitTriggers), h); public static RaycastHit2D CapsuleCast(Vector2 o, Vector2 s, CapsuleDirection2D c, float a, Vector2 d, float distance = I, int layerMask = DefaultRaycastLayers) { var (p, r) = Cap(o, s, c, a); return Sweep(p, r, d, distance, layerMask, queriesHitTriggers).FirstOrDefault(); } public static RaycastHit2D[] CapsuleCastAll(Vector2 o, Vector2 s, CapsuleDirection2D c, float a, Vector2 d, float distance = I, int layerMask = DefaultRaycastLayers) { var (p, r) = Cap(o, s, c, a); return Sweep(p, r, d, distance, layerMask, queriesHitTriggers).ToArray(); }
     public static Collider2D OverlapPoint(Vector2 p, int layerMask = DefaultRaycastLayers) => Over([p], 0, layerMask, queriesHitTriggers).FirstOrDefault(); public static Collider2D[] OverlapPointAll(Vector2 p, int layerMask = DefaultRaycastLayers) => Over([p], 0, layerMask, queriesHitTriggers).ToArray(); public static Collider2D OverlapCircle(Vector2 p, float r, int layerMask = DefaultRaycastLayers) => Over([p], r, layerMask, queriesHitTriggers).FirstOrDefault(); public static Collider2D[] OverlapCircleAll(Vector2 p, float r, int layerMask = DefaultRaycastLayers) => Over([p], r, layerMask, queriesHitTriggers).ToArray(); public static int OverlapCircleNonAlloc(Vector2 p, float r, Collider2D[] o, int layerMask = DefaultRaycastLayers) => Out(Over([p], r, layerMask, queriesHitTriggers), o); public static int OverlapCircle(Vector2 p, float r, ContactFilter2D f, List<Collider2D> o) { o.Clear(); o.AddRange(Over([p], r, f.Mask, f.useTriggers)); return o.Count; }
-    public static Collider2D OverlapBox(Vector2 p, Vector2 s, float a, int layerMask = DefaultRaycastLayers) => Over(Box(p, s, a), 0, layerMask, queriesHitTriggers).FirstOrDefault(); public static Collider2D[] OverlapBoxAll(Vector2 p, Vector2 s, float a, int layerMask = DefaultRaycastLayers) => Over(Box(p, s, a), 0, layerMask, queriesHitTriggers).ToArray(); public static int OverlapBoxNonAlloc(Vector2 p, Vector2 s, float a, Collider2D[] o, int layerMask = DefaultRaycastLayers) => Out(Over(Box(p, s, a), 0, layerMask, queriesHitTriggers), o); public static int OverlapBox(Vector2 p, Vector2 s, float a, ContactFilter2D f, List<Collider2D> o) { o.Clear(); o.AddRange(Over(Box(p, s, a), 0, f.Mask, f.useTriggers)); return o.Count; } public static Collider2D OverlapArea(Vector2 a, Vector2 b, int layerMask = DefaultRaycastLayers) => OverlapBox((a + b) / 2, new(MathF.Abs(a.x - b.x), MathF.Abs(a.y - b.y)), 0, layerMask); public static Collider2D[] OverlapAreaAll(Vector2 a, Vector2 b, int layerMask = DefaultRaycastLayers) => OverlapBoxAll((a + b) / 2, new(MathF.Abs(a.x - b.x), MathF.Abs(a.y - b.y)), 0, layerMask); public static Collider2D OverlapCapsule(Vector2 p, Vector2 s, CapsuleDirection2D d, float a, int layerMask = DefaultRaycastLayers) { var (q, r) = Cap(p, s, d, a); return Over(q, r, layerMask, queriesHitTriggers).FirstOrDefault(); } public static Collider2D[] OverlapCapsuleAll(Vector2 p, Vector2 s, CapsuleDirection2D d, float a, int layerMask = DefaultRaycastLayers) { var (q, r) = Cap(p, s, d, a); return Over(q, r, layerMask, queriesHitTriggers).ToArray(); } public static bool IsTouching(Collider2D a, Collider2D b) => a.IsTouching(b); public static ColliderDistance2D Distance(Collider2D a, Collider2D b) => a.Distance(b); public static Vector2 ClosestPoint(Vector2 p, Collider2D c) => c.ClosestPoint(p); }
+    public static Collider2D OverlapBox(Vector2 p, Vector2 s, float a, int layerMask = DefaultRaycastLayers) => Over(Box(p, s, a), 0, layerMask, queriesHitTriggers).FirstOrDefault(); public static Collider2D[] OverlapBoxAll(Vector2 p, Vector2 s, float a, int layerMask = DefaultRaycastLayers) => Over(Box(p, s, a), 0, layerMask, queriesHitTriggers).ToArray(); public static int OverlapBoxNonAlloc(Vector2 p, Vector2 s, float a, Collider2D[] o, int layerMask = DefaultRaycastLayers) => Out(Over(Box(p, s, a), 0, layerMask, queriesHitTriggers), o); public static int OverlapBox(Vector2 p, Vector2 s, float a, ContactFilter2D f, List<Collider2D> o) { o.Clear(); o.AddRange(Over(Box(p, s, a), 0, f.Mask, f.useTriggers)); return o.Count; } public static Collider2D OverlapArea(Vector2 a, Vector2 b, int layerMask = DefaultRaycastLayers) => OverlapBox((a + b) / 2, new(MathF.Abs(a.x - b.x), MathF.Abs(a.y - b.y)), 0, layerMask); public static Collider2D[] OverlapAreaAll(Vector2 a, Vector2 b, int layerMask = DefaultRaycastLayers) => OverlapBoxAll((a + b) / 2, new(MathF.Abs(a.x - b.x), MathF.Abs(a.y - b.y)), 0, layerMask); public static Collider2D OverlapCapsule(Vector2 p, Vector2 s, CapsuleDirection2D d, float a, int layerMask = DefaultRaycastLayers) { var (q, r) = Cap(p, s, d, a); return Over(q, r, layerMask, queriesHitTriggers).FirstOrDefault(); } public static Collider2D[] OverlapCapsuleAll(Vector2 p, Vector2 s, CapsuleDirection2D d, float a, int layerMask = DefaultRaycastLayers) { var (q, r) = Cap(p, s, d, a); return Over(q, r, layerMask, queriesHitTriggers).ToArray(); } public static bool IsTouching(Collider2D a, Collider2D b) => a.IsTouching(b); public static ColliderDistance2D Distance(Collider2D a, Collider2D b) => a.Distance(b); public static Vector2 ClosestPoint(Vector2 p, Collider2D c) => c.ClosestPoint(p); 
+    private static readonly HashSet<(int, int)> apart = new HashSet<(int, int)>();
+
+    public static SimulationMode2D simulationMode { get; set; }
+
+    public static bool autoSimulation
+    {
+        get
+        {
+            return simulationMode != SimulationMode2D.Script;
+        }
+        set
+        {
+            simulationMode = ((!value) ? SimulationMode2D.Script : SimulationMode2D.FixedUpdate);
+        }
+    }
+
+    public static int velocityIterations
+    {
+        get
+        {
+            return simulationSubSteps * 2;
+        }
+        set
+        {
+            simulationSubSteps = Mathf.Clamp(value / 2, 1, 16);
+        }
+    }
+
+    public static int positionIterations
+    {
+        get
+        {
+            return simulationSubSteps;
+        }
+        set
+        {
+            simulationSubSteps = Mathf.Clamp(value, 1, 16);
+        }
+    }
+
+    public static bool GetIgnoreCollision(Collider2D a, Collider2D b)
+    {
+        return apart.Contains(Pair(a, b));
+    }
+
+    private static (int, int) Pair(Collider2D a, Collider2D b)
+    {
+        int instanceID = a.GetInstanceID();
+        int instanceID2 = b.GetInstanceID();
+        if (instanceID >= instanceID2)
+        {
+            return (instanceID2, instanceID);
+        }
+        return (instanceID, instanceID2);
+    }
+
+    internal static void Note(Collider2D a, Collider2D b, bool on)
+    {
+        if (on)
+        {
+            apart.Add(Pair(a, b));
+        }
+        else
+        {
+            apart.Remove(Pair(a, b));
+        }
+    }
+
+    internal static void Forget()
+    {
+        apart.Clear();
+        simulationMode = SimulationMode2D.FixedUpdate;
+    }
+
+    public static bool IsTouchingLayers(Collider2D c, int mask = -1)
+    {
+        return c.IsTouchingLayers(mask);
+    }
+
+    public static int OverlapCollider(Collider2D c, List<Collider2D> l)
+    {
+        return OverlapCollider(c, default(ContactFilter2D).NoFilter(), l);
+    }
+
+    public static int OverlapCollider(Collider2D c, ContactFilter2D f, List<Collider2D> l)
+    {
+        l.Clear();
+        foreach (Collider2D.Piece item in c.Pieces())
+        {
+            foreach (Collider2D item2 in Over(item.p.Select(c.World).ToArray(), (item.kind < 2) ? item.radius : 0f, f.Mask, f.useTriggers))
+            {
+                if ((object)item2 != c && !l.Contains(item2))
+                {
+                    l.Add(item2);
+                }
+            }
+        }
+        return l.Count;
+    }
+
+    public static int OverlapCollider(Collider2D c, ContactFilter2D f, Collider2D[] o)
+    {
+        List<Collider2D> list = new List<Collider2D>();
+        OverlapCollider(c, f, list);
+        int num = Math.Min(list.Count, o.Length);
+        list.CopyTo(0, o, 0, num);
+        return num;
+    }
+
+    public static int GetContacts(Collider2D c, List<ContactPoint2D> l)
+    {
+        return c.GetContacts(l);
+    }
+
+    public static int GetContacts(Collider2D c, ContactPoint2D[] l)
+    {
+        return c.GetContacts(l);
+    }
+}

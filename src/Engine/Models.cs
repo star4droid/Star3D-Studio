@@ -1,4 +1,4 @@
-using System.Buffers.Binary; using System.Runtime.InteropServices; using System.Text; using System.Text.Json; using System.Text.Json.Nodes;
+using System.Buffers.Binary; using System.Runtime.InteropServices; using System.Text; using System.Text.Json; using System.Text.Json.Nodes; using System; using System.Collections.Generic; using System.IO; using System.Linq;
 namespace Star3D;
 /// What a model file holds, whatever its format, in the engine's axes: x right, y up, z forward, metres, clockwise triangles.
 public sealed class ModelData {
@@ -11,8 +11,18 @@ public sealed class ModelData {
     public List<Tex> textures = new(); public List<Mat> materials = new(); public List<Geo> meshes = new(); public List<Node> nodes = new(); public List<Anim> anims = new();
     /// Gives every node a path that is unique, the way animations look nodes up.
     internal void Paths() { var used = new Dictionary<int, HashSet<string>>(); string Go(int i) { var n = nodes[i]; if (n.path != null) return n.path; var p = n.parent < 0 ? "" : Go(n.parent); if (!used.TryGetValue(n.parent, out var h)) used[n.parent] = h = new(); var nm = string.IsNullOrWhiteSpace(n.name) ? "Node" : n.name.Replace('/', '_'); var m = nm; for (int k = 1; !h.Add(m); k++) m = nm + " " + k; n.name = m; return n.path = p == "" ? m : p + "/" + m; } for (int i = 0; i < nodes.Count; i++) Go(i); }
-    public static ModelData Load(byte[] d, string file, Func<string, byte[]> beside) => System.IO.Path.GetExtension(file).ToLowerInvariant() switch { ".glb" or ".gltf" => Gltf.Read(d, beside), _ => Fbx.Read(d, file, beside) };
+    
     public static bool Is(string f) => System.IO.Path.GetExtension(f).ToLowerInvariant() is ".glb" or ".gltf" or ".fbx" or ".obj";
+
+    public static ModelData Load(byte[] d, string file, Func<string, byte[]> beside, bool metres = true)
+    {
+        string text = System.IO.Path.GetExtension(file).ToLowerInvariant();
+        if (text == ".glb" || text == ".gltf")
+        {
+            return Gltf.Read(d, beside);
+        }
+        return Fbx.Read(d, file, beside, metres);
+    }
 }
 /// glTF 2.0, text or binary.
 static class Gltf {
@@ -44,45 +54,1430 @@ static class Gltf {
 /// FBX and OBJ, read by native/model.cpp.
 static unsafe class Fbx {
     [DllImport("star3dphys")] static extern int px_model_read(byte* d, int n, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, float scale, int rate); [DllImport("star3dphys")] static extern byte* px_model_data(); [DllImport("star3dphys")] static extern void px_model_done(); [DllImport("star3dphys")] static extern byte* px_model_error(); static readonly object gate = new();
-    public static ModelData Read(byte[] d, string path, Func<string, byte[]> beside) { byte[] b; lock (gate) { int n; fixed (byte* p = d) n = px_model_read(p, d.Length, path, 1, 30); if (n == 0) throw new InvalidDataException(Marshal.PtrToStringUTF8((nint)px_model_error())?.Split('\n')[0] ?? "Unknown format"); b = new Span<byte>(px_model_data(), n).ToArray(); px_model_done(); }
-        int at = 0; int I() { int v = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(at)); at += 4; return v; } float F() { float v = BinaryPrimitives.ReadSingleLittleEndian(b.AsSpan(at)); at += 4; return float.IsFinite(v) ? v : 0; } string S() { int n = I(); var s = Encoding.UTF8.GetString(b, at, n); at += n; return s; } T[] A<T>(int n) where T : unmanaged { var r = new T[n]; int z = n * sizeof(T); MemoryMarshal.Cast<byte, T>(b.AsSpan(at, z)).CopyTo(r); at += z; return r; } Vector3 V() => new(F(), F(), F()); Quaternion Q() => new(F(), F(), F(), F());
-        var m = new ModelData(); I(); I(); for (int n = I(); n > 0; n--) { var t = new ModelData.Tex { name = S(), file = S().Replace('\\', '/') }; t.wrap = I() == 1 ? TextureWrapMode.Clamp : TextureWrapMode.Repeat; int z = I(); if (z > 0) { t.data = b.AsSpan(at, z).ToArray(); at += z; } var fn = System.IO.Path.GetFileName(t.file); if (fn != "") t.name = System.IO.Path.GetFileNameWithoutExtension(fn); if (t.data == null && beside != null) t.data = beside(t.file) ?? beside(fn) ?? beside("textures/" + fn) ?? beside("Textures/" + fn); m.textures.Add(t); }
-        for (int n = I(); n > 0; n--) { var t = new ModelData.Mat { name = S() }; t.color = new(F(), F(), F(), F()); t.metallic = F(); t.roughness = F(); t.emission = new(F(), F(), F()); t.twoSided = I() != 0; t.baseTex = I(); t.normalTex = I(); t.emissionTex = I(); t.occlusionTex = I(); t.metalTex = I(); t.roughTex = I(); t.opacityTex = I(); t.tiling = new(F(), F()); t.offset = new(F(), F()); if (t.tiling == Vector2.zero) t.tiling = Vector2.one; if (t.color.a < .999f) t.surface = SurfaceType.Transparent; else if (t.opacityTex >= 0 && t.opacityTex == t.baseTex) t.surface = SurfaceType.Cutout; m.materials.Add(t); }
-        for (int n = I(); n > 0; n--) { var o = new ModelData.Node { name = S(), parent = I(), t = V(), r = Q(), s = V() }; int f = I(); o.hidden = (f & 1) == 0 && (f & 2) == 0; o.bone = (f & 4) != 0; o.mesh = I(); o.mats = A<int>(I()); int k = I(); if (k == 1) { int ty = I(); var c = new Color(F(), F(), F()); float i = F(), a = F(); o.extra = (1, ty switch { 1 => 1, 2 => 2, _ => 0 }, c, i, a, 0, 100); } else if (k == 2) { int ty = I(); float fov = F(), ne = F(), fa = F(); o.extra = (2, ty, default, 5, fov, ne, fa); } m.nodes.Add(o); }
-        for (int n = I(); n > 0; n--) { var g = new ModelData.Geo { name = S() }; int nv = I(), f = I(); g.v = A<Vector3>(nv); g.n = A<Vector3>(nv); if ((f & 8) != 0) g.tan = A<Vector4>(nv); if ((f & 1) != 0) g.uv = A<Vector2>(nv); if ((f & 2) != 0) g.uv2 = A<Vector2>(nv); if ((f & 4) != 0) g.col = A<Color>(nv); for (int p = I(); p > 0; p--) { int mt = I(); g.parts.Add((mt, A<int>(I()))); } int nb = I(); if (nb > 0) { var s = new ModelData.Skin { bones = new int[nb], bind = new Matrix4x4[nb] }; for (int i = 0; i < nb; i++) { s.bones[i] = I(); s.bind[i] = new() { m00 = F(), m10 = F(), m20 = F(), m01 = F(), m11 = F(), m21 = F(), m02 = F(), m12 = F(), m22 = F(), m03 = F(), m13 = F(), m23 = F(), m33 = 1 }; } g.skin = s; g.w = new BoneWeight[nv]; for (int i = 0; i < nv; i++) g.w[i] = new() { b0 = I(), b1 = I(), b2 = I(), b3 = I(), weight0 = F(), weight1 = F(), weight2 = F(), weight3 = F() }; } for (int s = I(); s > 0; s--) { var x = new ModelData.Shape { name = S(), id = I(), weight = F() }; bool hn = I() != 0; x.dv = A<Vector3>(nv); if (hn) x.dn = A<Vector3>(nv); g.shapes.Add(x); } m.meshes.Add(g); }
-        var raw = new List<(ModelData.Anim a, List<(int el, int kind, float[] t, float[] v)> l)>(); for (int n = I(); n > 0; n--) { var a = new ModelData.Anim { name = S(), length = F(), rate = F() }; for (int k = I(); k > 0; k--) { int node = I(); void C(ModelData.Path p, int w) { int c = I(); if (c == 0) return; var t = new float[c]; var v = new float[c * w]; for (int i = 0; i < c; i++) { t[i] = F(); for (int q = 0; q < w; q++) v[i * w + q] = F(); } a.channels.Add(new() { node = node, path = p, times = t, values = v }); } C(ModelData.Path.Move, 3); C(ModelData.Path.Turn, 4); C(ModelData.Path.Scale, 3); } var l = new List<(int, int, float[], float[])>(); for (int k = I(); k > 0; k--) { int el = I(), kind = I(), c = I(); var t = new float[c]; var v = new float[c]; for (int i = 0; i < c; i++) { t[i] = F(); v[i] = F(); } l.Add((el, kind, t, v)); } raw.Add((a, l)); m.anims.Add(a); }
-        var els = A<int>(I()); foreach (var (a, l) in raw) foreach (var (el, kind, t, v) in l) { if (t.Length == 0) continue; if (kind == 1 && el < els.Length && els[el] >= 0) a.channels.Add(new() { node = els[el], path = ModelData.Path.Visible, times = t, values = v, step = true }); else if (kind == 0) for (int g = 0; g < m.meshes.Count; g++) { int s = m.meshes[g].shapes.FindIndex(x => x.id == el); if (s < 0) continue; for (int i = 0; i < m.nodes.Count; i++) if (m.nodes[i].mesh == g) a.channels.Add(new() { node = i, path = ModelData.Path.Shape, shape = s, times = t, values = v }); } }
-        // the file's own root only carries the unit and axis change, which is identity after conversion
-        return m; }
+    
+
+    public unsafe static ModelData Read(byte[] d, string path, Func<string, byte[]> beside, bool metres = true)
+    {
+        byte[] b;
+        int at;
+        lock (gate)
+        {
+            int num;
+            fixed (byte* d2 = d)
+            {
+                num = px_model_read(d2, d.Length, path, metres ? 1 : 0, 30);
+            }
+            if (num == 0)
+            {
+                string? text = Marshal.PtrToStringUTF8((nint)px_model_error());
+                throw new InvalidDataException(((text != null) ? text.Split('\n')[0] : null) ?? "Unknown format");
+            }
+            b = new Span<byte>(px_model_data(), num).ToArray();
+            px_model_done();
+        }
+            unsafe T[] A<T>(int n) where T : unmanaged
+            {
+                T[] array5 = new T[n];
+                int num21 = n * sizeof(T);
+                MemoryMarshal.Cast<byte, T>(b.AsSpan(at, num21)).CopyTo(array5);
+                at += num21;
+                return array5;
+            }
+            float F()
+            {
+                float num21 = BinaryPrimitives.ReadSingleLittleEndian(b.AsSpan(at));
+                at += 4;
+                if (!float.IsFinite(num21))
+                {
+                    return 0f;
+                }
+                return num21;
+            }
+            int I()
+            {
+                int result = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(at));
+                at += 4;
+                return result;
+            }
+            Quaternion Q()
+            {
+                return new Quaternion(F(), F(), F(), F());
+            }
+            string S()
+            {
+                int num21 = I();
+                string result = Encoding.UTF8.GetString(b, at, num21);
+                at += num21;
+                return result;
+            }
+            Vector3 V()
+            {
+                return new Vector3(F(), F(), F());
+            }
+        at = 0;
+        ModelData modelData = new ModelData();
+        I();
+        I();
+        for (int num2 = I(); num2 > 0; num2--)
+        {
+            ModelData.Tex tex = new ModelData.Tex
+            {
+                name = S(),
+                file = S().Replace('\\', '/')
+            };
+            tex.wrap = ((I() == 1) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat);
+            int num3 = I();
+            if (num3 > 0)
+            {
+                tex.data = b.AsSpan(at, num3).ToArray();
+                at += num3;
+            }
+            string fileName = Path.GetFileName(tex.file);
+            if (fileName != "")
+            {
+                tex.name = Path.GetFileNameWithoutExtension(fileName);
+            }
+            if (tex.data == null && beside != null)
+            {
+                tex.data = beside(tex.file) ?? beside(fileName) ?? beside("textures/" + fileName) ?? beside("Textures/" + fileName);
+            }
+            modelData.textures.Add(tex);
+        }
+        for (int num4 = I(); num4 > 0; num4--)
+        {
+            ModelData.Mat mat = new ModelData.Mat
+            {
+                name = S()
+            };
+            mat.color = new Color(F(), F(), F(), F());
+            mat.metallic = F();
+            mat.roughness = F();
+            mat.emission = new Color(F(), F(), F());
+            mat.twoSided = I() != 0;
+            mat.baseTex = I();
+            mat.normalTex = I();
+            mat.emissionTex = I();
+            mat.occlusionTex = I();
+            mat.metalTex = I();
+            mat.roughTex = I();
+            mat.opacityTex = I();
+            mat.tiling = new Vector2(F(), F());
+            mat.offset = new Vector2(F(), F());
+            if (mat.tiling == Vector2.zero)
+            {
+                mat.tiling = Vector2.one;
+            }
+            if (mat.color.a < 0.999f)
+            {
+                mat.surface = SurfaceType.Transparent;
+            }
+            else if (mat.opacityTex >= 0 && mat.opacityTex == mat.baseTex)
+            {
+                mat.surface = SurfaceType.Cutout;
+            }
+            modelData.materials.Add(mat);
+        }
+        for (int num5 = I(); num5 > 0; num5--)
+        {
+            ModelData.Node node = new ModelData.Node
+            {
+                name = S(),
+                parent = I(),
+                t = V(),
+                r = Q(),
+                s = V()
+            };
+            int num6 = I();
+            node.hidden = (num6 & 1) == 0 && (num6 & 2) == 0;
+            node.bone = (num6 & 4) != 0;
+            node.mesh = I();
+            node.mats = A<int>(I());
+            switch (I())
+            {
+            case 1:
+            {
+                int num7 = I();
+                Color item5 = new Color(F(), F(), F());
+                float item6 = F();
+                float item7 = F();
+                ModelData.Node node2 = node;
+                node2.extra = (1, num7 switch
+                {
+                    1 => 1, 
+                    2 => 2, 
+                    _ => 0, 
+                }, item5, item6, item7, 0f, 100f);
+                break;
+            }
+            case 2:
+            {
+                int item = I();
+                float item2 = F();
+                float item3 = F();
+                float item4 = F();
+                node.extra = (2, item, default, 5f, item2, item3, item4);
+                break;
+            }
+            }
+            modelData.nodes.Add(node);
+        }
+        for (int num8 = I(); num8 > 0; num8--)
+        {
+            ModelData.Geo geo = new ModelData.Geo
+            {
+                name = S()
+            };
+            int num9 = I();
+            int num10 = I();
+            geo.v = A<Vector3>(num9);
+            geo.n = A<Vector3>(num9);
+            if ((num10 & 8) != 0)
+            {
+                geo.tan = A<Vector4>(num9);
+            }
+            if ((num10 & 1) != 0)
+            {
+                geo.uv = A<Vector2>(num9);
+            }
+            if ((num10 & 2) != 0)
+            {
+                geo.uv2 = A<Vector2>(num9);
+            }
+            if ((num10 & 4) != 0)
+            {
+                geo.col = A<Color>(num9);
+            }
+            for (int num11 = I(); num11 > 0; num11--)
+            {
+                int item8 = I();
+                geo.parts.Add((item8, A<int>(I())));
+            }
+            int num12 = I();
+            if (num12 > 0)
+            {
+                ModelData.Skin skin = new ModelData.Skin
+                {
+                    bones = new int[num12],
+                    bind = new Matrix4x4[num12]
+                };
+                for (int i = 0; i < num12; i++)
+                {
+                    skin.bones[i] = I();
+                    skin.bind[i] = new Matrix4x4
+                    {
+                        m00 = F(),
+                        m10 = F(),
+                        m20 = F(),
+                        m01 = F(),
+                        m11 = F(),
+                        m21 = F(),
+                        m02 = F(),
+                        m12 = F(),
+                        m22 = F(),
+                        m03 = F(),
+                        m13 = F(),
+                        m23 = F(),
+                        m33 = 1f
+                    };
+                }
+                geo.skin = skin;
+                geo.w = new BoneWeight[num9];
+                for (int j = 0; j < num9; j++)
+                {
+                    geo.w[j] = new BoneWeight
+                    {
+                        b0 = I(),
+                        b1 = I(),
+                        b2 = I(),
+                        b3 = I(),
+                        weight0 = F(),
+                        weight1 = F(),
+                        weight2 = F(),
+                        weight3 = F()
+                    };
+                }
+            }
+            for (int num13 = I(); num13 > 0; num13--)
+            {
+                ModelData.Shape shape = new ModelData.Shape
+                {
+                    name = S(),
+                    id = I(),
+                    weight = F()
+                };
+                bool flag = I() != 0;
+                shape.dv = A<Vector3>(num9);
+                if (flag)
+                {
+                    shape.dn = A<Vector3>(num9);
+                }
+                geo.shapes.Add(shape);
+            }
+            modelData.meshes.Add(geo);
+        }
+        List<(ModelData.Anim, List<(int, int, float[], float[])>)> list = new List<(ModelData.Anim, List<(int, int, float[], float[])>)>();
+        for (int num14 = I(); num14 > 0; num14--)
+        {
+            ModelData.Anim a = new ModelData.Anim
+            {
+                name = S(),
+                length = F(),
+                rate = F()
+            };
+            int num15 = I();
+            while (num15 > 0)
+            {
+                int node3 = I();
+                C(ModelData.Path.Move, 3);
+                C(ModelData.Path.Turn, 4);
+                C(ModelData.Path.Scale, 3);
+                num15--;
+                void C(ModelData.Path p, int w)
+                {
+                    int num21 = I();
+                    if (num21 != 0)
+                    {
+                        float[] array5 = new float[num21];
+                        float[] array6 = new float[num21 * w];
+                        for (int m = 0; m < num21; m++)
+                        {
+                            array5[m] = F();
+                            for (int n = 0; n < w; n++)
+                            {
+                                array6[m * w + n] = F();
+                            }
+                        }
+                        a.channels.Add(new ModelData.Channel
+                        {
+                            node = node3,
+                            path = p,
+                            times = array5,
+                            values = array6
+                        });
+                    }
+                }
+            }
+            List<(int, int, float[], float[])> list2 = new List<(int, int, float[], float[])>();
+            for (int num16 = I(); num16 > 0; num16--)
+            {
+                int item9 = I();
+                int item10 = I();
+                int num17 = I();
+                float[] array = new float[num17];
+                float[] array2 = new float[num17];
+                for (int k = 0; k < num17; k++)
+                {
+                    array[k] = F();
+                    array2[k] = F();
+                }
+                list2.Add((item9, item10, array, array2));
+            }
+            list.Add((a, list2));
+            modelData.anims.Add(a);
+        }
+        int[] array3 = A<int>(I());
+        foreach (var item11 in list)
+        {
+            var (anim, _) = item11;
+            foreach (var item12 in item11.Item2)
+            {
+                var (el, num18, array4, values) = item12;
+                if (array4.Length == 0)
+                {
+                    continue;
+                }
+                if (num18 == 1 && el < array3.Length && array3[el] >= 0)
+                {
+                    anim.channels.Add(new ModelData.Channel
+                    {
+                        node = array3[el],
+                        path = ModelData.Path.Visible,
+                        times = array4,
+                        values = values,
+                        step = true
+                    });
+                }
+                else
+                {
+                    if (num18 != 0)
+                    {
+                        continue;
+                    }
+                    for (int l = 0; l < modelData.meshes.Count; l++)
+                    {
+                        int num19 = modelData.meshes[l].shapes.FindIndex((ModelData.Shape x) => x.id == el);
+                        if (num19 < 0)
+                        {
+                            continue;
+                        }
+                        for (int num20 = 0; num20 < modelData.nodes.Count; num20++)
+                        {
+                            if (modelData.nodes[num20].mesh == l)
+                            {
+                                anim.channels.Add(new ModelData.Channel
+                                {
+                                    node = num20,
+                                    path = ModelData.Path.Shape,
+                                    shape = num19,
+                                    times = array4,
+                                    values = values
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return modelData;
+    }
 }
-public enum ModelRig { None, Generic, Humanoid } public enum ModelMaterials { None, FromFile }
+public enum ModelRig
+{
+    None,
+    Generic,
+    Humanoid,
+    Legacy
+} public enum ModelMaterials
+{
+    None,
+    FromFile,
+    Standard
+}
 /// How a model file is read. Kept in its .meta file.
-[Serializable] public sealed class ModelSettings { [Min(.0001f)] public float scale = 1; public bool importBlendShapes = true, importVisibility = true, importCameras = true, importLights = true, generateColliders; public bool calculateNormals; public ModelMaterials materials = ModelMaterials.FromFile; public ModelRig rig = ModelRig.Generic; public bool importAnimation = true; public string rootBone = ""; public List<ClipSettings> clips = new(); public List<BonePick> human = new(); public List<MaterialSwap> swaps = new(); }
-[Serializable] public sealed class ClipSettings { public string name = "", take = ""; public float start, end; public bool loop, loopPose, mirror; public bool bakeRotation, bakeY, bakeXZ; public float cycleOffset; public List<AnimationEvent> events = new(); } [Serializable] public sealed class BonePick { public string human = "", bone = ""; } [Serializable] public sealed class MaterialSwap { public string name = ""; public Material material; }
+[Serializable] public sealed class ModelSettings { [Min(.0001f)] public float scale = 1; public bool importBlendShapes = true, importVisibility = true, importCameras = true, importLights = true, generateColliders; [HideInInspector]
+public bool calculateNormals; public ModelMaterials materials = ModelMaterials.FromFile; public ModelRig rig = ModelRig.Generic; public bool importAnimation = true; public string rootBone = ""; public List<ClipSettings> clips = new(); public List<BonePick> human = new(); public List<MaterialSwap> swaps = new(); 
+    [Tooltip("Turns the units written in the file, such as centimetres, into metres")]
+    public bool convertUnits = true;
+
+    public bool importDeformPercent = true;
+
+    public bool preserveHierarchy;
+
+    public bool sortHierarchyByName;
+
+    public MeshOptimizationFlags optimizeMesh;
+
+    [Tooltip("Makes lighter copies that are drawn from far away")]
+    public bool generateMeshLods;
+
+    [Tooltip("Makes lighter copies that are drawn from far away")]
+    public bool discardOddLevels;
+
+    [Tooltip("Makes lighter copies that are drawn from far away")]
+    public bool limitLods;
+
+    [Range(1f, 8f)]
+    public int maximumLevels = 4;
+
+    public bool weldVertices = true;
+
+    public ModelNormals normals;
+
+    public ModelNormals blendShapeNormals;
+
+    public NormalsMode normalsMode = NormalsMode.AreaAndAngleWeighted;
+
+    public SmoothnessSource smoothnessSource = SmoothnessSource.FromAngle;
+
+    [Range(0f, 180f)]
+    public float smoothingAngle = 60f;
+
+    public ModelTangents tangents = ModelTangents.CalculateMikktspace;
+
+    public bool swapUVs;
+
+    public bool generateLightmapUVs;
+
+    [Range(0f, 180f)]
+    [Tooltip("Faces that meet at more than this angle are cut apart")]
+    public float hardAngle = 88f;
+
+    [Range(1f, 64f)]
+    public int packMargin = 4;
+
+    [Tooltip("Reads plain colors as they look on a screen")]
+    public bool sRGBAlbedoColors = true;
+
+    public MaterialNaming naming = MaterialNaming.FromModelsMaterial;
+
+    public MaterialSearch search = MaterialSearch.RecursiveUp;
+
+    public bool resampleCurves = true;
+
+    public AnimationCompression animationCompression;
+
+    [Min(0f)]
+    public float rotationError = 0.5f;
+
+    [Min(0f)]
+    public float positionError = 0.5f;
+
+    [Min(0f)]
+    public float scaleError = 0.5f;
+
+    public bool removeConstantScaleCurves;
+
+    [HideInInspector]
+    public HumanSettings humanSettings = new HumanSettings();
+
+    public AvatarSource avatarFrom;
+
+    public Avatar sourceAvatar;
+
+    [Range(1f, 4f)]
+    public int maxBones = 4;
+
+    [Range(0f, 0.5f)]
+    public float minBoneWeight = 0.001f;
+
+    public bool stripBones;
+}
+[Serializable] public sealed class ClipSettings { public string name = "", take = ""; public float start, end; public bool loop, loopPose, mirror; public bool bakeRotation, bakeY, bakeXZ; public float cycleOffset; public List<AnimationEvent> events = new(); 
+    public RootBasis rotationBasis;
+
+    public float rotationOffset;
+
+    public HeightBasis heightBasis;
+
+    public float heightOffset;
+
+    public PlaneBasis planeBasis;
+
+    public bool additiveReferencePose;
+
+    [Min(0f)]
+    public float additivePoseTime;
+
+    public MaskSource maskFrom;
+
+    public AvatarMask mask;
+
+    [HideInInspector]
+    public List<string> masked = new List<string>();
+
+    public List<ClipCurve> curves = new List<ClipCurve>();
+
+    public static readonly string[] Parts = new string[9] { "Root", "Body", "Head", "LeftArm", "RightArm", "LeftFingers", "RightFingers", "LeftLeg", "RightLeg" };
+
+    internal AvatarMask Mask()
+    {
+        if (maskFrom == MaskSource.CopyFromOtherMask)
+        {
+            return mask;
+        }
+        if (maskFrom != MaskSource.CreateFromThisModel || masked.Count == 0)
+        {
+            return null;
+        }
+        return new AvatarMask
+        {
+            root = Y("Root"),
+            body = Y("Body"),
+            head = Y("Head"),
+            leftArm = Y("LeftArm"),
+            rightArm = Y("RightArm"),
+            leftFingers = Y("LeftFingers"),
+            rightFingers = Y("RightFingers"),
+            leftLeg = Y("LeftLeg"),
+            rightLeg = Y("RightLeg")
+        };
+        bool Y(string n)
+        {
+            return !masked.Contains("#" + n);
+        }
+    }
+} [Serializable] public sealed class BonePick { public string human = "", bone = ""; } [Serializable] public sealed class MaterialSwap { public string name = ""; public Material material; }
 /// An imported model: a prefab whose objects come from the file, plus the meshes, materials, pictures and clips inside it.
 public sealed class ModelAsset : Prefab {
     public ModelSettings settings = new(); readonly Dictionary<string, Asset> parts = new(); public IReadOnlyDictionary<string, Asset> Parts { get { _ = Root; return parts; } } public ModelData source; public Avatar avatar; public string problem;
     public Asset Part(string key) { _ = Root; return parts.GetValueOrDefault(key); } static long Id(string s) { ulong h = 14695981039346656037; foreach (var c in s) h = (h ^ c) * 1099511628211; return (long)(h >> 14) + 1; }
     T Add<T>(string kind, string name, T a) where T : Asset { var k = kind + "/" + name; for (int i = 1; parts.ContainsKey(k); i++) k = $"{kind}/{name} {i}"; a.name = k[(kind.Length + 1)..]; a.guid = guid + "#" + k; a.assetPath = assetPath; parts[k] = a; return a; }
     protected override GameObject Load() { try { return Build(); } catch (Exception e) { problem = e.Message; Debug.LogError($"{assetPath}: {e.Message}"); parts.Clear(); return new GameObject(name, (Scene)null) { assetGuid = guid }; } }
-    GameObject Build() {
-        parts.Clear(); var d = source; d.Paths(); var st = settings; float k = st.scale;
-        var tex = new Dictionary<(int, bool), Texture2D>(); Texture2D Tex(int i, bool lin) { if (i < 0 || i >= d.textures.Count) return null; if (tex.TryGetValue((i, lin), out var t)) return t; var s = d.textures[i]; if (s.data == null) { Debug.LogWarning($"{assetPath}: the picture '{s.file ?? s.name}' was not found"); return tex[(i, lin)] = null; } t = new Texture2D(1, 1, lin) { wrapMode = s.wrap, filterMode = s.filter }; if (!t.LoadImage(s.data)) { Debug.LogWarning($"{assetPath}: the picture '{s.name}' could not be read"); return tex[(i, lin)] = null; } return tex[(i, lin)] = Add("texture", s.name, t); }
-        var mats = new Material[d.materials.Count]; for (int i = 0; i < mats.Length; i++) { var s = d.materials[i]; if (st.materials == ModelMaterials.None) { mats[i] = Material.Default; continue; } var m = new Material { color = s.color, metallic = s.metallic, smoothness = 1 - s.roughness, cutoff = s.cutoff, doubleSided = s.twoSided, surface = s.surface, shader = s.unlit ? MaterialShader.Unlit : MaterialShader.Lit, normalScale = s.normalScale, emission = s.emission, emissionIntensity = s.emissionStrength, tiling = s.tiling, offset = s.offset, mainTexture = Tex(s.baseTex, false), normalMap = Tex(s.normalTex, true), emissionMap = Tex(s.emissionTex, false), occlusionMap = Tex(s.occlusionTex, true) }; if (s.packed && s.metalTex >= 0) m.maskMap = Tex(s.metalTex, true); mats[i] = Add("material", s.name == "" ? "Material" : s.name, m); foreach (var w in st.swaps) if (w.name == mats[i].name && w.material != null) mats[i] = w.material; }
-        var meshes = new Mesh[d.meshes.Count]; var skinned = new Dictionary<(int, ModelData.Skin), Mesh>(); Mesh MeshOf(int i, ModelData.Skin sk) { if (sk == null && meshes[i] != null) return meshes[i]; if (sk != null && skinned.TryGetValue((i, sk), out var h)) return h; var g = d.meshes[i]; var m = new Mesh(); m.vertices = k == 1 ? g.v : g.v.Select(v => v * k).ToArray(); m.subMeshCount = Math.Max(1, g.parts.Count); for (int p = 0; p < g.parts.Count; p++) m.SetTriangles(g.parts[p].tri, p); if (g.n != null && !st.calculateNormals) m.normals = g.n; else m.RecalculateNormals(); if (g.uv != null) m.uv = g.uv; if (g.uv2 != null) m.uv2 = g.uv2; if (g.col != null) m.colors = g.col; if (g.tan != null && !st.calculateNormals) m.tangents = g.tan; if (st.importBlendShapes) foreach (var s in g.shapes) m.AddBlendShapeFrame(s.name, 100, k == 1 ? s.dv : s.dv.Select(v => v * k).ToArray(), s.dn, null); if (sk != null && g.w != null) { m.boneWeights = g.w; m.bindposes = sk.bind.Select(b => { b.m03 *= k; b.m13 *= k; b.m23 *= k; return b; }).ToArray(); } Add("mesh", g.name == "" ? "Mesh" : g.name, m); if (sk == null) meshes[i] = m; else skinned[(i, sk)] = m; return m; }
-        var tops = d.nodes.Select((n, i) => (n, i)).Where(x => x.n.parent < 0 && !x.n.hidden).ToArray(); int single = tops.Length == 1 ? tops[0].i : -1; bool fileRoot = single >= 0 && d.nodes[single].mesh < 0 && !d.nodes[single].bone && d.nodes[single].name == "Node" && d.nodes[single].t == Vector3.zero && Quaternion.Angle(d.nodes[single].r, Quaternion.identity) < .01f && d.nodes[single].s == Vector3.one;
-        var root = new GameObject(name ?? "Model", (Scene)null) { fileId = 1, assetGuid = guid }; root.transform.fileId = 2; var go = new GameObject[d.nodes.Count]; var paths = new string[d.nodes.Count];
-        GameObject Make(int i) { if (go[i] != null) return go[i]; var n = d.nodes[i]; if (fileRoot && i == single) { paths[i] = ""; return go[i] = root; } var pa = n.parent < 0 ? root : Make(n.parent); paths[i] = (n.parent < 0 ? "" : paths[n.parent]) is { Length: > 0 } pp ? pp + "/" + n.name : n.name; var g = new GameObject(n.name, (Scene)null) { fileId = Id(paths[i]) }; g.transform.fileId = Id(paths[i] + "|T"); g.transform.parentRaw = pa.transform; pa.transform.kids.Add(g.transform); g.transform.localPosition = n.t * k; g.transform.localRotation = n.r; g.transform.localScale = n.s; return go[i] = g; }
-        bool Dead(int i) { for (; i >= 0; i = d.nodes[i].parent) if (d.nodes[i].parent < 0 && d.nodes[i].hidden && single < 0 && tops.Length > 0 && !tops.Any(t => t.i == i)) return true; return false; } for (int i = 0; i < go.Length; i++) if (!Dead(i)) Make(i);
-        T Comp<T>(GameObject g, int i, string id) where T : Component, new() { var c = new T { fileId = Id(paths[i] + "|" + id) }; g.Attach(c); return c; }
-        for (int i = 0; i < go.Length; i++) { var n = d.nodes[i]; var g = go[i]; if (g == null) continue; if (n.hidden && st.importVisibility && n.parent >= 0) g.ActiveRaw = false; if (n.mesh >= 0 && n.mesh < d.meshes.Count && d.meshes[n.mesh].v.Length > 0) { var geo = d.meshes[n.mesh]; var sk = n.skin ?? geo.skin; if (geo.w == null) sk = null; var ms = MeshOf(n.mesh, sk); Renderer r; if (sk != null || ms.blendShapeCount > 0) { var s = Comp<SkinnedMeshRenderer>(g, i, "SMR"); s.sharedMesh = ms; if (sk != null) { s.bones = sk.bones.Select(b => b < go.Length ? go[b]?.transform : null).ToArray(); s.rootBone = s.bones.FirstOrDefault(b => b is not null); } var w0 = n.weights ?? geo.shapes.Select(x => x.weight).ToArray(); if (st.importBlendShapes && w0.Any(x => x != 0)) s.blendShapeWeights = w0; r = s; } else { Comp<MeshFilter>(g, i, "MF").sharedMesh = ms; r = Comp<MeshRenderer>(g, i, "MR"); } r.sharedMaterials = geo.parts.Select((p, x) => { int mi = n.mats is { Length: > 0 } nm ? p.mat >= 0 && p.mat < nm.Length ? nm[p.mat] : nm[0] : n.mats == null ? p.mat : -1; return mi >= 0 && mi < mats.Length ? mats[mi] : Material.Default; }).DefaultIfEmpty(Material.Default).ToArray(); if (st.generateColliders && sk == null) Comp<MeshCollider>(g, i, "MC").sharedMesh = ms; }
-            if (n.extra is { } x) { if (x.kind == 1 && st.importLights) { var l = Comp<Light>(g, i, "L"); l.type = x.type switch { 1 => LightType.Directional, 2 => LightType.Spot, _ => LightType.Point }; l.color = x.color; l.intensity = l.type == LightType.Directional ? Mathf.Clamp(x.intensity, 0, 8) : Mathf.Clamp(x.intensity > 100 ? x.intensity / 100 : x.intensity, .01f, 100); if (x.a > 0) l.spotAngle = Mathf.Clamp(x.a, 1, 179); l.range = x.b > 0 ? x.b * k : 10; } else if (x.kind == 2 && st.importCameras) { var c = Comp<Camera>(g, i, "C"); c.orthographic = x.type == 1; c.orthographicSize = x.intensity; if (x.a > 0) c.fieldOfView = Mathf.Clamp(x.a, 1, 179); c.nearClipPlane = Mathf.Max(.01f, x.b); c.farClipPlane = x.c > x.b ? x.c : 1000; } } }
-        if (st.rig != ModelRig.None && (d.anims.Count > 0 || d.nodes.Any(n => n.bone) || skinned.Count > 0)) { avatar = new Avatar { root = st.rootBone }; Add("avatar", (name ?? "Model") + "Avatar", avatar); avatar.Learn(root.transform); if (st.rig == ModelRig.Humanoid) { avatar.MakeHuman(root.transform, st.human.Count > 0 ? st.human.ToDictionary(b => b.human, b => b.bone) : null); if (!avatar.isHuman) problem = avatar.problem; } var an = new Animator { fileId = 3, avatar = avatar }; root.Attach(an); }
-        if (st.importAnimation) foreach (var c in Clips(d, st, paths, go, k, root)) Add("clip", c.name, c);
-        return root; }
-    IEnumerable<AnimationClip> Clips(ModelData d, ModelSettings st, string[] paths, GameObject[] go, float k, GameObject root) {
-        var takes = new Dictionary<string, AnimationClip>(); foreach (var a in d.anims) { var c = new AnimationClip { name = a.name == "" ? "Take" : a.name, frameRate = a.rate > 0 ? a.rate : 30, length = a.length }; foreach (var h in a.channels) { if (h.node >= go.Length || go[h.node] == null) continue; var p = paths[h.node]; if (h.path == ModelData.Path.Shape) { var geo = d.nodes[h.node].mesh is >= 0 and var mi ? d.meshes[mi] : null; if (geo == null || h.shape >= geo.shapes.Count || !st.importBlendShapes) continue; c.tracks.Add(new() { path = p, type = "SkinnedMeshRenderer", property = "blendShape." + geo.shapes[h.shape].name, kind = TrackKind.Float, times = h.times, values = h.values, tangents = h.tangents, step = h.step }); } else if (h.path == ModelData.Path.Visible) { if (!st.importVisibility || h.values.All(v => v == h.values[0])) continue; c.tracks.Add(new() { path = p, type = "GameObject", property = "m_IsActive", kind = TrackKind.Float, times = h.times, values = h.values, step = true }); } else { var v = h.values; var tn = h.tangents; if (h.path == ModelData.Path.Move && k != 1) { v = v.Select(x => x * k).ToArray(); tn = tn?.Select(x => x * k).ToArray(); } if (h.path == ModelData.Path.Turn) Smooth(v); c.tracks.Add(new() { path = p, kind = h.path switch { ModelData.Path.Move => TrackKind.Position, ModelData.Path.Turn => TrackKind.Rotation, _ => TrackKind.Scale }, times = h.times, values = v, tangents = tn, step = h.step }); } } var nm = c.name; for (int i = 1; takes.ContainsKey(nm); i++) nm = $"{c.name} {i}"; c.name = nm; takes[nm] = c; }
-        var list = st.clips.Count > 0 ? st.clips.Where(s => takes.ContainsKey(s.take)).Select(s => (takes[s.take], s)).ToList() : takes.Values.Select(t => (t, new ClipSettings { name = t.name, take = t.name, end = t.length })).ToList(); foreach (var (t, s) in list) { var c = t.Cut(s.start, s.end > s.start ? s.end : t.length); c.name = s.name == "" ? t.name : s.name; c.loopTime = s.loop; c.loopPose = s.loopPose; c.mirror = s.mirror; c.cycleOffset = s.cycleOffset; c.lockRotation = s.bakeRotation; c.lockY = s.bakeY; c.lockXZ = s.bakeXZ; c.events = s.events.ToArray(); if (avatar is { isHuman: true }) c = c.ToHuman(avatar, root); yield return c; } }
+    private GameObject Build()
+{
+    Animation animation = null;
+    parts.Clear();
+    ModelData d = source;
+    d.Paths();
+    ModelSettings st = settings;
+    float k = st.scale;
+    Dictionary<(int, bool), Texture2D> tex = new Dictionary<(int, bool), Texture2D>();
+    Material[] mats = new Material[d.materials.Count];
+    for (int i = 0; i < mats.Length; i++)
+    {
+        ModelData.Mat mat = d.materials[i];
+        if (st.materials == ModelMaterials.None)
+        {
+            mats[i] = Material.Default;
+            continue;
+        }
+        Color color;
+        if (!st.sRGBAlbedoColors)
+        {
+            Color gamma = mat.color.gamma;
+            gamma.a = mat.color.a;
+            color = gamma;
+        }
+        else
+        {
+            color = mat.color;
+        }
+        Color color2 = color;
+        if (st.materials == ModelMaterials.Standard)
+        {
+            mats[i] = Add("material", NameOf(mat, i), new Material
+            {
+                color = color2,
+                surface = mat.surface,
+                cutoff = mat.cutoff,
+                doubleSided = mat.twoSided,
+                mainTexture = Tex(mat.baseTex, lin: false),
+                tiling = mat.tiling,
+                offset = mat.offset
+            });
+            foreach (MaterialSwap swap in st.swaps)
+            {
+                if (swap.name == mats[i].name && swap.material != null)
+                {
+                    mats[i] = swap.material;
+                }
+            }
+            continue;
+        }
+        Material material = new Material
+        {
+            color = color2,
+            metallic = mat.metallic,
+            smoothness = 1f - mat.roughness,
+            cutoff = mat.cutoff,
+            doubleSided = mat.twoSided,
+            surface = mat.surface,
+            shader = (mat.unlit ? MaterialShader.Unlit : MaterialShader.Lit),
+            normalScale = mat.normalScale,
+            emission = mat.emission,
+            emissionIntensity = mat.emissionStrength,
+            tiling = mat.tiling,
+            offset = mat.offset,
+            mainTexture = Tex(mat.baseTex, lin: false),
+            normalMap = Tex(mat.normalTex, lin: true),
+            emissionMap = Tex(mat.emissionTex, lin: false),
+            occlusionMap = Tex(mat.occlusionTex, lin: true)
+        };
+        if (mat.packed && mat.metalTex >= 0)
+        {
+            material.maskMap = Tex(mat.metalTex, lin: true);
+        }
+        mats[i] = Add("material", NameOf(mat, i), material);
+        foreach (MaterialSwap swap2 in st.swaps)
+        {
+            if (swap2.name == mats[i].name && swap2.material != null)
+            {
+                mats[i] = swap2.material;
+            }
+        }
+    }
+    ModelData.Geo[] ready = new ModelData.Geo[d.meshes.Count];
+    Mesh[] meshes = new Mesh[d.meshes.Count];
+    Dictionary<(int, ModelData.Skin), Mesh> skinned = new Dictionary<(int, ModelData.Skin), Mesh>();
+    (ModelData.Node n, int i)[] tops = (from x in d.nodes.Select((ModelData.Node item, int item2) => (n: item, i: item2))
+        where x.n.parent < 0 && !x.n.hidden
+        select x).ToArray();
+    int single = ((tops.Length == 1) ? tops[0].i : (-1));
+    bool fileRoot = !st.preserveHierarchy && single >= 0 && d.nodes[single].mesh < 0 && !d.nodes[single].bone && d.nodes[single].name == "Node" && d.nodes[single].t == Vector3.zero && Quaternion.Angle(d.nodes[single].r, Quaternion.identity) < 0.01f && d.nodes[single].s == Vector3.one;
+    GameObject root = new GameObject(name ?? "Model", (Scene)null, (Type)null)
+    {
+        fileId = 1L,
+        assetGuid = guid
+    };
+    root.transform.fileId = 2L;
+    GameObject[] go = new GameObject[d.nodes.Count];
+    string[] paths = new string[d.nodes.Count];
+    for (int num = 0; num < go.Length; num++)
+    {
+        if (!Dead(num))
+        {
+            Make(num);
+        }
+    }
+    if (st.sortHierarchyByName)
+    {
+        Sort(root.transform);
+    }
+    for (int num2 = 0; num2 < go.Length; num2++)
+    {
+        ModelData.Node n = d.nodes[num2];
+        GameObject gameObject = go[num2];
+        if (gameObject == null)
+        {
+            continue;
+        }
+        if (n.hidden && st.importVisibility && n.parent >= 0)
+        {
+            gameObject.ActiveRaw = false;
+        }
+        if (n.mesh >= 0 && n.mesh < d.meshes.Count && d.meshes[n.mesh].v.Length != 0)
+        {
+            ModelData.Geo geo = d.meshes[n.mesh];
+            ModelData.Skin skin = n.skin ?? geo.skin;
+            if (geo.w == null)
+            {
+                skin = null;
+            }
+            Mesh mesh = MeshOf(n.mesh, skin);
+            Renderer renderer;
+            if (skin != null || mesh.blendShapeCount > 0)
+            {
+                SkinnedMeshRenderer skinnedMeshRenderer = Comp<SkinnedMeshRenderer>(gameObject, num2, "SMR");
+                skinnedMeshRenderer.sharedMesh = mesh;
+                if (skin != null)
+                {
+                    skinnedMeshRenderer.bones = skin.bones.Select((int b) => (b >= go.Length) ? null : go[b]?.transform).ToArray();
+                    skinnedMeshRenderer.rootBone = skinnedMeshRenderer.bones.FirstOrDefault((Transform b) => (object)b != null);
+                }
+                float[] blendShapeWeights = ((!st.importDeformPercent) ? Array.Empty<float>() : (n.weights ?? geo.shapes.Select((ModelData.Shape x) => x.weight).ToArray()));
+                if (st.importBlendShapes && blendShapeWeights.Any((float x) => x != 0f))
+                {
+                    skinnedMeshRenderer.blendShapeWeights = blendShapeWeights;
+                }
+                renderer = skinnedMeshRenderer;
+            }
+            else
+            {
+                Comp<MeshFilter>(gameObject, num2, "MF").sharedMesh = mesh;
+                renderer = Comp<MeshRenderer>(gameObject, num2, "MR");
+            }
+            renderer.sharedMaterials = geo.parts.Select(((int mat, int[] tri) p, int x) =>
+            {
+                int[] mats2 = n.mats;
+                int num5;
+                if (mats2 == null || mats2.Length <= 0)
+                {
+                    if (n.mats == null)
+                    {
+                        (num5, _) = p;
+                    }
+                    else
+                    {
+                        num5 = -1;
+                    }
+                }
+                else
+                {
+                    num5 = ((p.mat >= 0 && p.mat < mats2.Length) ? mats2[p.mat] : mats2[0]);
+                }
+                int num6 = num5;
+                return (num6 < 0 || num6 >= mats.Length) ? Material.Default : mats[num6];
+            }).DefaultIfEmpty(Material.Default).ToArray();
+            if (st.generateColliders && skin == null)
+            {
+                Comp<MeshCollider>(gameObject, num2, "MC").sharedMesh = mesh;
+            }
+        }
+        (int, int, Color, float, float, float, float)? extra = n.extra;
+        if (!extra.HasValue)
+        {
+            continue;
+        }
+        (int, int, Color, float, float, float, float) valueOrDefault = extra.GetValueOrDefault();
+        if (valueOrDefault.Item1 == 1 && st.importLights)
+        {
+            Light light = Comp<Light>(gameObject, num2, "L");
+            Light light2 = light;
+            light2.type = valueOrDefault.Item2 switch
+            {
+                1 => LightType.Directional, 
+                2 => LightType.Spot, 
+                _ => LightType.Point, 
+            };
+            light.color = valueOrDefault.Item3;
+            light.intensity = ((light.type == LightType.Directional) ? Mathf.Clamp(valueOrDefault.Item4, 0f, 8f) : Mathf.Clamp((valueOrDefault.Item4 > 100f) ? (valueOrDefault.Item4 / 100f) : valueOrDefault.Item4, 0.01f, 100f));
+            if (valueOrDefault.Item5 > 0f)
+            {
+                light.spotAngle = Mathf.Clamp(valueOrDefault.Item5, 1f, 179f);
+            }
+            light.range = ((valueOrDefault.Item6 > 0f) ? (valueOrDefault.Item6 * k) : 10f);
+        }
+        else if (valueOrDefault.Item1 == 2 && st.importCameras)
+        {
+            Camera camera = Comp<Camera>(gameObject, num2, "C");
+            camera.orthographic = valueOrDefault.Item2 == 1;
+            camera.orthographicSize = valueOrDefault.Item4;
+            if (valueOrDefault.Item5 > 0f)
+            {
+                camera.fieldOfView = Mathf.Clamp(valueOrDefault.Item5, 1f, 179f);
+            }
+            camera.nearClipPlane = Mathf.Max(0.01f, valueOrDefault.Item6);
+            camera.farClipPlane = ((valueOrDefault.Item7 > valueOrDefault.Item6) ? valueOrDefault.Item7 : 1000f);
+        }
+    }
+    if (st.rig == ModelRig.Legacy && d.anims.Count > 0)
+    {
+        animation = new Animation
+        {
+            fileId = 3L
+        };
+        root.Attach(animation);
+    }
+    HashSet<Transform> keep;
+    HashSet<Transform> anim;
+    if (st.stripBones)
+    {
+        keep = new HashSet<Transform>(ReferenceEqualityComparer.Instance);
+        SkinnedMeshRenderer[] componentsInChildren = root.GetComponentsInChildren<SkinnedMeshRenderer>(inactive: true);
+        foreach (SkinnedMeshRenderer skinnedMeshRenderer2 in componentsInChildren)
+        {
+            HashSet<int> hashSet = skinnedMeshRenderer2.sharedMesh?.boneWeights?.SelectMany((BoneWeight q) => new int[4]
+            {
+                (q.weight0 > 0f) ? q.boneIndex0 : (-1),
+                (q.weight1 > 0f) ? q.boneIndex1 : (-1),
+                (q.weight2 > 0f) ? q.boneIndex2 : (-1),
+                (q.weight3 > 0f) ? q.boneIndex3 : (-1)
+            }).ToHashSet() ?? new HashSet<int>();
+            for (int num4 = 0; num4 < skinnedMeshRenderer2.bones.Length; num4++)
+            {
+                if (hashSet.Contains(num4))
+                {
+                    Transform transform = skinnedMeshRenderer2.bones[num4];
+                    if ((object)transform != null)
+                    {
+                        keep.Add(transform);
+                    }
+                }
+            }
+        }
+        anim = (from channel in d.anims.SelectMany((ModelData.Anim a) => a.channels)
+            where channel.node < go.Length && go[channel.node] != null
+            select go[channel.node].transform).ToHashSet((IEqualityComparer<Transform>?)ReferenceEqualityComparer.Instance);
+        Transform[] array = root.transform.kids.ToArray();
+        foreach (Transform t in array)
+        {
+            Drop(t);
+        }
+    }
+    ModelRig rig = st.rig;
+    if ((rig == ModelRig.Generic || rig == ModelRig.Humanoid) && (d.anims.Count > 0 || d.nodes.Any((ModelData.Node node) => node.bone) || skinned.Count > 0))
+    {
+        avatar = new Avatar
+        {
+            root = st.rootBone
+        };
+        Add("avatar", (name ?? "Model") + "Avatar", avatar);
+        avatar.Learn(root.transform);
+        if (st.avatarFrom == AvatarSource.CopyFromOtherAvatar)
+        {
+            Avatar sourceAvatar = st.sourceAvatar;
+            if ((object)sourceAvatar != null && sourceAvatar != null && (object)sourceAvatar != avatar)
+            {
+                avatar.root = sourceAvatar.root;
+                if (st.rig == ModelRig.Humanoid)
+                {
+                    Dictionary<string, string> tail = (from b in avatar.bones
+                        group b by b.path.Substring(b.path.LastIndexOf('/') + 1)).ToDictionary((IGrouping<string, Avatar.Bone> g) => g.Key, (IGrouping<string, Avatar.Bone> g) => g.First().path);
+                    avatar.MakeHuman(root.transform, (from x in sourceAvatar.human
+                        select (Key: x.Key, avatar.index.ContainsKey(x.Value) ? x.Value : tail.GetValueOrDefault(x.Value.Substring(x.Value.LastIndexOf('/') + 1))) into x
+                        where x.Item2 != null
+                        select x).ToDictionary(((string Key, string) x) => x.Key, ((string Key, string) x) => x.Item2), sourceAvatar.set);
+                    if (!avatar.isHuman)
+                    {
+                        problem = avatar.problem;
+                    }
+                }
+                goto IL_106f;
+            }
+        }
+        if (st.rig == ModelRig.Humanoid)
+        {
+            avatar.MakeHuman(root.transform, (st.human.Count > 0) ? st.human.ToDictionary((BonePick b) => b.human, (BonePick b) => b.bone) : null, st.humanSettings);
+            if (!avatar.isHuman)
+            {
+                problem = avatar.problem;
+            }
+        }
+        goto IL_106f;
+    }
+    goto IL_10ba;
+    IL_10ba:
+    remake = (ModelSettings q, ClipSettings clipSettings) =>
+    {
+        List<ClipSettings> clips = q.clips;
+        int num5 = 1;
+        List<ClipSettings> list = new List<ClipSettings>(num5);
+        CollectionsMarshal.SetCount(list, num5);
+        CollectionsMarshal.AsSpan(list)[0] = clipSettings;
+        q.clips = list;
+        try
+        {
+            return Clips(d, q, paths, go, k, root).FirstOrDefault();
+        }
+        finally
+        {
+            q.clips = clips;
+        }
+    };
+    if (st.importAnimation)
+    {
+        foreach (AnimationClip item in Clips(d, st, paths, go, k, root))
+        {
+            Add("clip", item.name, item);
+            if (animation != null)
+            {
+                animation.AddClip(item, item.name);
+                Animation animation2 = animation;
+                if ((object)animation2.clip == null)
+                {
+                    AnimationClip animationClip = (animation2.clip = item);
+                }
+            }
+        }
+    }
+    return root;
+    IL_106f:
+    if (st.rig == ModelRig.Generic && st.avatarFrom == AvatarSource.NoAvatar)
+    {
+        avatar = null;
+    }
+    Animator c = new Animator
+    {
+        fileId = 3L,
+        avatar = avatar
+    };
+    root.Attach(c);
+    goto IL_10ba;
+    T Comp<T>(GameObject g, int num5, string id) where T : Component, new()
+    {
+        T val = new T
+        {
+            fileId = Id(paths[num5] + "|" + id)
+        };
+        g.Attach(val);
+        return val;
+    }
+    bool Dead(int parent)
+    {
+        while (parent >= 0)
+        {
+            if (d.nodes[parent].parent < 0 && d.nodes[parent].hidden && single < 0 && tops.Length != 0 && !tops.Any(((ModelData.Node n, int i) tuple) => tuple.i == parent))
+            {
+                return true;
+            }
+            parent = d.nodes[parent].parent;
+        }
+        return false;
+    }
+    bool Drop(Transform transform2)
+    {
+        Transform[] array2 = transform2.kids.ToArray();
+        foreach (Transform t2 in array2)
+        {
+            Drop(t2);
+        }
+        if (transform2.kids.Count > 0 || transform2.gameObject.parts.Count > 1 || keep.Contains(transform2) || anim.Contains(transform2) || !Array.Exists(d.nodes.ToArray(), (ModelData.Node node) => node.bone && node.name == transform2.name))
+        {
+            return false;
+        }
+        transform2.parentRaw.kids.Remove(transform2);
+        for (int num5 = 0; num5 < go.Length; num5++)
+        {
+            Transform transform3 = go[num5]?.transform;
+            if ((object)transform3 != null && (object)transform3 == transform2)
+            {
+                go[num5] = null;
+            }
+        }
+        return true;
+    }
+    static void Lods(Mesh m, ModelSettings q)
+    {
+        ModelData.Geo geo2 = new ModelData.Geo
+        {
+            v = m.vertices,
+            n = m.normals,
+            uv = ((m.uv.Length != 0) ? m.uv : null),
+            uv2 = ((m.uv2.Length != 0) ? m.uv2 : null),
+            col = ((m.colors.Length != 0) ? m.colors : null),
+            w = ((m.boneWeights.Length != 0) ? m.boneWeights : null)
+        };
+        for (int j = 0; j < m.subMeshCount; j++)
+        {
+            geo2.parts.Add((j, m.GetTriangles(j)));
+        }
+        List<(int, int[])> list = geo2.parts;
+        int num5 = list.Sum(((int mat, int[] tri) p) => p.tri.Length);
+        List<Mesh> list2 = new List<Mesh>();
+        int num6 = (q.limitLods ? q.maximumLevels : 8);
+        for (int num7 = 1; num7 <= num6; num7++)
+        {
+            list = MeshTools.Simplify(geo2, list, 0.5f);
+            int num8 = list.Sum(((int mat, int[] tri) p) => p.tri.Length);
+            if ((float)num8 > (float)num5 * 0.85f || num8 < 60)
+            {
+                break;
+            }
+            num5 = num8;
+            if (!q.discardOddLevels || num7 % 2 != 1)
+            {
+                ModelData.Geo geo3 = MeshTools.Only(geo2, list);
+                Mesh mesh2 = new Mesh
+                {
+                    name = $"{m.name} LOD{num7}",
+                    vertices = geo3.v,
+                    normals = geo3.n,
+                    bindposes = m.bindposes
+                };
+                if (geo3.uv != null)
+                {
+                    mesh2.uv = geo3.uv;
+                }
+                if (geo3.uv2 != null)
+                {
+                    mesh2.uv2 = geo3.uv2;
+                }
+                if (geo3.col != null)
+                {
+                    mesh2.colors = geo3.col;
+                }
+                if (geo3.w != null)
+                {
+                    mesh2.boneWeights = geo3.w;
+                }
+                mesh2.subMeshCount = m.subMeshCount;
+                for (int num9 = 0; num9 < geo3.parts.Count; num9++)
+                {
+                    mesh2.SetTriangles(geo3.parts[num9].tri, num9);
+                }
+                mesh2.bounds = m.bounds;
+                list2.Add(mesh2);
+            }
+        }
+        m.lods = list2.ToArray();
+    }
+    GameObject Make(int num5)
+    {
+        if (go[num5] != null)
+        {
+            return go[num5];
+        }
+        ModelData.Node node = d.nodes[num5];
+        if (fileRoot && num5 == single)
+        {
+            paths[num5] = "";
+            return go[num5] = root;
+        }
+        GameObject gameObject2 = ((node.parent < 0) ? root : Make(node.parent));
+        string[] array2 = paths;
+        string text = ((node.parent < 0) ? "" : paths[node.parent]);
+        array2[num5] = ((text != null && text.Length > 0) ? (text + "/" + node.name) : node.name);
+        GameObject gameObject3 = new GameObject(node.name, (Scene)null, (Type)null)
+        {
+            fileId = Id(paths[num5])
+        };
+        gameObject3.transform.fileId = Id(paths[num5] + "|T");
+        gameObject3.transform.parentRaw = gameObject2.transform;
+        gameObject2.transform.kids.Add(gameObject3.transform);
+        gameObject3.transform.localPosition = node.t * k;
+        gameObject3.transform.localRotation = node.r;
+        gameObject3.transform.localScale = node.s;
+        return go[num5] = gameObject3;
+    }
+    Mesh MeshOf(int num5, ModelData.Skin sk)
+    {
+        if (sk == null && meshes[num5] != null)
+        {
+            return meshes[num5];
+        }
+        if (sk != null && skinned.TryGetValue((num5, sk), out var value))
+        {
+            return value;
+        }
+        ModelData.Geo geo2 = Ready(num5);
+        Mesh mesh2 = new Mesh
+        {
+            vertices = ((k == 1f) ? geo2.v : geo2.v.Select((Vector3 v) => v * k).ToArray()),
+            subMeshCount = Math.Max(1, geo2.parts.Count)
+        };
+        for (int num6 = 0; num6 < geo2.parts.Count; num6++)
+        {
+            mesh2.SetTriangles(geo2.parts[num6].tri, num6);
+        }
+        if (geo2.n != null)
+        {
+            mesh2.normals = geo2.n;
+        }
+        else
+        {
+            mesh2.RecalculateNormals();
+        }
+        if (geo2.uv != null)
+        {
+            mesh2.uv = geo2.uv;
+        }
+        if (geo2.uv2 != null)
+        {
+            mesh2.uv2 = geo2.uv2;
+        }
+        if (geo2.col != null)
+        {
+            mesh2.colors = geo2.col;
+        }
+        if (st.tangents == ModelTangents.None)
+        {
+            mesh2.tangents = Enumerable.Repeat(new Vector4(1f, 0f, 0f, 1f), geo2.v.Length).ToArray();
+        }
+        else if (geo2.tan != null && st.tangents == ModelTangents.Import)
+        {
+            mesh2.tangents = geo2.tan;
+        }
+        if (st.importBlendShapes)
+        {
+            foreach (ModelData.Shape shape in geo2.shapes)
+            {
+                mesh2.AddBlendShapeFrame(shape.name, 100f, (k == 1f) ? shape.dv : shape.dv.Select((Vector3 v) => v * k).ToArray(), shape.dn, null);
+            }
+        }
+        if (sk != null && geo2.w != null)
+        {
+            mesh2.boneWeights = Weights(geo2.w, st);
+            mesh2.bindposes = sk.bind.Select((Matrix4x4 b) =>
+            {
+                b.m03 *= k;
+                b.m13 *= k;
+                b.m23 *= k;
+                return b;
+            }).ToArray();
+        }
+        if (st.generateLightmapUVs && sk == null && geo2.uv2 == null)
+        {
+            (Vector3[], Vector3[], Vector2[], Vector2[], int[][])? tuple = Layout2.Flat(mesh2, st.hardAngle, st.packMargin);
+            if (tuple.HasValue)
+            {
+                (Vector3[], Vector3[], Vector2[], Vector2[], int[][]) valueOrDefault2 = tuple.GetValueOrDefault();
+                mesh2.vertices = valueOrDefault2.Item1;
+                mesh2.normals = valueOrDefault2.Item2;
+                mesh2.uv = valueOrDefault2.Item3;
+                mesh2.uv2 = valueOrDefault2.Item4;
+                mesh2.tangents = Array.Empty<Vector4>();
+                mesh2.colors = Array.Empty<Color>();
+                mesh2.subMeshCount = valueOrDefault2.Item5.Length;
+                for (int num7 = 0; num7 < valueOrDefault2.Item5.Length; num7++)
+                {
+                    mesh2.SetTriangles(valueOrDefault2.Item5[num7], num7);
+                }
+            }
+        }
+        if (st.generateMeshLods && geo2.parts.Sum(((int mat, int[] tri) p) => p.tri.Length) > 600)
+        {
+            Lods(mesh2, st);
+        }
+        Add("mesh", (geo2.name == "") ? "Mesh" : geo2.name, mesh2);
+        if (sk == null)
+        {
+            meshes[num5] = mesh2;
+        }
+        else
+        {
+            skinned[(num5, sk)] = mesh2;
+        }
+        return mesh2;
+    }
+    string NameOf(ModelData.Mat s, int num5)
+    {
+        string text = ((s.name == "") ? "Material" : s.name);
+        switch (st.naming)
+        {
+        case MaterialNaming.ByBaseTextureName:
+            if (s.baseTex >= 0 && s.baseTex < d.textures.Count && d.textures[s.baseTex].name != "")
+            {
+                return Path.GetFileNameWithoutExtension(d.textures[s.baseTex].name);
+            }
+            break;
+        case MaterialNaming.ModelNameAndModelsMaterial:
+            return name + "-" + text;
+        }
+        return text;
+    }
+    ModelData.Geo Ready(int num5)
+    {
+        ref ModelData.Geo reference = ref ready[num5];
+        return reference ?? (reference = MeshTools.Prepare(d.meshes[num5], st));
+    }
+    static void Sort(Transform transform2)
+    {
+        transform2.kids.Sort((Transform a, Transform b) => NaturalOrder(a.name, b.name));
+        foreach (Transform kid in transform2.kids)
+        {
+            Sort(kid);
+        }
+    }
+    Texture2D Tex(int num5, bool lin)
+    {
+        if (num5 < 0 || num5 >= d.textures.Count)
+        {
+            return null;
+        }
+        if (tex.TryGetValue((num5, lin), out var value))
+        {
+            return value;
+        }
+        ModelData.Tex tex2 = d.textures[num5];
+        if (tex2.data == null)
+        {
+            Debug.LogWarning(assetPath + ": the picture '" + (tex2.file ?? tex2.name) + "' was not found");
+            return tex[(num5, lin)] = null;
+        }
+        value = new Texture2D(1, 1, lin)
+        {
+            wrapMode = tex2.wrap,
+            filterMode = tex2.filter
+        };
+        if (!value.LoadImage(tex2.data))
+        {
+            Debug.LogWarning(assetPath + ": the picture '" + tex2.name + "' could not be read");
+            return tex[(num5, lin)] = null;
+        }
+        return tex[(num5, lin)] = Add("texture", tex2.name, value);
+    }
+}
+    private IEnumerable<AnimationClip> Clips(ModelData d, ModelSettings st, string[] paths, GameObject[] go, float k, GameObject root)
+{
+    Dictionary<string, AnimationClip> takes = new Dictionary<string, AnimationClip>();
+    foreach (ModelData.Anim anim in d.anims)
+    {
+        AnimationClip animationClip = new AnimationClip
+        {
+            name = ((anim.name == "") ? "Take" : anim.name),
+            frameRate = ((anim.rate > 0f) ? anim.rate : 30f),
+            length = anim.length
+        };
+        foreach (ModelData.Channel h in anim.channels)
+        {
+            if (h.node >= go.Length || go[h.node] == null)
+            {
+                continue;
+            }
+            string path = paths[h.node];
+            if (h.path == ModelData.Path.Shape)
+            {
+                int mesh = d.nodes[h.node].mesh;
+                ModelData.Geo geo = ((mesh >= 0) ? d.meshes[mesh] : null);
+                if (geo != null && h.shape < geo.shapes.Count && st.importBlendShapes)
+                {
+                    animationClip.tracks.Add(new Track
+                    {
+                        path = path,
+                        type = "SkinnedMeshRenderer",
+                        property = "blendShape." + geo.shapes[h.shape].name,
+                        kind = TrackKind.Float,
+                        times = h.times,
+                        values = h.values,
+                        tangents = h.tangents,
+                        step = h.step
+                    });
+                }
+                continue;
+            }
+            if (h.path == ModelData.Path.Visible)
+            {
+                if (st.importVisibility && !h.values.All((float v) => v == h.values[0]))
+                {
+                    animationClip.tracks.Add(new Track
+                    {
+                        path = path,
+                        type = "GameObject",
+                        property = "m_IsActive",
+                        kind = TrackKind.Float,
+                        times = h.times,
+                        values = h.values,
+                        step = true
+                    });
+                }
+                continue;
+            }
+            float[] array = h.values;
+            float[] array2 = h.tangents;
+            if (h.path == ModelData.Path.Move && k != 1f)
+            {
+                array = array.Select((float x) => x * k).ToArray();
+                array2 = array2?.Select((float x) => x * k).ToArray();
+            }
+            if (h.path == ModelData.Path.Turn)
+            {
+                Smooth(array);
+            }
+            List<Track> tracks = animationClip.tracks;
+            Track track = new Track();
+            track.path = path;
+            Track track2 = track;
+            track2.kind = h.path switch
+            {
+                ModelData.Path.Move => TrackKind.Position, 
+                ModelData.Path.Turn => TrackKind.Rotation, 
+                _ => TrackKind.Scale, 
+            };
+            track.times = h.times;
+            track.values = array;
+            track.tangents = array2;
+            track.step = h.step;
+            tracks.Add(track);
+        }
+        string key = animationClip.name;
+        int num = 1;
+        while (takes.ContainsKey(key))
+        {
+            key = $"{animationClip.name} {num}";
+            num++;
+        }
+        animationClip.name = key;
+        takes[key] = animationClip;
+    }
+    List<(AnimationClip, ClipSettings)> list = ((st.clips.Count > 0) ? (from s in st.clips
+        where takes.ContainsKey(s.take)
+        select (takes[s.take], s: s)).ToList() : takes.Values.Select((AnimationClip t) => (t: t, new ClipSettings
+    {
+        name = t.name,
+        take = t.name,
+        end = t.length
+    })).ToList());
+    foreach (var item3 in list)
+    {
+        AnimationClip item = item3.Item1;
+        ClipSettings item2 = item3.Item2;
+        AnimationClip animationClip2 = item.Cut(item2.start, (item2.end > item2.start) ? item2.end : item.length);
+        animationClip2.name = ((item2.name == "") ? item.name : item2.name);
+        animationClip2.loopTime = item2.loop;
+        animationClip2.loopPose = item2.loopPose;
+        animationClip2.mirror = item2.mirror;
+        animationClip2.cycleOffset = item2.cycleOffset;
+        animationClip2.lockRotation = item2.bakeRotation;
+        animationClip2.lockY = item2.bakeY;
+        animationClip2.lockXZ = item2.bakeXZ;
+        animationClip2.events = item2.events.ToArray();
+        if (st.resampleCurves)
+        {
+            foreach (Track track4 in animationClip2.tracks)
+            {
+                float[] tangents = track4.tangents;
+                if (tangents != null && tangents.Length > 0 && track4.kind != TrackKind.Float)
+                {
+                    Track track3 = track4.Cut(-1f, animationClip2.length + 0.001f);
+                    track4.times = track3.times;
+                    track4.values = track3.values;
+                    track4.tangents = null;
+                }
+            }
+        }
+        if (st.removeConstantScaleCurves)
+        {
+            animationClip2.tracks.RemoveAll((Track q) => q.kind == TrackKind.Scale && q.Still());
+        }
+        Avatar avatar = this.avatar;
+        if ((object)avatar != null && avatar.isHuman)
+        {
+            animationClip2 = animationClip2.ToHuman(this.avatar, root);
+        }
+        animationClip2.Settle(item2, this.avatar, root);
+        if (st.animationCompression != AnimationCompression.Off)
+        {
+            foreach (Track track5 in animationClip2.tracks)
+            {
+                float err;
+                if (track5.kind == TrackKind.Rotation)
+                {
+                    err = st.rotationError;
+                }
+                else
+                {
+                    err = ((track5.kind == TrackKind.Position) ? st.positionError : st.scaleError);
+                }
+                track5.Reduce(err);
+            }
+        }
+        yield return animationClip2;
+    }
+}
     /// Makes each rotation key take the short way from the one before it.
     static void Smooth(float[] v) { for (int i = 4; i + 3 < v.Length; i += 4) if (v[i] * v[i - 4] + v[i + 1] * v[i - 3] + v[i + 2] * v[i - 2] + v[i + 3] * v[i - 1] < 0) for (int c = 0; c < 4; c++) v[i + c] = -v[i + c]; }
+
+    private Func<ModelSettings, ClipSettings, AnimationClip> remake;
+
+    private static BoneWeight[] Weights(BoneWeight[] w, ModelSettings st)
+    {
+        int n = Math.Clamp(st.maxBones, 1, 4);
+        if (n == 4 && st.minBoneWeight <= 0.0011f)
+        {
+            return w;
+        }
+        BoneWeight[] array = new BoneWeight[w.Length];
+        for (int i = 0; i < w.Length; i++)
+        {
+            BoneWeight boneWeight = w[i];
+            (int, float)[] array2 = new (int, float)[4]
+            {
+                (boneWeight.boneIndex0, boneWeight.weight0),
+                (boneWeight.boneIndex1, boneWeight.weight1),
+                (boneWeight.boneIndex2, boneWeight.weight2),
+                (boneWeight.boneIndex3, boneWeight.weight3)
+            }.OrderByDescending(((int, float) q) => q.Item2).Select(((int, float) q, int k) => (k != 0 && (k >= n || !(q.Item2 >= st.minBoneWeight))) ? (0, 0f) : q).ToArray();
+            float num = array2.Sum(((int, float) q) => q.Item2);
+            if (num <= 0f)
+            {
+                array[i] = boneWeight;
+                continue;
+            }
+            array[i] = new BoneWeight
+            {
+                boneIndex0 = array2[0].Item1,
+                weight0 = array2[0].Item2 / num,
+                boneIndex1 = array2[1].Item1,
+                weight1 = array2[1].Item2 / num,
+                boneIndex2 = array2[2].Item1,
+                weight2 = array2[2].Item2 / num,
+                boneIndex3 = array2[3].Item1,
+                weight3 = array2[3].Item2 / num
+            };
+        }
+        return array;
+    }
+
+    private static int NaturalOrder(string a, string b)
+    {
+        int num = 0;
+        int num2 = 0;
+        while (num < a.Length && num2 < b.Length)
+        {
+            if (char.IsDigit(a[num]) && char.IsDigit(b[num2]))
+            {
+                long num3 = 0L;
+                long num4 = 0L;
+                while (num < a.Length && char.IsDigit(a[num]))
+                {
+                    num3 = num3 * 10 + a[num++] - 48;
+                }
+                while (num2 < b.Length && char.IsDigit(b[num2]))
+                {
+                    num4 = num4 * 10 + b[num2++] - 48;
+                }
+                if (num3 != num4)
+                {
+                    return num3.CompareTo(num4);
+                }
+            }
+            else
+            {
+                int num5 = char.ToLowerInvariant(a[num]).CompareTo(char.ToLowerInvariant(b[num2]));
+                if (num5 != 0)
+                {
+                    return num5;
+                }
+                num++;
+                num2++;
+            }
+        }
+        return (a.Length - num).CompareTo(b.Length - num2);
+    }
+
+    public AnimationClip Try(ModelSettings q, ClipSettings c)
+    {
+        _ = Root;
+        return remake?.Invoke(q, c);
+    }
 }

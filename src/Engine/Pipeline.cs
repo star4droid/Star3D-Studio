@@ -1,25 +1,136 @@
-using System.Runtime.InteropServices;
+using System.Runtime.InteropServices; using System; using System.Collections.Generic; using System.Diagnostics; using System.Linq; using System.Runtime.CompilerServices; using System.Threading.Tasks; using Star3D.Rendering; using Star3D.Rendering.Universal; using Star3D.Tilemaps; using Star3D.U2D; using Star3D.UI; using Star3D.Video;
 namespace Star3D;
 /// Immediate-mode lines and meshes for the editor and for scripts' Gizmos.
 public static class Gizmos {
     [StructLayout(LayoutKind.Sequential)] internal struct V { public Vector3 p; public Color c; } internal static readonly List<V> lines = new(), overlay = new(); internal static readonly List<(Mesh m, Matrix4x4 t, Color c, bool lit)> solids = new(); internal static readonly List<(Mesh m, Color c)> sheets = new(); /// A see-through surface that things in front of it hide.
     public static void DrawSheet(Mesh m, Color c) => sheets.Add((m, c)); public static Color color = Color.white; public static Matrix4x4 matrix = Matrix4x4.identity; public static bool onTop;
-    public static void Reset() { lines.Clear(); overlay.Clear(); solids.Clear(); sheets.Clear(); color = Color.white; matrix = Matrix4x4.identity; onTop = false; }
+    public static void Reset()
+{
+    lines.Clear();
+    overlay.Clear();
+    solids.Clear();
+    sheets.Clear();
+    icons.Clear();
+    color = Color.white;
+    matrix = Matrix4x4.identity;
+    onTop = false;
+}
     public static void DrawLine(Vector3 a, Vector3 b) { var l = onTop ? overlay : lines; l.Add(new() { p = matrix.MultiplyPoint3x4(a), c = color }); l.Add(new() { p = matrix.MultiplyPoint3x4(b), c = color }); } public static void DrawRay(Vector3 a, Vector3 d) => DrawLine(a, a + d);
     public static void DrawWireCube(Vector3 c, Vector3 s) { s *= .5f; for (int i = 0; i < 4; i++) { float a = (i & 1) == 0 ? -1 : 1, b = (i & 2) == 0 ? -1 : 1; DrawLine(c + new Vector3(-s.x, a * s.y, b * s.z), c + new Vector3(s.x, a * s.y, b * s.z)); DrawLine(c + new Vector3(a * s.x, -s.y, b * s.z), c + new Vector3(a * s.x, s.y, b * s.z)); DrawLine(c + new Vector3(a * s.x, b * s.y, -s.z), c + new Vector3(a * s.x, b * s.y, s.z)); } }
     public static void DrawCircle(Vector3 c, Vector3 n, float r, int seg = 48, float from = 0, float arc = 360) { var q = Quaternion.FromToRotation(Vector3.up, n); Vector3 P(int i) { float a = (from + arc * i / seg) * Mathf.Deg2Rad; return c + q * new Vector3(MathF.Cos(a) * r, 0, MathF.Sin(a) * r); } for (int i = 0; i < seg; i++) DrawLine(P(i), P(i + 1)); } public static void DrawWireSphere(Vector3 c, float r) { DrawCircle(c, Vector3.up, r); DrawCircle(c, Vector3.right, r); DrawCircle(c, Vector3.forward, r); }
     public static void DrawMesh(Mesh m, Vector3 p, Quaternion r, Vector3 s) => solids.Add((m, matrix * Matrix4x4.TRS(p, r, s), color, false)); public static void DrawCube(Vector3 c, Vector3 s) => DrawMesh(Mesh.Builtin(PrimitiveType.Cube), c, Quaternion.identity, s); public static void DrawSphere(Vector3 c, float r) => DrawMesh(Mesh.Builtin(PrimitiveType.Sphere), c, Quaternion.identity, Vector3.one * (r * 2));
+
+    internal static readonly List<(Vector3 p, string name, Color c)> icons = new List<(Vector3, string, Color)>();
+
+    public static float exposure { get; set; } = 1f;
+
+    public static IReadOnlyList<(Vector3 p, string name, Color c)> Icons => icons;
+
+    public static void DrawWireMesh(Mesh m, Vector3 p = default(Vector3), Quaternion? r = null, Vector3? s = null)
+    {
+        DrawWireMesh(m, -1, p, r ?? Quaternion.identity, s ?? Vector3.one);
+    }
+
+    public static void DrawWireMesh(Mesh m, int sub, Vector3 p, Quaternion r, Vector3 s)
+    {
+        if (m == null)
+        {
+            return;
+        }
+        Matrix4x4 matrix4x = matrix;
+        matrix *= Matrix4x4.TRS(p, r, s);
+        Vector3[] vertices = m.vertices;
+        HashSet<long> hashSet = new HashSet<long>();
+        for (int i = 0; i < m.subMeshCount; i++)
+        {
+            if (sub >= 0 && i != sub)
+            {
+                continue;
+            }
+            int[] triangles = m.GetTriangles(i);
+            for (int j = 0; j + 2 < triangles.Length; j += 3)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    int num = triangles[j + k];
+                    int num2 = triangles[j + (k + 1) % 3];
+                    if (hashSet.Add(((long)Math.Min(num, num2) << 32) | (uint)Math.Max(num, num2)))
+                    {
+                        DrawLine(vertices[num], vertices[num2]);
+                    }
+                }
+            }
+        }
+        matrix = matrix4x;
+    }
+
+    public static void DrawMesh(Mesh m)
+    {
+        DrawMesh(m, Vector3.zero, Quaternion.identity, Vector3.one);
+    }
+
+    public static void DrawMesh(Mesh m, Vector3 p)
+    {
+        DrawMesh(m, p, Quaternion.identity, Vector3.one);
+    }
+
+    public static void DrawMesh(Mesh m, Vector3 p, Quaternion r)
+    {
+        DrawMesh(m, p, r, Vector3.one);
+    }
+
+    public static void DrawLineList(ReadOnlySpan<Vector3> p)
+    {
+        for (int i = 0; i + 1 < p.Length; i += 2)
+        {
+            DrawLine(p[i], p[i + 1]);
+        }
+    }
+
+    public static void DrawLineStrip(ReadOnlySpan<Vector3> p, bool looped)
+    {
+        for (int i = 0; i + 1 < p.Length; i++)
+        {
+            DrawLine(p[i], p[i + 1]);
+        }
+        if (looped && p.Length > 2)
+        {
+            DrawLine(p[p.Length - 1], p[0]);
+        }
+    }
+
+    public static void DrawFrustum(Vector3 c, float fov, float far, float near, float aspect)
+    {
+        Vector3[] array = C(near);
+        Vector3[] array2 = C(far);
+        DrawLineStrip(array, looped: true);
+        DrawLineStrip(array2, looped: true);
+        for (int i = 0; i < 4; i++)
+        {
+            DrawLine(array[i], array2[i]);
+        }
+        Vector3[] C(float z)
+        {
+            float num = z * MathF.Tan(fov * 0.5f * ((float)Math.PI / 180f));
+            float num2 = num * aspect;
+            return new Vector3[4]
+            {
+                c + new Vector3(0f - num2, 0f - num, z),
+                c + new Vector3(0f - num2, num, z),
+                c + new Vector3(num2, num, z),
+                c + new Vector3(num2, 0f - num, z)
+            };
+        }
+    }
+
+    public static void DrawIcon(Vector3 p, string name, bool allowScaling = true, Color? tint = null)
+    {
+        icons.Add((matrix.MultiplyPoint3x4(p), name, tint ?? Color.white));
+    }
 }
 public struct FrameStats { public int hidden, batches, instances, triangles, shadowBatches; }
 public static partial class RenderPipeline {
-    const string Lib = """
-        const float PI = 3.14159265;
-        uniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog;
-        vec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }
-        vec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-        vec3 fog(vec3 c, float d) { float f = exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }
-
-        """;
+    private const string Lib = "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\n";
     const string LitVs = """
         layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aTan; layout(location=3) in vec2 aUv; layout(location=4) in vec4 aCol; layout(location=8) in mat4 iM;
         layout(location=5) in vec4 aJoint; layout(location=6) in vec4 aWeight; uniform int uBone; uniform highp sampler2D uBones; mat4 bone(float j) { int t = (uBone + int(j)) * 3; ivec2 p = ivec2(t % 1023, t / 1023); vec4 a = texelFetch(uBones, p, 0), b = texelFetch(uBones, p + ivec2(1, 0), 0), c = texelFetch(uBones, p + ivec2(2, 0), 0); return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0); } mat4 model() { if (uBone < 0) { mat4 m = iM; m[0].w = 0.0; m[1].w = 0.0; m[2].w = 0.0; return m; } return bone(aJoint.x) * aWeight.x + bone(aJoint.y) * aWeight.y + bone(aJoint.z) * aWeight.z + bone(aJoint.w) * aWeight.w; }
@@ -27,45 +138,98 @@ public static partial class RenderPipeline {
         uniform vec4 uTime; //@VERTEX
         void main() { mat4 M = model(); vec3 pos = aPos, nor = aNor; vertexHook(pos, nor, aUv, aCol, M); vec4 w = M * vec4(pos, 1.0); vPos = w.xyz; vec3 s = vec3(dot(M[0].xyz, M[0].xyz), dot(M[1].xyz, M[1].xyz), dot(M[2].xyz, M[2].xyz)); float side = dot(cross(M[0].xyz, M[1].xyz), M[2].xyz) < 0.0 ? -1.0 : 1.0; vNor = mat3(M) * (nor / max(s, vec3(1e-12))); vTan = mat3(M) * aTan.xyz; vBit = cross(vNor, vTan) * aTan.w * side; vUv = aUv * uST.xy + uST.zw; vCol = aCol; vLm = uLmT.x != 0.0 ? w.xz * uLmT.xy + uLmT.zw : aLm + vec2(iM[0].w, iM[1].w); gl_Position = uVP * w; }
         """;
-    const string LitFs = Lib + """
-        in vec3 vPos, vNor, vTan, vBit; in vec2 vUv, vLm; in vec4 vCol; out vec4 oCol; uniform int uGi, uShow, uCkN; uniform sampler2D uCk; uniform mat4 uCkM[4]; uniform vec4 uCkI; uniform sampler2D uLm; uniform vec4 uSh[9];
-        uniform vec3 uEye, uFwd; uniform vec4 uColor, uPbr, uEmit; uniform int uMode, uLightCount, uFlags; uniform sampler2D uTex, uNorm, uOcc, uEmitTex, uMask; uniform sampler2DShadow uShadow;
-        uniform vec4 uSunDir, uSunCol, uLPos[8], uLCol[8], uLDir[8]; uniform mat4 uSM[4]; uniform vec4 uSplit, uSInfo; uniform vec4 uSRect[4]; uniform sampler2DShadow uLShadow; uniform mat4 uLSM[16]; uniform vec4 uLSh[8]; uniform float uLPx; uniform int uEnvF; uniform samplerCube uCube, uIrr; uniform vec4 uPPos, uPMin, uPMax;
-        float local(int i, vec3 n, vec3 d) { vec4 f = uLSh[i]; if (f.x < 0.0) return 1.0; int t = int(f.x); if (f.w > 0.0) { vec3 a = abs(d); t += a.x >= a.y && a.x >= a.z ? (d.x < 0.0 ? 0 : 1) : a.y >= a.z ? (d.y < 0.0 ? 2 : 3) : (d.z < 0.0 ? 4 : 5); } vec4 p = uLSM[t] * vec4(vPos + n * length(d) * abs(f.w), 1.0); vec3 s = p.xyz / p.w * 0.5 + 0.5; if (p.w <= 0.0 || s.z > 1.0) return 1.0; vec2 o = vec2(t & 3, t >> 2) * 0.25, lo = o + uLPx * 1.5, hi = o + 0.25 - uLPx * 1.5, u = o + s.xy * 0.25; float r; if (f.z < 0.5) r = texture(uLShadow, vec3(clamp(u, lo, hi), s.z)); else r = 0.25 * (texture(uLShadow, vec3(clamp(u + vec2(-0.7, -0.4) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(0.4, -0.7) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(0.7, 0.4) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(-0.4, 0.7) * uLPx, lo, hi), s.z))); return mix(1.0, r, f.y); }
-        float shadow(vec3 n) { if (uSInfo.x < 0.5) return 1.0; float d = dot(vPos - uEye, uFwd); int c = d < uSplit.x ? 0 : d < uSplit.y ? 1 : d < uSplit.z ? 2 : 3; if (c >= int(uSInfo.x)) return 1.0; vec3 q = vPos + n * uSRect[c].w; vec4 p = uSM[c] * vec4(q, 1.0); vec3 s = p.xyz * 0.5 + 0.5; if (s.z > 1.0) return 1.0; vec2 a = uSRect[c].xy; float k = uSRect[c].z, px = uSInfo.y; vec2 lo = a + px * 2.0, hi = a + k - px * 2.0, uv = a + s.xy * k; float r = 0.0; if (uSInfo.w < 0.5) r = texture(uShadow, vec3(clamp(uv, lo, hi), s.z)); else { for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) r += texture(uShadow, vec3(clamp(uv + vec2(x, y) * px, lo, hi), s.z)); r /= 9.0; } float fade = clamp((uSplit.w - d) / (uSplit.w * 0.1), 0.0, 1.0); return mix(1.0, r, uSInfo.z * fade); }
-        vec3 brdf(vec3 n, vec3 v, vec3 l, vec3 alb, vec3 f0, float a2, float k, float nv) { float nl = dot(n, l); if (nl <= 0.0) return vec3(0.0); vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), lh = max(dot(l, h), 0.0); float t = nh * nh * (a2 - 1.0) + 1.0; float D = a2 / (PI * t * t); float V = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); vec3 F = f0 + (1.0 - f0) * pow(1.0 - lh, 5.0); return (alb + min(D * V, 64.0) * F * PI) * nl; }
-        vec3 baked(vec3 n, vec3 g) { if (uGi == 3) return max(uSh[0].rgb * 0.282095 + 0.488603 * (uSh[1].rgb * n.y + uSh[2].rgb * n.z + uSh[3].rgb * n.x) + 1.092548 * (uSh[4].rgb * n.x * n.y + uSh[5].rgb * n.y * n.z + uSh[7].rgb * n.x * n.z) + uSh[6].rgb * 0.315392 * (3.0 * n.z * n.z - 1.0) + uSh[8].rgb * 0.546274 * (n.x * n.x - n.y * n.y), vec3(0.0)); if (uGi == 1) return texture(uLm, vLm).rgb; vec3 c = texture(uLm, vec2(vLm.x, vLm.y * 0.5)).rgb, d = texture(uLm, vec2(vLm.x, vLm.y * 0.5 + 0.5)).rgb - 0.5; return c * max(dot(n, d) + 0.5, 0.0) / max(dot(g, d) + 0.5, 0.05); }
-        vec3 cookie(int i) { for (int k = 0; k < uCkN; k++) if (int(uCkI[k]) == i) { vec4 p = uCkM[k] * vec4(vPos, 1.0); vec2 u = i < 0 ? fract(p.xy) : p.xy / p.w * 0.5 + 0.5; if (i >= 0 && (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0)) return vec3(0.0); return textureLod(uCk, (clamp(u, 0.004, 0.996) + vec2(k & 1, k >> 1)) * 0.5, 0.0).rgb; } return vec3(1.0); }
-        struct Surf { vec3 albedo; float alpha; vec3 normal; bool bumped; float metallic, smoothness, occlusion; vec3 emission; float cutoff; }; uniform vec4 uTime;
-        //@SURFACE
-        void main() {
-          float dist = length(vPos - uEye); vec3 gn = normalize(vNor); if ((uFlags & 8) != 0 && dot(gn, uEye - vPos) < 0.0) gn = -gn; Surf s; s.albedo = vec3(1.0); s.alpha = 1.0; s.normal = vec3(0.0, 0.0, 1.0); s.bumped = false; s.metallic = 0.0; s.smoothness = 0.5; s.occlusion = 1.0; s.emission = vec3(0.0); s.cutoff = uPbr.z; surface(s, gn);
-          if (uMode == 1 && s.alpha < s.cutoff) discard; float al = uMode >= 2 ? s.alpha : 1.0; vec3 em = s.emission; if ((uFlags & 4) != 0) { oCol = vec4(tone(fog(s.albedo + em, dist)), al); return; }
-          vec3 n = gn; if (s.bumped) n = normalize(normalize(vTan) * s.normal.x + normalize(vBit) * s.normal.y + gn * s.normal.z);
-          vec3 v = normalize(uEye - vPos); float nv = max(dot(n, v), 1e-3), metal = s.metallic, rough = clamp(1.0 - s.smoothness, 0.045, 1.0), a = max(rough * rough, 0.002), a2 = a * a, k = a * 0.5; vec3 f0 = mix(vec3(0.04), s.albedo, metal), alb = s.albedo * (1.0 - metal);
-          vec3 r = vec3(0.0); if (uSunDir.w > 0.0) r += brdf(n, v, uSunDir.xyz, alb, f0, a2, k, nv) * uSunCol.rgb * ((uFlags & 16) != 0 ? shadow(gn) : 1.0) * (uCkN > 0 ? cookie(-1) : vec3(1.0));
-          for (int i = 0; i < uLightCount; i++) { vec3 d = uLPos[i].xyz - vPos; float q = dot(d, d), s = q * uLPos[i].w; float at = clamp(1.0 - s * s, 0.0, 1.0); at = at * at / max(q, 0.01); vec3 l = d * inversesqrt(max(q, 1e-6)); float sp = clamp(dot(uLDir[i].xyz, -l) * uLCol[i].w + uLDir[i].w, 0.0, 1.0); r += brdf(n, v, l, alb, f0, a2, k, nv) * uLCol[i].rgb * at * sp * sp * ((uFlags & 16) != 0 && at * sp > 0.0 ? local(i, gn, d) : 1.0) * (uCkN > 0 ? cookie(i) : vec3(1.0)); }
-          float occ = s.occlusion; vec3 irr = mix(mix(uGround, uHorizon, 0.5), mix(uHorizon, uSky, 0.6), n.y * 0.5 + 0.5) * uAmbient * 0.8; if ((uEnvF & 1) != 0) irr = texture(uIrr, n).rgb * uAmbient; float dim = 1.0; if (uGi != 0) { float was = dot(irr, vec3(0.333)); irr = baked(n, gn); dim = clamp(dot(irr, vec3(0.5)) / max(was, 1e-4), 0.0, 1.0); } vec3 rd = reflect(-v, n); vec3 spec; if ((uEnvF & 2) != 0) { if ((uEnvF & 4) != 0) { vec3 a = (uPMax.xyz - vPos) / rd, b = (uPMin.xyz - vPos) / rd, m = max(a, b); rd = vPos + rd * min(m.x, min(m.y, m.z)) - uPPos.xyz; } spec = textureLod(uCube, rd, rough * 5.0).rgb * uPPos.w; } else spec = mix(sky(rd), irr, rough) * uAmbient; if ((uEnvF & 4) == 0) spec *= dim; vec4 e = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float b = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; vec2 ab = vec2(-1.04, 1.04) * b + e.zw;
-          if (uShow > 0 && uShow < 4) { oCol = vec4(tone(uShow == 1 ? s.albedo + em : uShow == 2 ? n * 0.5 + 0.5 : uGi != 0 ? irr : vec3(0.02)), al); return; } r += (alb * irr + spec * (f0 * ab.x + ab.y)) * occ + em; oCol = vec4(tone(fog(r, dist)), al); }
-        """;
+    private const string LitFs = "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec3 vPos, vNor, vTan, vBit; in vec2 vUv, vLm; in vec4 vCol; out vec4 oCol; uniform int uGi, uShow, uCkN, uSsr; uniform sampler2D uCk; uniform mat4 uCkM[4]; uniform vec4 uCkI; uniform sampler2D uLm; uniform vec4 uSh[9];\nuniform vec3 uEye, uFwd; uniform vec4 uColor, uPbr, uEmit; uniform int uMode, uLightCount, uFlags; uniform sampler2D uTex, uNorm, uOcc, uEmitTex, uMask; uniform sampler2DShadow uShadow;\nuniform vec4 uSunDir, uSunCol; uniform highp sampler2D uLT; uniform ivec4 uLIa, uLIb; uniform vec4 uCoat, uSss; vec3 gT, gB, gN; vec4 LT(int i, int r) { return texelFetch(uLT, ivec2(i, r), 0); } uniform mat4 uSM[4]; uniform vec4 uSplit, uSInfo; uniform vec4 uSRect[4]; uniform sampler2DShadow uLShadow; uniform float uLPx; uniform int uEnvF; uniform samplerCube uCube, uIrr; uniform vec4 uPPos, uPMin, uPMax;\nfloat local(int i, vec3 n, vec3 d) { vec4 f = LT(i, 3); if (f.x < 0.0) return 1.0; int t = int(f.x); if (f.w > 0.0) { vec3 a = abs(d); t += a.x >= a.y && a.x >= a.z ? (d.x < 0.0 ? 0 : 1) : a.y >= a.z ? (d.y < 0.0 ? 2 : 3) : (d.z < 0.0 ? 4 : 5); } vec4 p = mat4(LT(t * 4, 4), LT(t * 4 + 1, 4), LT(t * 4 + 2, 4), LT(t * 4 + 3, 4)) * vec4(vPos + n * length(d) * abs(f.w), 1.0); vec3 s = p.xyz / p.w * 0.5 + 0.5; if (p.w <= 0.0 || s.z > 1.0) return 1.0; vec2 o = vec2(t & 3, t >> 2) * 0.25, lo = o + uLPx * 1.5, hi = o + 0.25 - uLPx * 1.5, u = o + s.xy * 0.25; float r; if (f.z < 0.5) r = texture(uLShadow, vec3(clamp(u, lo, hi), s.z)); else r = 0.25 * (texture(uLShadow, vec3(clamp(u + vec2(-0.7, -0.4) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(0.4, -0.7) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(0.7, 0.4) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(-0.4, 0.7) * uLPx, lo, hi), s.z))); return mix(1.0, r, f.y); }\nfloat shadow(vec3 n) { if (uSInfo.x < 0.5) return 1.0; float d = dot(vPos - uEye, uFwd); int c = d < uSplit.x ? 0 : d < uSplit.y ? 1 : d < uSplit.z ? 2 : 3; if (c >= int(uSInfo.x)) return 1.0; vec3 q = vPos + n * uSRect[c].w; vec4 p = uSM[c] * vec4(q, 1.0); vec3 s = p.xyz * 0.5 + 0.5; if (s.z > 1.0) return 1.0; vec2 a = uSRect[c].xy; float k = uSRect[c].z, px = uSInfo.y; vec2 lo = a + px * 2.0, hi = a + k - px * 2.0, uv = a + s.xy * k; float r = 0.0; if (uSInfo.w < 0.5) r = texture(uShadow, vec3(clamp(uv, lo, hi), s.z)); else { for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) r += texture(uShadow, vec3(clamp(uv + vec2(x, y) * px, lo, hi), s.z)); r /= 9.0; } float fade = clamp((uSplit.w - d) / (uSplit.w * 0.1), 0.0, 1.0); return mix(1.0, r, uSInfo.z * fade); }\nvec3 brdf(vec3 n, vec3 v, vec3 l, vec3 alb, vec3 f0, float a2, float k, float nv) { float nl = dot(n, l); if (nl <= 0.0) return vec3(0.0); vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), lh = max(dot(l, h), 0.0); float t = nh * nh * (a2 - 1.0) + 1.0; float D = a2 / (PI * t * t); if (uCoat.z != 0.0) { float a = sqrt(a2), at = max(a * (1.0 + uCoat.z), 1e-3), ab = max(a * (1.0 - uCoat.z), 1e-3), th = dot(gT, h) / at, bh = dot(gB, h) / ab, q = th * th + bh * bh + nh * nh; D = 1.0 / (PI * at * ab * q * q); } float V = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); vec3 F = f0 + (1.0 - f0) * pow(1.0 - lh, 5.0); return (alb + min(D * V, 64.0) * F * PI) * nl; }\nvec3 light(vec3 n, vec3 v, vec3 l, vec3 alb, vec3 f0, float a2, float k, float nv) { vec3 c = brdf(n, v, l, alb, f0, a2, k, nv); if (uCoat.w > 0.0) { float w = dot(n, l), wrap = max((w + uCoat.w) / ((1.0 + uCoat.w) * (1.0 + uCoat.w)), 0.0) - max(w, 0.0), thru = pow(clamp(dot(v, -normalize(l + n * 0.3)), 0.0, 1.0), 4.0) * uCoat.w; c += alb * uSss.rgb * (max(wrap, 0.0) + thru); } if (uCoat.x > 0.0) { float nl = max(dot(gN, l), 0.0); vec3 h = normalize(v + l); float nh = max(dot(gN, h), 0.0), lh = max(dot(l, h), 0.05), r = clamp(1.0 - uCoat.y, 0.045, 1.0), q = r * r * r * r, t = nh * nh * (q - 1.0) + 1.0, F = (0.04 + 0.96 * pow(1.0 - lh, 5.0)) * uCoat.x; c = c * (1.0 - F) + min(q / (PI * t * t) * 0.25 / (lh * lh), 64.0) * F * PI * nl; } return c; }\nvec3 baked(vec3 n, vec3 g) { if (uGi == 3) return max(uSh[0].rgb * 0.282095 + 0.488603 * (uSh[1].rgb * n.y + uSh[2].rgb * n.z + uSh[3].rgb * n.x) + 1.092548 * (uSh[4].rgb * n.x * n.y + uSh[5].rgb * n.y * n.z + uSh[7].rgb * n.x * n.z) + uSh[6].rgb * 0.315392 * (3.0 * n.z * n.z - 1.0) + uSh[8].rgb * 0.546274 * (n.x * n.x - n.y * n.y), vec3(0.0)); if (uGi == 1) return texture(uLm, vLm).rgb; vec3 c = texture(uLm, vec2(vLm.x, vLm.y * 0.5)).rgb, d = texture(uLm, vec2(vLm.x, vLm.y * 0.5 + 0.5)).rgb - 0.5; return c * max(dot(n, d) + 0.5, 0.0) / max(dot(g, d) + 0.5, 0.05); }\nvec3 cookie(int i) { for (int k = 0; k < uCkN; k++) if (int(uCkI[k]) == i) { vec4 p = uCkM[k] * vec4(vPos, 1.0); vec2 u = i < 0 ? fract(p.xy) : p.xy / p.w * 0.5 + 0.5; if (i >= 0 && (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0)) return vec3(0.0); return textureLod(uCk, (clamp(u, 0.004, 0.996) + vec2(k & 1, k >> 1)) * 0.5, 0.0).rgb; } return vec3(1.0); }\nstruct Surf { vec3 albedo; float alpha; vec3 normal; bool bumped; float metallic, smoothness, occlusion; vec3 emission; float cutoff; }; uniform vec4 uTime;\n//@SURFACE\nvoid main() {\n  float dist = length(vPos - uEye); vec3 gn = normalize(vNor); if ((uFlags & 8) != 0 && dot(gn, uEye - vPos) < 0.0) gn = -gn; Surf s; s.albedo = vec3(1.0); s.alpha = 1.0; s.normal = vec3(0.0, 0.0, 1.0); s.bumped = false; s.metallic = 0.0; s.smoothness = 0.5; s.occlusion = 1.0; s.emission = vec3(0.0); s.cutoff = uPbr.z; surface(s, gn);\n  if (uMode == 1 && s.alpha < s.cutoff) discard; float al = uMode >= 2 ? s.alpha : 1.0; vec3 em = s.emission; if ((uFlags & 4) != 0) { oCol = vec4(tone(fog(s.albedo + em, dist)), uSsr > 0 && uMode < 2 ? 0.0 : al); return; }\n  vec3 n = gn; if (s.bumped) n = normalize(normalize(vTan) * s.normal.x + normalize(vBit) * s.normal.y + gn * s.normal.z);\n  vec3 v = normalize(uEye - vPos); float nv = max(dot(n, v), 1e-3), metal = s.metallic, rough = clamp(1.0 - s.smoothness, 0.045, 1.0), a = max(rough * rough, 0.002), a2 = a * a, k = a * 0.5; vec3 f0 = mix(vec3(0.04), s.albedo, metal), alb = s.albedo * (1.0 - metal);\n  gT = normalize(vTan + vec3(1e-6)); gB = normalize(vBit + vec3(1e-6)); gN = gn; vec3 r = vec3(0.0); if (uSunDir.w > 0.0 && (uFlags & 128) == 0) r += light(n, v, uSunDir.xyz, alb, f0, a2, k, nv) * uSunCol.rgb * ((uFlags & 16) != 0 ? shadow(gn) : 1.0) * (uCkN > 0 ? cookie(-1) : vec3(1.0));\n  for (int j = 0; j < uLightCount; j++) { int i = j < 4 ? uLIa[j] : uLIb[j - 4]; vec4 LP = LT(i, 0), LC = LT(i, 1), LD = LT(i, 2); vec3 d = LP.xyz - vPos; float q = dot(d, d), s = q * LP.w; float at = clamp(1.0 - s * s, 0.0, 1.0); at = at * at / max(q, 0.01); vec3 l = d * inversesqrt(max(q, 1e-6)); float sp = clamp(dot(LD.xyz, -l) * LC.w + LD.w, 0.0, 1.0); r += light(n, v, l, alb, f0, a2, k, nv) * LC.rgb * at * sp * sp * ((uFlags & 16) != 0 && at * sp > 0.0 ? local(i, gn, d) : 1.0) * (uCkN > 0 ? cookie(i) : vec3(1.0)); }\n  float occ = s.occlusion; vec3 irr = mix(mix(uGround, uHorizon, 0.5), mix(uHorizon, uSky, 0.6), n.y * 0.5 + 0.5) * uAmbient * 0.8; if ((uEnvF & 1) != 0) irr = texture(uIrr, n).rgb * uAmbient; if (uAmbOwn != 0) irr = (n.y > 0.0 ? mix(uAmbE, uAmbS, n.y) : mix(uAmbE, uAmbG, -n.y)) * uAmbient; float dim = 1.0; if (uGi != 0) { float was = dot(irr, vec3(0.333)); irr = baked(n, gn); dim = clamp(dot(irr, vec3(0.5)) / max(was, 1e-4), 0.0, 1.0); } vec3 rd = reflect(-v, n); vec3 spec; if ((uEnvF & 2) != 0) { if ((uEnvF & 4) != 0) { vec3 a = (uPMax.xyz - vPos) / rd, b = (uPMin.xyz - vPos) / rd, m = max(a, b); rd = vPos + rd * min(m.x, min(m.y, m.z)) - uPPos.xyz; } spec = textureLod(uCube, rd, rough * 5.0).rgb * uPPos.w; } else spec = mix(sky(rd), irr, rough) * uAmbient; if ((uEnvF & 4) == 0) spec *= dim; vec4 e = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float b = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; vec2 ab = vec2(-1.04, 1.04) * b + e.zw;\n  if (uShow > 0 && uShow < 4) { oCol = vec4(tone(uShow == 1 ? s.albedo + em : uShow == 2 ? n * 0.5 + 0.5 : uGi != 0 ? irr : vec3(0.02)), al); return; } r += (alb * irr + spec * (f0 * ab.x + ab.y)) * occ; if (uCoat.x > 0.0) { float cv = max(dot(gn, v), 1e-3), F = (0.04 + 0.96 * pow(1.0 - cv, 5.0)) * uCoat.x; vec3 cd = reflect(-v, gn); r = r * (1.0 - F) + ((uEnvF & 2) != 0 ? textureLod(uCube, cd, (1.0 - uCoat.y) * 5.0).rgb * uPPos.w : sky(cd) * uAmbient) * F * occ; } r += em; if (uSsr > 0 && uMode < 2) al = clamp((dot(f0, vec3(0.333)) * ab.x + ab.y) * 4.0, 0.0, 1.0) * smoothstep(0.35, 0.75, s.smoothness) + (rough < 0.05 ? 0.0 : 0.0); oCol = vec4(tone(fog(r, dist)), al); }";
     const string DepthVs = "layout(location=0) in vec3 aPos; layout(location=3) in vec2 aUv; layout(location=8) in mat4 iM; layout(location=5) in vec4 aJoint; layout(location=6) in vec4 aWeight; uniform int uBone; uniform highp sampler2D uBones; mat4 bone(float j) { int t = (uBone + int(j)) * 3; ivec2 p = ivec2(t % 1023, t / 1023); vec4 a = texelFetch(uBones, p, 0), b = texelFetch(uBones, p + ivec2(1, 0), 0), c = texelFetch(uBones, p + ivec2(2, 0), 0); return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0); } mat4 model() { if (uBone < 0) return iM; return bone(aJoint.x) * aWeight.x + bone(aJoint.y) * aWeight.y + bone(aJoint.z) * aWeight.z + bone(aJoint.w) * aWeight.w; } uniform mat4 uVP; uniform vec4 uST; uniform vec4 uTime; out vec2 vUv; out vec3 vPos, vNor; out vec4 vCol;\n//@VERTEX\nvoid main() { mat4 M = model(); vec3 pos = aPos, nor = vec3(0.0, 1.0, 0.0); vertexHook(pos, nor, aUv, vec4(1.0), M); vUv = aUv * uST.xy + uST.zw; vec4 w = M * vec4(pos, 1.0); vPos = w.xyz; vNor = nor; vCol = vec4(1.0); gl_Position = uVP * w; }", DepthFs = "in vec2 vUv; uniform sampler2D uTex; uniform vec2 uCut; void main() { if (uCut.x > 0.0 && texture(uTex, vUv).a * uCut.y < uCut.x) discard; }";
-    const string SkyVs = "out vec2 v; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v = p * 2.0 - 1.0; gl_Position = vec4(v, 1.0, 1.0); }", SkyFs = Lib + "in vec2 v; out vec4 o; uniform mat4 uInv; uniform vec3 uEye; uniform vec4 uSunDir, uSunCol, uSkyP; uniform int uSkyM; uniform sampler2D uPan, uF0, uF1, uF2, uF3, uF4, uF5; vec3 six(vec3 d) { vec3 a = abs(d); if (a.z >= a.x && a.z >= a.y) { vec2 q = vec2(d.z > 0.0 ? d.x : -d.x, d.y) / a.z * 0.5 + 0.5; return d.z > 0.0 ? textureLod(uF0, q, 0.0).rgb : textureLod(uF1, q, 0.0).rgb; } if (a.x >= a.y) { vec2 q = vec2(d.x > 0.0 ? -d.z : d.z, d.y) / a.x * 0.5 + 0.5; return d.x < 0.0 ? textureLod(uF2, q, 0.0).rgb : textureLod(uF3, q, 0.0).rgb; } vec2 q = vec2(d.x, d.y > 0.0 ? -d.z : d.z) / a.y * 0.5 + 0.5; return d.y > 0.0 ? textureLod(uF4, q, 0.0).rgb : textureLod(uF5, q, 0.0).rgb; } void main() { vec4 p = uInv * vec4(v, 1.0, 1.0); vec3 d = normalize(p.xyz / p.w - uEye); if (uSkyM > 0) { float r = uSkyP.w; vec3 e = vec3(cos(r) * d.x - sin(r) * d.z, d.y, sin(r) * d.x + cos(r) * d.z); vec3 c = uSkyM == 1 ? textureLod(uPan, vec2(atan(e.x, e.z) / 6.2831853 + 0.5, asin(clamp(e.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).rgb : six(e); o = vec4(tone(c * uSkyP.rgb), 1.0); return; } vec3 c = sky(d); float s = max(dot(d, uSunDir.xyz), 0.0); c += uSunCol.rgb * (smoothstep(0.9994, 0.9998, s) * 4.0 + pow(s, 300.0) * 0.25) * step(0.0, uSunDir.w - 0.5); o = vec4(tone(c), 1.0); }";
+    const string SkyVs = "out vec2 v; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v = p * 2.0 - 1.0; gl_Position = vec4(v, 1.0, 1.0); }";
     const string LineVs = "layout(location=0) in vec3 aPos; layout(location=4) in vec4 aCol; uniform mat4 uVP; out vec4 c; void main() { c = aCol; gl_Position = uVP * vec4(aPos, 1.0); }", LineFs = "in vec4 c; out vec4 o; void main() { o = c; }";
     const string SolidVs = "layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=8) in mat4 iM; uniform mat4 uVP; out vec3 n; void main() { n = mat3(iM) * aNor; gl_Position = uVP * iM * vec4(aPos, 1.0); }", SolidFs = "in vec3 n; out vec4 o; uniform vec4 uColor; void main() { float l = 0.72 + 0.28 * dot(normalize(n + vec3(1e-6)), normalize(vec3(0.3, 0.9, -0.4))); o = vec4(uColor.rgb * l, uColor.a); }";
     const string GridFs = "in vec3 w; out vec4 o; uniform vec3 uEye; uniform float uStep; float g(vec2 p, float s) { vec2 q = p / s, d = fwidth(q) * 1.2, a = abs(fract(q - 0.5) - 0.5) / max(d, vec2(1e-6)); return 1.0 - min(min(a.x, a.y), 1.0); } void main() { float d = length(w - uEye), f = clamp(1.0 - d / (uStep * 120.0), 0.0, 1.0); float a = max(g(w.xz, uStep) * 0.25, g(w.xz, uStep * 10.0) * 0.5) * f; vec3 c = vec3(0.75); vec2 e = fwidth(w.xz) * 1.5; if (abs(w.z) < e.y) { c = vec3(0.9, 0.3, 0.33); a = max(a, 0.8 * f); } if (abs(w.x) < e.x) { c = vec3(0.3, 0.52, 0.95); a = max(a, 0.8 * f); } if (a < 0.004) discard; o = vec4(c, a); }", GridVs = "layout(location=0) in vec3 aPos; layout(location=8) in mat4 iM; uniform mat4 uVP; out vec3 w; void main() { vec4 p = iM * vec4(aPos, 1.0); w = p.xyz; gl_Position = uVP * p; gl_Position.z += 0.0006 * gl_Position.w; }";
-    const string NoVertex = "void vertexHook(inout vec3 pos, inout vec3 nor, vec2 uv, vec4 color, mat4 M) { }", PlainSurface = """
-        void surface(inout Surf s, vec3 gn) { vec4 c = texture(uTex, vUv) * uColor * vCol; s.albedo = c.rgb; s.alpha = c.a; s.emission = uEmit.rgb * ((uFlags & 2) != 0 ? texture(uEmitTex, vUv).rgb : vec3(1.0)); if ((uFlags & 4) != 0) return; if ((uFlags & 1) != 0) { s.normal = texture(uNorm, vUv).xyz * 2.0 - 1.0; s.normal.xy *= uPbr.w; s.bumped = true; } float rg = 1.0 - uPbr.y; s.metallic = uPbr.x; if ((uFlags & 64) != 0) { vec4 mk = texture(uMask, vUv); rg *= mk.g; s.metallic *= mk.b; } s.smoothness = 1.0 - rg; if ((uFlags & 32) != 0) s.occlusion = texture(uOcc, vUv).r; }
-        """;
-    static string Vertex(string src, string hook) => src.Replace("//@VERTEX", hook ?? NoVertex); internal static ShaderProgram Lit(string name, string head, string vertex, string surface) => new(name, Vertex(LitVs, vertex == null ? null : head + vertex), LitFs.Replace("//@SURFACE", surface == null ? PlainSurface : head + surface)); internal static ShaderProgram Caster(string name, string head, string vertex, string clip) => new(name, Vertex(DepthVs, vertex == null ? null : head + vertex), clip == null ? DepthFs : clip);
-    static readonly ShaderProgram lit = Lit("Lit", "", null, null), depth = Caster("Depth", "", null, null), skyP = new("Sky", SkyVs, SkyFs), line = new("Line", LineVs, LineFs), solid = new("Solid", SolidVs, SolidFs), grid = new("Grid", GridVs, GridFs), wire = new("Wires", Vertex(DepthVs, null).Replace("gl_Position = uVP * w; }", "gl_Position = uVP * w; gl_Position.z -= 0.0004 * gl_Position.w; }"), "out vec4 o; void main() { o = vec4(0.02, 0.05, 0.09, 0.75); }");
-    struct Item { public DecalProjector decal; public VisualEffect fx; public FlowRenderer flow; public Mesh mesh; public int sub; public Material mat; public Matrix4x4 m; public Bounds b; public float dist; public bool receive; public int flip, bone; public ReflectionProbe probe; public SpriteRenderer sprite; public Canvas canvas; public Star3D.Tilemaps.TilemapRenderer tiles; public long key; public long group, gkey; public float gdist; public bool owner; public Texture lm; public int lx, ly, ls; public Vector4 lt; public Vector4[] sh; public readonly bool Flat => sprite is not null || tiles is not null; public readonly bool Late => decal is not null || fx is not null || canvas is not null || sprite is not null || tiles is not null || mat.surface >= SurfaceType.Transparent; }
+    const string NoVertex = "void vertexHook(inout vec3 pos, inout vec3 nor, vec2 uv, vec4 color, mat4 M) { }";
+    static string Vertex(string src, string hook) => src.Replace("//@VERTEX", hook ?? NoVertex); internal static ShaderProgram Lit(string name, string head, string vertex, string surface)
+{
+    return new ShaderProgram(name, Vertex("layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aTan; layout(location=3) in vec2 aUv; layout(location=4) in vec4 aCol; layout(location=8) in mat4 iM;\nlayout(location=5) in vec4 aJoint; layout(location=6) in vec4 aWeight; uniform int uBone; uniform highp sampler2D uBones; mat4 bone(float j) { int t = (uBone + int(j)) * 3; ivec2 p = ivec2(t % 1023, t / 1023); vec4 a = texelFetch(uBones, p, 0), b = texelFetch(uBones, p + ivec2(1, 0), 0), c = texelFetch(uBones, p + ivec2(2, 0), 0); return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0); } mat4 model() { if (uBone < 0) { mat4 m = iM; m[0].w = 0.0; m[1].w = 0.0; m[2].w = 0.0; return m; } return bone(aJoint.x) * aWeight.x + bone(aJoint.y) * aWeight.y + bone(aJoint.z) * aWeight.z + bone(aJoint.w) * aWeight.w; }\nlayout(location=7) in vec2 aLm; uniform vec4 uLmT; out vec2 vLm; uniform mat4 uVP; uniform vec4 uST; out vec3 vPos, vNor, vTan, vBit; out vec2 vUv; out vec4 vCol;\nuniform vec4 uTime; //@VERTEX\nvoid main() { mat4 M = model(); vec3 pos = aPos, nor = aNor; vertexHook(pos, nor, aUv, aCol, M); vec4 w = M * vec4(pos, 1.0); vPos = w.xyz; vec3 s = vec3(dot(M[0].xyz, M[0].xyz), dot(M[1].xyz, M[1].xyz), dot(M[2].xyz, M[2].xyz)); float side = dot(cross(M[0].xyz, M[1].xyz), M[2].xyz) < 0.0 ? -1.0 : 1.0; vNor = mat3(M) * (nor / max(s, vec3(1e-12))); vTan = mat3(M) * aTan.xyz; vBit = cross(vNor, vTan) * aTan.w * side; vUv = aUv * uST.xy + uST.zw; vCol = aCol; vLm = uLmT.x != 0.0 ? w.xz * uLmT.xy + uLmT.zw : aLm + vec2(iM[0].w, iM[1].w); gl_Position = uVP * w; }", (vertex == null) ? null : (head + vertex)), "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec3 vPos, vNor, vTan, vBit; in vec2 vUv, vLm; in vec4 vCol; out vec4 oCol; uniform int uGi, uShow, uCkN, uSsr; uniform sampler2D uCk; uniform mat4 uCkM[4]; uniform vec4 uCkI; uniform sampler2D uLm; uniform vec4 uSh[9];\nuniform vec3 uEye, uFwd; uniform vec4 uColor, uPbr, uEmit; uniform int uMode, uLightCount, uFlags; uniform sampler2D uTex, uNorm, uOcc, uEmitTex, uMask; uniform sampler2DShadow uShadow;\nuniform vec4 uSunDir, uSunCol; uniform highp sampler2D uLT; uniform ivec4 uLIa, uLIb; uniform vec4 uCoat, uSss; vec3 gT, gB, gN; vec4 LT(int i, int r) { return texelFetch(uLT, ivec2(i, r), 0); } uniform mat4 uSM[4]; uniform vec4 uSplit, uSInfo; uniform vec4 uSRect[4]; uniform sampler2DShadow uLShadow; uniform float uLPx; uniform int uEnvF; uniform samplerCube uCube, uIrr; uniform vec4 uPPos, uPMin, uPMax;\nfloat local(int i, vec3 n, vec3 d) { vec4 f = LT(i, 3); if (f.x < 0.0) return 1.0; int t = int(f.x); if (f.w > 0.0) { vec3 a = abs(d); t += a.x >= a.y && a.x >= a.z ? (d.x < 0.0 ? 0 : 1) : a.y >= a.z ? (d.y < 0.0 ? 2 : 3) : (d.z < 0.0 ? 4 : 5); } vec4 p = mat4(LT(t * 4, 4), LT(t * 4 + 1, 4), LT(t * 4 + 2, 4), LT(t * 4 + 3, 4)) * vec4(vPos + n * length(d) * abs(f.w), 1.0); vec3 s = p.xyz / p.w * 0.5 + 0.5; if (p.w <= 0.0 || s.z > 1.0) return 1.0; vec2 o = vec2(t & 3, t >> 2) * 0.25, lo = o + uLPx * 1.5, hi = o + 0.25 - uLPx * 1.5, u = o + s.xy * 0.25; float r; if (f.z < 0.5) r = texture(uLShadow, vec3(clamp(u, lo, hi), s.z)); else r = 0.25 * (texture(uLShadow, vec3(clamp(u + vec2(-0.7, -0.4) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(0.4, -0.7) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(0.7, 0.4) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(-0.4, 0.7) * uLPx, lo, hi), s.z))); return mix(1.0, r, f.y); }\nfloat shadow(vec3 n) { if (uSInfo.x < 0.5) return 1.0; float d = dot(vPos - uEye, uFwd); int c = d < uSplit.x ? 0 : d < uSplit.y ? 1 : d < uSplit.z ? 2 : 3; if (c >= int(uSInfo.x)) return 1.0; vec3 q = vPos + n * uSRect[c].w; vec4 p = uSM[c] * vec4(q, 1.0); vec3 s = p.xyz * 0.5 + 0.5; if (s.z > 1.0) return 1.0; vec2 a = uSRect[c].xy; float k = uSRect[c].z, px = uSInfo.y; vec2 lo = a + px * 2.0, hi = a + k - px * 2.0, uv = a + s.xy * k; float r = 0.0; if (uSInfo.w < 0.5) r = texture(uShadow, vec3(clamp(uv, lo, hi), s.z)); else { for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) r += texture(uShadow, vec3(clamp(uv + vec2(x, y) * px, lo, hi), s.z)); r /= 9.0; } float fade = clamp((uSplit.w - d) / (uSplit.w * 0.1), 0.0, 1.0); return mix(1.0, r, uSInfo.z * fade); }\nvec3 brdf(vec3 n, vec3 v, vec3 l, vec3 alb, vec3 f0, float a2, float k, float nv) { float nl = dot(n, l); if (nl <= 0.0) return vec3(0.0); vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), lh = max(dot(l, h), 0.0); float t = nh * nh * (a2 - 1.0) + 1.0; float D = a2 / (PI * t * t); if (uCoat.z != 0.0) { float a = sqrt(a2), at = max(a * (1.0 + uCoat.z), 1e-3), ab = max(a * (1.0 - uCoat.z), 1e-3), th = dot(gT, h) / at, bh = dot(gB, h) / ab, q = th * th + bh * bh + nh * nh; D = 1.0 / (PI * at * ab * q * q); } float V = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); vec3 F = f0 + (1.0 - f0) * pow(1.0 - lh, 5.0); return (alb + min(D * V, 64.0) * F * PI) * nl; }\nvec3 light(vec3 n, vec3 v, vec3 l, vec3 alb, vec3 f0, float a2, float k, float nv) { vec3 c = brdf(n, v, l, alb, f0, a2, k, nv); if (uCoat.w > 0.0) { float w = dot(n, l), wrap = max((w + uCoat.w) / ((1.0 + uCoat.w) * (1.0 + uCoat.w)), 0.0) - max(w, 0.0), thru = pow(clamp(dot(v, -normalize(l + n * 0.3)), 0.0, 1.0), 4.0) * uCoat.w; c += alb * uSss.rgb * (max(wrap, 0.0) + thru); } if (uCoat.x > 0.0) { float nl = max(dot(gN, l), 0.0); vec3 h = normalize(v + l); float nh = max(dot(gN, h), 0.0), lh = max(dot(l, h), 0.05), r = clamp(1.0 - uCoat.y, 0.045, 1.0), q = r * r * r * r, t = nh * nh * (q - 1.0) + 1.0, F = (0.04 + 0.96 * pow(1.0 - lh, 5.0)) * uCoat.x; c = c * (1.0 - F) + min(q / (PI * t * t) * 0.25 / (lh * lh), 64.0) * F * PI * nl; } return c; }\nvec3 baked(vec3 n, vec3 g) { if (uGi == 3) return max(uSh[0].rgb * 0.282095 + 0.488603 * (uSh[1].rgb * n.y + uSh[2].rgb * n.z + uSh[3].rgb * n.x) + 1.092548 * (uSh[4].rgb * n.x * n.y + uSh[5].rgb * n.y * n.z + uSh[7].rgb * n.x * n.z) + uSh[6].rgb * 0.315392 * (3.0 * n.z * n.z - 1.0) + uSh[8].rgb * 0.546274 * (n.x * n.x - n.y * n.y), vec3(0.0)); if (uGi == 1) return texture(uLm, vLm).rgb; vec3 c = texture(uLm, vec2(vLm.x, vLm.y * 0.5)).rgb, d = texture(uLm, vec2(vLm.x, vLm.y * 0.5 + 0.5)).rgb - 0.5; return c * max(dot(n, d) + 0.5, 0.0) / max(dot(g, d) + 0.5, 0.05); }\nvec3 cookie(int i) { for (int k = 0; k < uCkN; k++) if (int(uCkI[k]) == i) { vec4 p = uCkM[k] * vec4(vPos, 1.0); vec2 u = i < 0 ? fract(p.xy) : p.xy / p.w * 0.5 + 0.5; if (i >= 0 && (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0)) return vec3(0.0); return textureLod(uCk, (clamp(u, 0.004, 0.996) + vec2(k & 1, k >> 1)) * 0.5, 0.0).rgb; } return vec3(1.0); }\nstruct Surf { vec3 albedo; float alpha; vec3 normal; bool bumped; float metallic, smoothness, occlusion; vec3 emission; float cutoff; }; uniform vec4 uTime;\n//@SURFACE\nvoid main() {\n  float dist = length(vPos - uEye); vec3 gn = normalize(vNor); if ((uFlags & 8) != 0 && dot(gn, uEye - vPos) < 0.0) gn = -gn; Surf s; s.albedo = vec3(1.0); s.alpha = 1.0; s.normal = vec3(0.0, 0.0, 1.0); s.bumped = false; s.metallic = 0.0; s.smoothness = 0.5; s.occlusion = 1.0; s.emission = vec3(0.0); s.cutoff = uPbr.z; surface(s, gn);\n  if (uMode == 1 && s.alpha < s.cutoff) discard; float al = uMode >= 2 ? s.alpha : 1.0; vec3 em = s.emission; if ((uFlags & 4) != 0) { oCol = vec4(tone(fog(s.albedo + em, dist)), uSsr > 0 && uMode < 2 ? 0.0 : al); return; }\n  vec3 n = gn; if (s.bumped) n = normalize(normalize(vTan) * s.normal.x + normalize(vBit) * s.normal.y + gn * s.normal.z);\n  vec3 v = normalize(uEye - vPos); float nv = max(dot(n, v), 1e-3), metal = s.metallic, rough = clamp(1.0 - s.smoothness, 0.045, 1.0), a = max(rough * rough, 0.002), a2 = a * a, k = a * 0.5; vec3 f0 = mix(vec3(0.04), s.albedo, metal), alb = s.albedo * (1.0 - metal);\n  gT = normalize(vTan + vec3(1e-6)); gB = normalize(vBit + vec3(1e-6)); gN = gn; vec3 r = vec3(0.0); if (uSunDir.w > 0.0 && (uFlags & 128) == 0) r += light(n, v, uSunDir.xyz, alb, f0, a2, k, nv) * uSunCol.rgb * ((uFlags & 16) != 0 ? shadow(gn) : 1.0) * (uCkN > 0 ? cookie(-1) : vec3(1.0));\n  for (int j = 0; j < uLightCount; j++) { int i = j < 4 ? uLIa[j] : uLIb[j - 4]; vec4 LP = LT(i, 0), LC = LT(i, 1), LD = LT(i, 2); vec3 d = LP.xyz - vPos; float q = dot(d, d), s = q * LP.w; float at = clamp(1.0 - s * s, 0.0, 1.0); at = at * at / max(q, 0.01); vec3 l = d * inversesqrt(max(q, 1e-6)); float sp = clamp(dot(LD.xyz, -l) * LC.w + LD.w, 0.0, 1.0); r += light(n, v, l, alb, f0, a2, k, nv) * LC.rgb * at * sp * sp * ((uFlags & 16) != 0 && at * sp > 0.0 ? local(i, gn, d) : 1.0) * (uCkN > 0 ? cookie(i) : vec3(1.0)); }\n  float occ = s.occlusion; vec3 irr = mix(mix(uGround, uHorizon, 0.5), mix(uHorizon, uSky, 0.6), n.y * 0.5 + 0.5) * uAmbient * 0.8; if ((uEnvF & 1) != 0) irr = texture(uIrr, n).rgb * uAmbient; if (uAmbOwn != 0) irr = (n.y > 0.0 ? mix(uAmbE, uAmbS, n.y) : mix(uAmbE, uAmbG, -n.y)) * uAmbient; float dim = 1.0; if (uGi != 0) { float was = dot(irr, vec3(0.333)); irr = baked(n, gn); dim = clamp(dot(irr, vec3(0.5)) / max(was, 1e-4), 0.0, 1.0); } vec3 rd = reflect(-v, n); vec3 spec; if ((uEnvF & 2) != 0) { if ((uEnvF & 4) != 0) { vec3 a = (uPMax.xyz - vPos) / rd, b = (uPMin.xyz - vPos) / rd, m = max(a, b); rd = vPos + rd * min(m.x, min(m.y, m.z)) - uPPos.xyz; } spec = textureLod(uCube, rd, rough * 5.0).rgb * uPPos.w; } else spec = mix(sky(rd), irr, rough) * uAmbient; if ((uEnvF & 4) == 0) spec *= dim; vec4 e = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float b = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; vec2 ab = vec2(-1.04, 1.04) * b + e.zw;\n  if (uShow > 0 && uShow < 4) { oCol = vec4(tone(uShow == 1 ? s.albedo + em : uShow == 2 ? n * 0.5 + 0.5 : uGi != 0 ? irr : vec3(0.02)), al); return; } r += (alb * irr + spec * (f0 * ab.x + ab.y)) * occ; if (uCoat.x > 0.0) { float cv = max(dot(gn, v), 1e-3), F = (0.04 + 0.96 * pow(1.0 - cv, 5.0)) * uCoat.x; vec3 cd = reflect(-v, gn); r = r * (1.0 - F) + ((uEnvF & 2) != 0 ? textureLod(uCube, cd, (1.0 - uCoat.y) * 5.0).rgb * uPPos.w : sky(cd) * uAmbient) * F * occ; } r += em; if (uSsr > 0 && uMode < 2) al = clamp((dot(f0, vec3(0.333)) * ab.x + ab.y) * 4.0, 0.0, 1.0) * smoothstep(0.35, 0.75, s.smoothness) + (rough < 0.05 ? 0.0 : 0.0); oCol = vec4(tone(fog(r, dist)), al); }".Replace("//@SURFACE", (surface == null) ? "uniform sampler2D uHgt, uDet, uDetN; uniform vec4 uDetP; void surface(inout Surf s, vec3 gn) { vec2 U = vUv; if ((uFlags & 256) != 0) { vec3 V = normalize(uEye - vPos); vec3 q = vec3(dot(V, normalize(vTan)), dot(V, normalize(vBit)), abs(dot(V, gn))); U += (texture(uHgt, vUv).g - 0.5) * uDetP.w * q.xy / (q.z + 0.42); } vec4 c = texture(uTex, U) * uColor * vCol; if ((uFlags & 512) != 0) c.rgb = min(c.rgb * texture(uDet, vUv * uDetP.xy).rgb * 4.5947938, vec3(1.0)); s.albedo = c.rgb; s.alpha = c.a; s.emission = uEmit.rgb * ((uFlags & 2) != 0 ? texture(uEmitTex, U).rgb : vec3(1.0)); if ((uFlags & 4) != 0) return; if ((uFlags & 1) != 0) { s.normal = texture(uNorm, U).xyz * 2.0 - 1.0; s.normal.xy *= uPbr.w; s.bumped = true; } if ((uFlags & 1024) != 0) { vec3 dn = texture(uDetN, vUv * uDetP.xy).xyz * 2.0 - 1.0; dn.xy *= uDetP.z; s.normal = normalize(vec3(s.normal.xy + dn.xy, s.normal.z * dn.z)); s.bumped = true; } float rg = 1.0 - uPbr.y; s.metallic = uPbr.x; if ((uFlags & 64) != 0) { vec4 mk = texture(uMask, U); rg *= mk.g; s.metallic *= mk.b; } s.smoothness = 1.0 - rg; if ((uFlags & 32) != 0) s.occlusion = texture(uOcc, U).r; }" : (head + surface)));
+} internal static ShaderProgram Caster(string name, string head, string vertex, string clip) => new(name, Vertex(DepthVs, vertex == null ? null : head + vertex), clip == null ? DepthFs : clip);
+    static readonly ShaderProgram lit = Lit("Lit", "", null, null), depth = Caster("Depth", "", null, null), line = new("Line", LineVs, LineFs), solid = new("Solid", SolidVs, SolidFs), grid = new("Grid", GridVs, GridFs), wire = new("Wires", Vertex(DepthVs, null).Replace("gl_Position = uVP * w; }", "gl_Position = uVP * w; gl_Position.z -= 0.0004 * gl_Position.w; }"), "out vec4 o; void main() { o = vec4(0.02, 0.05, 0.09, 0.75); }");
+    struct Item { public DecalProjector decal; public VisualEffect fx; public FlowRenderer flow; public Mesh mesh; public int sub; public Material mat; public Matrix4x4 m; public Bounds b; public float dist; public bool receive; public int flip, bone; public ReflectionProbe probe; public SpriteRenderer sprite; public Canvas canvas; public Star3D.Tilemaps.TilemapRenderer tiles; public long key; public long group, gkey; public float gdist; public bool owner; public Texture lm; public int lx, ly, ls; public Vector4 lt; public Vector4[] sh; public readonly bool Flat
+{
+    get
+    {
+        if ((object)sprite == null && (object)tiles == null)
+        {
+            return (object)shape != null;
+        }
+        return true;
+    }
+} public readonly bool Late
+{
+    get
+    {
+        if ((object)decal == null && (object)fx == null && (object)canvas == null && !Flat)
+        {
+            return mat.surface >= SurfaceType.Transparent;
+        }
+        return true;
+    }
+} 
+    public SpriteShapeRenderer shape;
+
+    public long lkey;
+
+    public int layer;
+
+    public uint rl;
+
+    public readonly int Layer2
+    {
+        get
+        {
+            if ((object)sprite == null)
+            {
+                if ((object)tiles == null)
+                {
+                    return shape.sortingLayerID;
+                }
+                return tiles.sortingLayerID;
+            }
+            return sprite.sortingLayerID;
+        }
+    }
+}
     static int Tie(in Item a, in Item b) { if (a.canvas is not null && b.canvas is not null) return a.canvas.renderOrder.CompareTo(b.canvas.renderOrder); if (a.sprite is not null && b.sprite is not null) { int t = a.sprite.sprite.texture.GetInstanceID().CompareTo(b.sprite.sprite.texture.GetInstanceID()); return t != 0 ? t : a.sprite.GetInstanceID().CompareTo(b.sprite.GetInstanceID()); } return a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); }
-    static Material spriteMat; static Material SpriteMat => spriteMat ??= new() { name = "Sprites-Default", shader = MaterialShader.Unlit, surface = SurfaceType.Transparent }; static float Depth(in View v, Vector3 p) => v.ortho ? Vector3.Dot(p - v.eye, v.forward) : (p - v.eye).sqrMagnitude;
+    static Material spriteMat; static Material SpriteMat => spriteMat ??= new() { name = "Sprites-Default", shader = MaterialShader.Unlit, surface = SurfaceType.Transparent }; private static float Depth(in View v, Vector3 p)
+{
+    Camera cam = v.cam;
+    if ((object)cam == null || cam.transparencySortMode != TransparencySortMode.CustomAxis)
+    {
+        Camera cam2 = v.cam;
+        if ((object)cam2 == null || cam2.transparencySortMode != TransparencySortMode.Orthographic)
+        {
+            cam2 = v.cam;
+            if ((object)cam2 == null || cam2.transparencySortMode != TransparencySortMode.Perspective)
+            {
+                if (!v.ortho)
+                {
+                    return (p - v.eye).sqrMagnitude;
+                }
+                return Vector3.Dot(p - v.eye, v.forward);
+            }
+            return (p - v.eye).sqrMagnitude;
+        }
+        return Vector3.Dot(p - v.eye, v.forward);
+    }
+    return Vector3.Dot(p - v.eye, cam.transparencySortAxis);
+}
     static void Group(ref Item it, Renderer r, in View v) { if (SortingGroup.count == 0) return; SortingGroup g = null; for (var t = r.transform; t is not null; t = t.parent) if (t.gameObject.GetComponent<SortingGroup>() is { enabled: true } x) g = x; if (g is null) return; it.group = g.GetInstanceID(); it.gkey = SortKey(g.sortingLayerID, g.sortingOrder); it.gdist = Depth(v, g.transform.position); }
-    static readonly List<Item> items = new(), casters = new(); static readonly List<Matrix4x4> batch = new(); static int ibo, lineVao, lineVbo, emptyVao, epoch, shadowTex, shadowFbo, shadowSize; public static FrameStats stats; static readonly Vector4[] lp = new Vector4[8], lc = new Vector4[8], ld = new Vector4[8], srect = new Vector4[4]; static readonly Matrix4x4[] sm = new Matrix4x4[4]; static Vector4 split; static int cascades;
+    static readonly List<Item> items = new(), casters = new(); static readonly List<Matrix4x4> batch = new(); static int ibo, lineVao, lineVbo, emptyVao, epoch, shadowTex, shadowFbo, shadowSize; public static FrameStats stats; static readonly Vector4[] srect = new Vector4[4]; static readonly Matrix4x4[] sm = new Matrix4x4[4]; static Vector4 split; static int cascades;
     public struct View { public Matrix4x4 view, proj; public Vector3 eye, forward; public float near, far; public bool ortho; public int mask; public CameraClearFlags clear; public Color back; public bool capture, noPost, smooth, noFog; /// 1 plain colours, 2 normals, 3 baked light, 4 wires on top, 5 only wires.
         public int show; public Camera cam; /// Draws only these, lit by one light from this direction, when set.
-        public IReadOnlyList<Renderer> only; public Vector3 lightFrom; }
+        public IReadOnlyList<Renderer> only; public Vector3 lightFrom; 
+    public Matrix4x4 still;
+
+    public Vector2 shift;
+
+    public int frame;
+}
     static void Prepare() { if (epoch == GL.epoch) return; epoch = GL.epoch; ibo = GL.NewBuffer(); lineVao = GL.NewVao(); lineVbo = GL.NewBuffer(); emptyVao = GL.NewVao(); shadowSize = 0; localSize = 0; hdrFormat = 0; }
     static bool Shown(GameObject g) { for (var t = g.transform; t is not null; t = t.parent) if (!t.gameObject.activeSelf) return false; return true; } static Light studio; static Light Studio(Vector3 d) { if (studio is null || studio.destroyed) { studio = new Light { type = LightType.Directional, shadows = LightShadows.Soft }; new GameObject("studio", (Scene)null).Attach(studio); } studio.transform.rotation = Quaternion.LookRotation(d); return studio; }
     static readonly List<Vector4> boneData = new(); static int boneTex, boneEpoch; static int BoneTex() { if (boneEpoch == GL.epoch) return boneTex; boneEpoch = GL.epoch; boneTex = GL.NewTexture(); GL.BindTexture(5, boneTex); GL.TexImage(0, 0x8814, 1, 1, GL.RGBA, GL.FLOAT, default); foreach (var (k, x) in new[] { (0x2801, 0x2600), (0x2800, 0x2600), (0x2802, 0x812F), (0x2803, 0x812F) }) GL.TexParam(k, x); return boneTex; } static void Bones() { int rows = (boneData.Count + 1022) / 1023; while (boneData.Count < rows * 1023) boneData.Add(default); GL.BindTexture(5, BoneTex()); GL.TexImage(0, 0x8814, 1023, rows, GL.RGBA, GL.FLOAT, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(boneData))); }
@@ -73,78 +237,2656 @@ public static partial class RenderPipeline {
     static void Instances(List<Matrix4x4> l) { GL.BindBuffer(GL.ARRAY, ibo); GL.Data<Matrix4x4>(GL.ARRAY, CollectionsMarshal.AsSpan(l), GL.STREAM); for (int i = 0; i < 4; i++) GL.Attrib(8 + i, 4, GL.FLOAT, false, 64, i * 16, 1); }
     internal static void Texture(int unit, Texture t, Texture2D fallback) => GL.BindTexture(unit, (t == null ? fallback : t).Handle() is var h && h != 0 ? h : fallback.Handle());
     /// Draws one camera into the framebuffer. Sizes are in pixels.
-    public static void Render(in View v, RenderSettings rs, int fbo, int x, int y, int w, int h, Action overlay = null, bool editorGrid = false) {
-        Profiler.Begin("Drawing"); try { Draw_(v, rs, fbo, x, y, w, h, overlay, editorGrid); } finally { Profiler.End(); } }
-    static void Draw_(in View v, RenderSettings rs, int fbo, int x, int y, int w, int h, Action overlay, bool editorGrid) {
-        Prepare(); ShadowTexture(); /* made before the picture is bound: making it binds another one */ if (!v.capture && v.only == null) Capture(rs); var vp = v.proj * v.view; items.Clear(); casters.Clear(); boneData.Clear(); Frustum(vp);
-        Baked(); if (!v.capture && v.only == null && VisualEffect.effects.Count > 0) VisualEffect.StepAll(tick); if (v.only == null) foreach (var g in LODGroup.all) if (g.enabled) g.Choose(v);
-        foreach (var r in v.only ?? Renderer.all) { if (r.destroyed || !r.enabled || r.tooFar || v.only != null && !Shown(r.gameObject) || (v.mask & 1 << r.gameObject.layer) == 0 || r.gameObject.editorHidden) continue; if (r is VisualEffect ve) { var eb = ve.bounds; bool es = v.only == null && !v.capture && Inside(eb); ve.isVisible = es; if (es) items.Add(new() { fx = ve, mat = SpriteMat, mesh = Mesh.Builtin(PrimitiveType.Quad), b = eb, bone = -1, dist = Depth(v, ve.transform.position), key = SortKey(ve.sortingLayerID, ve.sortingOrder) }); continue; } if (r is FlowRenderer fw) { if (!fw.Any) { fw.isVisible = false; continue; } var fb = fw.bounds; bool fs = Inside(fb); fw.isVisible = fs; if (!fs) continue; for (int fp = 0; fp < fw.Parts; fp++) { var fi = new Item { flow = fw, sub = fp, mesh = Mesh.Builtin(PrimitiveType.Quad), mat = fw.PartMaterial(fp), m = Matrix4x4.identity, b = fb, dist = Depth(v, fw.transform.position), receive = fw.receiveShadows, bone = -1, key = SortKey(fw.sortingLayerID, fw.sortingOrder) }; Group(ref fi, r, v); items.Add(fi); } continue; } if (r is Star3D.Tilemaps.TilemapRenderer tr) { var tb = tr.bounds; bool sees = tr.GetComponent<Star3D.Tilemaps.Tilemap>() is { enabled: true } && Inside(tb); tr.isVisible = sees; if (!sees) continue; var ti = new Item { tiles = tr, mat = tr.sharedMaterial == null ? SpriteMat : tr.sharedMaterial, m = tr.transform.localToWorldMatrix, b = tb, dist = Depth(v, tr.transform.position), key = SortKey(tr.sortingLayerID, tr.sortingOrder) }; Group(ref ti, r, v); items.Add(ti); continue; } if (r is SpriteRenderer sr) { if (sr.sprite == null || sr.sprite.texture == null) continue; var sb = sr.bounds; bool see = Inside(sb); sr.isVisible = see; if (!see) continue; var si0 = new Item { sprite = sr, mat = sr.sharedMaterial == null ? SpriteMat : sr.sharedMaterial, m = sr.transform.localToWorldMatrix, b = sb, dist = Depth(v, sr.spriteSortPoint == SpriteSortPoint.Pivot ? sr.transform.position : sb.center), key = SortKey(sr.sortingLayerID, sr.sortingOrder) }; Group(ref si0, r, v); items.Add(si0); continue; } var mesh = r.over ?? r.DrawMesh; if (mesh == null || mesh.vertexCount == 0) continue; var m = r.transform.localToWorldMatrix; int bone = -1; Bounds b; if (r.over is null && r is SkinnedMeshRenderer { BoneCount: > 0 } sk) { b = sk.bounds; bone = boneData.Count / 3; sk.Matrices(boneData); } else b = mesh.bounds.Transformed(m); bool vis = Inside(b); r.isVisible = vis; int flip = bone < 0 && m.determinant < 0 ? 1 : 0; float d = Depth(v, b.center); var pr = v.capture || !vis || ReflectionProbe.all.Count == 0 ? null : ProbeFor(b); Texture lm = null; int lx = 0, ly = 0; Vector4[] sh = null; LightingData ld = null; if (baked && v.only == null && r.gameObject.owner?.render.lightingData is { } ld0 && ld0 != null) { ld = ld0; if (bone < 0 && r.gameObject.isStatic) { if (r.litOf != bakeSerial) { r.litOf = bakeSerial; r.lit = ld.Find(r); } if (r.lit is { land: false } le && le.map < ld.maps.Count && ld.layouts[le.layout].Apply(mesh) is { } flat) { mesh = flat; lm = ld.maps[le.map]; lx = le.x; ly = le.y; } } if (lm == null && vis && ld.points.Length > 0) { if (r.sh == null || r.litBy != ld || (r.shAt - b.center).sqrMagnitude > 1e-6f) { r.sh = ld.At(b.center); r.shAt = b.center; r.litBy = ld; } sh = r.sh; } } for (int s = 0; s < mesh.subMeshCount; s++) { var mt = r.MaterialAt(s); var it = new Item { owner = r.gameObject.isStatic, lm = lm, lx = lx, ly = ly, ls = ld?.size ?? 0, sh = sh, mesh = mesh, sub = s, mat = mt, m = m, b = b, dist = d, receive = r.receiveShadows, flip = v.capture ? 1 - flip : flip, bone = bone, probe = pr, key = SortKey(r.sortingLayerID, r.sortingOrder) }; Group(ref it, r, v); if (vis && r.shadowCastingMode != ShadowCastingMode.ShadowsOnly) items.Add(it); if (r.shadowCastingMode != ShadowCastingMode.Off && mt.surface <= SurfaceType.Cutout) casters.Add(it); } }
-        if (v.only == null && v.cam is not null) foreach (var vp0 in Star3D.Video.VideoPlayer.all) if (vp0.isActiveAndEnabled && vp0.Sheet(v, out var vm, out var vt, out bool vn)) items.Add(new() { mesh = Mesh.Builtin(PrimitiveType.Quad), mat = vt, m = vm, b = new(vm.MultiplyPoint3x4(default), Vector3.one), dist = vn ? 0 : 1e12f, bone = -1, key = vn ? long.MaxValue : 0 });
-        if (v.only == null && !v.capture) foreach (var c in Canvas.all) if (c.isRootCanvas && (v.mask & 1 << c.gameObject.layer) != 0 && (v.cam is null || !c.Overlay && (c.renderMode == RenderMode.WorldSpace || c.worldCamera == v.cam)) && Inside(c.area)) items.Add(new() { canvas = c, mat = SpriteMat, m = c.transform.localToWorldMatrix, b = c.area, dist = Depth(v, c.transform.position), key = SortKey(c.sortingLayerID, c.sortingOrder) });
-        if (v.only == null) foreach (var tn in Terrain.all) if ((v.mask & 1 << tn.gameObject.layer) != 0 && !tn.gameObject.editorHidden) Collect(tn, v);
-        Decals(v); if (boneData.Count > 0) Bones(); if (!v.capture && v.only == null && v.cam is { useOcclusionCulling: true } && items.Count > 12) Occlude(v, vp);
-        Light sun = null; if (v.only != null) sun = Studio(v.lightFrom); else foreach (var l in Light.all) if (l.type == LightType.Directional && l.Live && (sun is null || l.intensity > sun.intensity)) sun = l; Profiler.Begin("Shadows"); cascades = 0; if (sun is not null && sun.shadows != LightShadows.None && casters.Count > 0) Shadows(sun, v, vp); Pick(v); if (v.only == null) LocalShadows(); Profiler.End(); Cookies(v.only != null ? null : sun);
-        var fx = v.capture || v.noPost || v.only != null || v.clear > CameraClearFlags.SolidColor ? null : Star3D.Rendering.Volume.At(v.eye, v.mask); if (fx != null && !fx.components.Any(c => c.active)) fx = null; bool grab = !v.capture && items.Exists(i => i.canvas is null && !i.Flat && i.mat.customShader is { } c && c != null && c.Program() != null && c.needsScene || i.decal is not null) || Flares(v); bool post = fx != null || v.smooth || grab; sceneOn = false; int into = fbo, vx = x, vy = y; Target ms = null; if (post) { fx ??= plain; int aa = Math.Min(QualitySettings.antiAliasing, GL.maxSamples); ms = Target.Get("scene", w, h, HdrFormat(aa), Math.Max(1, aa), true); into = ms.fbo; vx = vy = 0; } exposure = post || v.capture ? -1 : rs.exposure;
-        GL.BindFbo(into); GL.Viewport(vx, vy, w, h); GL.Enable(GL.SCISSOR); GL.Scissor(vx, vy, w, h); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Enable(GL.CULL); GL.CullFace(0x404); if (v.clear != CameraClearFlags.Nothing) GL.Clear(post ? v.back.linear : v.back, v.clear != CameraClearFlags.Depth);
-        items.Sort(static (a, b) => { bool ta = a.Late, tb = b.Late; if (ta != tb) return ta ? 1 : -1; if (ta) { int g; if (a.group != 0 && a.group == b.group) { g = a.key.CompareTo(b.key); return g != 0 ? g : b.dist.CompareTo(a.dist) is var q && q != 0 ? q : Tie(a, b); } long ka = a.group != 0 ? a.gkey : a.key, kb = b.group != 0 ? b.gkey : b.key; g = ka.CompareTo(kb); if (g != 0) return g; float da = a.group != 0 ? a.gdist : a.dist, db = b.group != 0 ? b.gdist : b.dist; g = db.CompareTo(da); if (g != 0) return g; if (a.group != b.group) return a.group.CompareTo(b.group); return Tie(a, b); } int c = a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); if (c != 0) return c; c = a.mesh.GetInstanceID().CompareTo(b.mesh.GetInstanceID()); if (c != 0) return c; c = a.sub.CompareTo(b.sub); if (c != 0) return c; c = a.flip.CompareTo(b.flip); if (c != 0) return c; c = a.receive.CompareTo(b.receive); if (c != 0) return c; c = (a.lm is null ? 0 : a.lm.GetInstanceID()).CompareTo(b.lm is null ? 0 : b.lm.GetInstanceID()); return c != 0 || a.probe == b.probe ? c : (a.probe is null ? 0 : a.probe.GetInstanceID()).CompareTo(b.probe is null ? 0 : b.probe.GetInstanceID()); });
-        int firstT = items.FindIndex(i => i.Late); if (firstT < 0) firstT = items.Count; var sunDir = sun is null ? Vector4.zero : (Vector4)(-sun.transform.forward); sunDir.w = sun is null ? 0 : 1; var sunCol = sun is null ? Color.black : sun.color.linear * sun.intensity;
-        serial++; var bv = v; var bs = sunDir; var bc = sunCol; var bsun = sun; begin = p => { var v = bv; var sunDir = bs; var sunCol = bc; var sun = bsun; cur = p; Env(p, rs); GL.Set(p["uTime"], Clock()); GL.Set(p["uShow"], v.show); if (v.noFog) GL.Set(p["uFog"], default(Vector4)); GL.Set(p["uVP"], vp); GL.Set(p["uEye"], v.eye); GL.Set(p["uFwd"], v.forward); GL.Set(p["uSunDir"], sunDir); GL.Set(p["uSunCol"], sunCol); GL.Set(p["uSInfo"], new Vector4(cascades, 1f / Math.Max(1, shadowSize), sun?.shadowStrength ?? 0, sun?.shadows == LightShadows.Soft ? 1 : 0)); GL.Set(p["uSplit"], split); GL.Set(p["uSM"], sm); GL.Set(p["uSRect"], srect); GL.Set(p["uTex"], 0); GL.Set(p["uNorm"], 1); GL.Set(p["uOcc"], 2); GL.Set(p["uEmitTex"], 3); GL.Set(p["uMask"], 6); CookieUniforms(p); GL.Set(p["uShadow"], 4); GL.Set(p["uBones"], 5); GL.BindTexture(5, BoneTex()); GL.BindTexture(4, ShadowTexture()); LightUniforms(); probeOn = null; giOn = noProbe; GL.Set(p["uLm"], 15); SkyMaps(rs); if (v.only != null) GL.Set(p["uLightCount"], 0);  }; cur = null;
-        maskDrawn = false; var view = v; void Pass(int a, int b) { cur = null; for (int i = a; i < b;) { var it = items[i]; if (it.canvas is not null) { it.canvas.Draw(vp, exposure < 0 ? -1 / Mathf.Max(rs.exposure, .001f) : 1, true); cur = null; i++; continue; } if (it.decal is not null) { DrawDecal(it, view, vp); cur = null; i++; continue; } if (it.fx is not null) { it.fx.Draw(vp, view, exposure); cur = null; i++; continue; } if (it.flow is not null) { DrawFlow(it, view); cur = null; i++; continue; } if (it.Flat) { i = SpriteRun(i, b, vp, view, rs); cur = null; continue; } batch.Clear(); int j = i; while (j < b && !items[j].Flat && items[j].canvas is null && items[j].flow is null && items[j].decal is null && items[j].fx is null && items[j].mat == it.mat && items[j].mesh == it.mesh && items[j].sub == it.sub && items[j].flip == it.flip && items[j].receive == it.receive && ReferenceEquals(items[j].probe, it.probe) && ReferenceEquals(items[j].lm, it.lm) && ReferenceEquals(items[j].sh, it.sh) && items[j].bone == it.bone && (it.bone < 0 || j == i) && batch.Count < 1023) { var im = items[j].m; if (it.lm is not null && it.mesh != null) { im.m30 = (float)items[j].lx / it.lm.width; im.m31 = (float)items[j].ly / it.ls; } batch.Add(im); j++; } if (Choose(it.mat) && it.mesh.Bind()) { Setup(it); GL.Set(cur["uBone"], it.bone); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.batches++; stats.instances += batch.Count; stats.triangles += it.mesh.TriangleCount(it.sub) * batch.Count; } i = j; } }
-        Profiler.Begin("Solid things"); if (v.show != 5) Pass(0, firstT); Profiler.End(); if (v.clear == CameraClearFlags.Skybox) { DrawSky(rs, vp, v, sunDir, sunCol); serial++; }
-        if (grab) { var gc = Target.Get("grab", w, h, ms.fmt); var gz = Target.Get("grabDepth", w, h, GL.DEPTH24, 1, false, false, true); GL.Enable(GL.SCISSOR, false); GL.BindFbo(ms.fbo, GL.READ_FBO); GL.BindFbo(gc.fbo, GL.DRAW_FBO); GL.Blit(w, h); GL.BindFbo(gz.fbo, GL.DRAW_FBO); GL.BlitDepth(w, h); GL.BindFbo(ms.fbo); GL.Viewport(0, 0, w, h); GL.Enable(GL.SCISSOR); GL.Scissor(0, 0, w, h); sceneOn = true; sceneC = gc.tex; sceneZ = gz.tex; } sceneV = new(w, h, 1f / w, 1f / h); sceneR = new(v.near, v.far, 0, v.ortho ? 1 : 0); GL.Enable(GL.BLEND); GL.DepthMask(false); Profiler.Begin("See-through things"); if (v.show != 5) Pass(firstT, items.Count); Profiler.End(); if (grab && Flares(v)) DrawFlares(v, vp, w, h); sceneOn = false; GL.BlendAlpha(); if (post) { bool marks = editorGrid || overlay != null || Debug.lines.Count > 0 || Gizmos.lines.Count > 0 || Gizmos.sheets.Count > 0 || Gizmos.solids.Count > 0, zs = marks || fx.ambientOcclusion.active || fx.depthOfField.active || fx.motionBlur.active; GL.Enable(GL.SCISSOR, false); var flat = Target.Get("flat", w, h, ms.fmt); Target z = zs ? Target.Get("depth", w, h, GL.DEPTH24, 1, false, false, true) : null; GL.BindFbo(ms.fbo, GL.READ_FBO); GL.BindFbo(flat.fbo, GL.DRAW_FBO); GL.Blit(w, h); if (z != null) { GL.BindFbo(z.fbo, GL.DRAW_FBO); GL.BlitDepth(w, h); } Profiler.Begin("Effects"); PostProcess.Run(fx, flat, z, v.cam, v, rs.exposure, fbo, x, y, w, h, marks, v.smooth); Profiler.End(); GL.BindFbo(fbo); GL.Viewport(x, y, w, h); GL.Enable(GL.SCISSOR); GL.Scissor(x, y, w, h); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.Enable(GL.BLEND); GL.DepthMask(false); GL.BlendAlpha(); } if (v.show >= 4) Wires(vp); if (editorGrid) Grid(v, vp); overlay?.Invoke(); DebugLines(vp); Overlays(vp); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Enable(GL.SCISSOR, false); GL.Enable(GL.CULL, false); GL.Enable(GL.DEPTH_TEST, false); GL.BindVao(0); GL.Use(0); GL.BindTexture(0, 0);
-    }
+    
+    
     /// Draws a view into a small picture of its own and reads it back.
-    public static byte[] Snap(in View v, int w, int h) { var t = Target.Get("snap", w, h, GL.RGBA8, 1, true); var keep = stats; Render(v, new(), t.fbo, 0, 0, w, h); stats = keep; GL.BindFbo(t.fbo); var d = GL.ReadPixels(0, 0, w, h); GL.BindFbo(0); return d; }
-    static void Occlude(in View v, in Matrix4x4 vp) { Hidden.Begin(); foreach (var it in items) if (!it.Late && it.bone < 0 && it.owner && it.mat.surface == SurfaceType.Opaque && it.mesh is not null) Hidden.Offer(it.mesh, it.m, it.b, v.eye); if (!Hidden.Any) return; Hidden.Draw(vp, v.ortho); var m = vp; items.RemoveAll(i => i.canvas is null && i.key != long.MinValue && Hidden.Covered(i.b, m)); stats.hidden += Hidden.count; } /// Counts pictures shown, so that what moves by itself moves once for each.
+    public static byte[] Snap(in View v, int w, int h)
+{
+    Target target = Target.Get("snap", w, h, 32856, 1, z: true);
+    FrameStats frameStats = stats;
+    Render(in v, new SceneRender(), target.fbo, 0, 0, w, h);
+    stats = frameStats;
+    GL.BindFbo(target.fbo);
+    byte[] result = GL.ReadPixels(0, 0, w, h);
+    GL.BindFbo(0);
+    return result;
+}
+    private static void Occlude(in View v, in Matrix4x4 vp)
+{
+    Hidden.Begin();
+    foreach (Item item in items)
+    {
+        Item current = item;
+        if (!current.Late && current.bone < 0 && current.owner && current.mat.surface == SurfaceType.Opaque && (object)current.mesh != null)
+        {
+            Hidden.Offer(current.mesh, in current.m, in current.b, v.eye);
+        }
+    }
+    foreach (OcclusionPortal item2 in OcclusionPortal.all)
+    {
+        if (!item2.open && item2.enabled)
+        {
+            Matrix4x4 t = item2.Room;
+            Hidden.Offer(Mesh.Builtin(PrimitiveType.Cube), in t, new Bounds(Vector3.zero, Vector3.one).Transformed(in t), v.eye);
+        }
+    }
+    if (Hidden.Any)
+    {
+        Hidden.Draw(in vp, v.ortho);
+        Matrix4x4 m = vp;
+        items.RemoveAll((Item i) => (object)i.canvas == null && i.key != long.MinValue && Hidden.Covered(in i.b, in m));
+        stats.hidden += Hidden.count;
+    }
+} /// Counts pictures shown, so that what moves by itself moves once for each.
     static int tick;
-    static void Env(ShaderProgram p, RenderSettings r) { Color a = r.skyColor.linear, b = r.horizonColor.linear, c = r.groundColor.linear, f = r.fogColor.linear; GL.Set(p["uSky"], new Vector3(a.r, a.g, a.b)); GL.Set(p["uHorizon"], new Vector3(b.r, b.g, b.b)); GL.Set(p["uGround"], new Vector3(c.r, c.g, c.b)); GL.Set(p["uAmbient"], r.ambientIntensity); GL.Set(p["uExposure"], exposure); GL.Set(p["uFog"], new Vector4(f.r, f.g, f.b, r.fog ? r.fogDensity : 0)); }
-    static readonly List<Light> chosen = new(); static readonly Vector4[] lsh = new Vector4[8]; static readonly Matrix4x4[] lsm = new Matrix4x4[16]; static int localTex, localFbo, localSize; static float exposure; static int hdrFormat; static readonly Star3D.Rendering.VolumeProfile plain = new();
+    
+    static readonly List<Light> chosen = new(); private static readonly Vector4[] lsh = new Vector4[32]; static readonly Matrix4x4[] lsm = new Matrix4x4[16]; static int localTex, localFbo, localSize; static float exposure; static int hdrFormat; static readonly Star3D.Rendering.VolumeProfile plain = new();
     /// The eight lamps that matter most for this camera.
-    static void Pick(in View v) { chosen.Clear(); if (v.only != null) return; var eye = v.eye; foreach (var l in Light.all) if (l.type != LightType.Directional && l.intensity > 0 && l.Live) { var p = l.transform.position; if (Inside(new Bounds(p, Vector3.one * l.range * 2))) chosen.Add(l); } if (chosen.Count > 1) chosen.Sort((a, b) => Rank(b, eye).CompareTo(Rank(a, eye))); if (chosen.Count > 8) chosen.RemoveRange(8, chosen.Count - 8); static float Rank(Light l, Vector3 e) => l.intensity / (1 + Mathf.Max(0, (l.transform.position - e).magnitude - l.range)); }
-    static void LightUniforms() { int n = 0; foreach (var l in chosen) { var p = l.transform.position; var c = l.color.linear * l.intensity; lp[n] = new(p.x, p.y, p.z, 1 / Mathf.Max(1E-4f, l.range * l.range)); if (l.type == LightType.Spot) { float o = MathF.Cos(l.spotAngle * .5f * Mathf.Deg2Rad), i = MathF.Cos(Mathf.Min(l.innerSpotAngle, l.spotAngle) * .5f * Mathf.Deg2Rad), k = 1 / Mathf.Max(1E-3f, i - o); var d = l.transform.forward; lc[n] = new(c.r, c.g, c.b, k); ld[n] = new(d.x, d.y, d.z, -o * k); } else { lc[n] = new(c.r, c.g, c.b, 0); ld[n] = new(0, 0, 0, 1); } n++; } GL.Set(cur["uLightCount"], n); GL.Set(cur["uLPos"], lp); GL.Set(cur["uLCol"], lc); GL.Set(cur["uLDir"], ld); GL.Set(cur["uLSh"], lsh); GL.Set(cur["uLSM"], lsm); GL.Set(cur["uLPx"], 1f / Math.Max(1, localSize)); GL.Set(cur["uLShadow"], 9); GL.BindTexture(9, localSize != 0 ? localTex : ShadowTexture()); }
+    private static void Pick(in View v)
+{
+    chosen.Clear();
+    if (v.only != null)
+    {
+        return;
+    }
+    Vector3 eye = v.eye;
+    foreach (Light item in Light.all)
+    {
+        LightType type = item.type;
+        if ((type == LightType.Spot || type == LightType.Point) && item.intensity > 0f && item.Live && ((int)item.cullingMask & v.mask) != 0 && Inside(new Bounds(item.transform.position, Vector3.one * item.range * 2f)))
+        {
+            chosen.Add(item);
+        }
+    }
+    if (chosen.Count > 1)
+    {
+        chosen.Sort((Light a, Light b) => Rank(b, eye).CompareTo(Rank(a, eye)));
+    }
+    if (chosen.Count > Math.Min(32, QualitySettings.pixelLightCount))
+    {
+        int num = Math.Min(32, QualitySettings.pixelLightCount);
+        chosen.RemoveRange(num, chosen.Count - num);
+    }
+    static float Rank(Light l, Vector3 e)
+    {
+        return ((l.renderMode == LightRenderMode.ForcePixel) ? 1000000f : ((l.renderMode == LightRenderMode.ForceVertex) ? 1E-06f : 1f)) * l.intensity / (1f + Mathf.Max(0f, (l.transform.position - e).magnitude - l.range));
+    }
+}
+    private static void LightUniforms()
+{
+    TableTex();
+    GL.Set(cur["uLT"], 16);
+    GL.Set(cur["uLPx"], 1f / (float)Math.Max(1, localSize));
+    GL.Set(cur["uLShadow"], 9);
+    GL.BindTexture(9, (localSize != 0) ? localTex : ShadowTexture());
+    lightsOn = long.MinValue;
+    UseLights(0L);
+}
     /// Shadows of lamps share one picture of 4 x 4 tiles: a spot takes one, a point light takes six.
-    static void LocalShadows() { for (int i = 0; i < 8; i++) lsh[i] = new(-1, 0, 0, 0); int tile = 0; bool any = false; foreach (var l in chosen) any |= l.shadows != LightShadows.None; if (!any || casters.Count == 0) return; int want = Math.Max(1024, QualitySettings.shadowResolution);
-        if (localSize != want) { if (localSize != 0) { GL.DelTexture(localTex); GL.DelFbo(localFbo); } localSize = want; (localTex, localFbo) = DepthPicture(want, 9); } GL.BindFbo(localFbo); if (!DepthState(want)) return; int cell = want / 4;
-        for (int i = 0; i < chosen.Count; i++) { var l = chosen[i]; if (l.shadows == LightShadows.None) continue; bool pt = l.type == LightType.Point; int need = pt ? 6 : 1; if (tile + need > 16) continue; var p = l.transform.position; float near = Mathf.Min(.1f, l.range * .05f), fov = pt ? 92 : Mathf.Min(l.spotAngle + 2, 175); float texel = 2 * MathF.Tan(fov * .5f * Mathf.Deg2Rad) / cell * 1.6f; lsh[i] = new(tile, l.shadowStrength, l.shadows == LightShadows.Soft ? 1 : 0, pt ? texel : -texel);
-            for (int k = 0; k < need; k++, tile++) { var r = pt ? Quaternion.LookRotation(axes[k], k is 2 or 3 ? Vector3.forward : Vector3.up) : l.transform.rotation; lsm[tile] = Matrix4x4.Perspective(fov, 1, near, l.range) * Matrix4x4.Scale(new(1, 1, -1)) * Matrix4x4.TRS(p, r, Vector3.one).inverse; GL.Viewport(tile % 4 * cell, tile / 4 * cell, cell, cell); Cast(lsm[tile]); } } GL.Enable(GL.POLY_OFFSET, false); }
+    private static void LocalShadows()
+{
+    for (int i = 0; i < 32; i++)
+    {
+        lsh[i] = new Vector4(-1f, 0f, 0f);
+    }
+    int num = 0;
+    bool flag = false;
+    foreach (Light item in chosen)
+    {
+        flag |= item.shadows != LightShadows.None;
+    }
+    if (!flag || casters.Count == 0)
+    {
+        return;
+    }
+    int num2 = Math.Max(1024, QualitySettings.shadowResolution);
+    if (localSize != num2)
+    {
+        if (localSize != 0)
+        {
+            GL.DelTexture(localTex);
+            GL.DelFbo(localFbo);
+        }
+        localSize = num2;
+        (localTex, localFbo) = DepthPicture(num2, 9);
+    }
+    GL.BindFbo(localFbo);
+    if (!DepthState(num2))
+    {
+        return;
+    }
+    int num3 = num2 / 4;
+    for (int j = 0; j < chosen.Count; j++)
+    {
+        Light light = chosen[j];
+        if (light.shadows == LightShadows.None)
+        {
+            continue;
+        }
+        bool flag2 = light.type == LightType.Point;
+        int num4 = ((!flag2) ? 1 : 6);
+        if (num + num4 <= 16)
+        {
+            Vector3 position = light.transform.position;
+            float n = Mathf.Min(light.shadowNearPlane * 0.5f, light.range * 0.05f);
+            float num5 = (flag2 ? 92f : Mathf.Min(light.spotAngle + 2f, 175f));
+            float num6 = 2f * MathF.Tan(num5 * 0.5f * ((float)Math.PI / 180f)) / (float)num3 * 1.6f * light.shadowNormalBias / 0.4f;
+            GL.PolygonOffset(1.5f * light.shadowBias / 0.05f, 2f * light.shadowBias / 0.05f);
+            lsh[j] = new Vector4(num, light.shadowStrength, (light.shadows == LightShadows.Soft) ? 1 : 0, flag2 ? num6 : (0f - num6));
+            int num7 = 0;
+            while (num7 < num4)
+            {
+                Quaternion q = (flag2 ? Quaternion.LookRotation(axes[num7], (num7 == 2 || num7 == 3) ? Vector3.forward : Vector3.up) : light.transform.rotation);
+                lsm[num] = Matrix4x4.Perspective(num5, 1f, n, light.range) * Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) * Matrix4x4.TRS(position, q, Vector3.one).inverse;
+                GL.Viewport(num % 4 * num3, num / 4 * num3, num3, num3);
+                Cast(in lsm[num]);
+                num7++;
+                num++;
+            }
+        }
+    }
+    GL.Enable(32823, on: false);
+}
     static readonly Vector3[] axes = [new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1)];
     static ReflectionProbe ProbeFor(in Bounds b) { ReflectionProbe best = null; foreach (var p in ReflectionProbe.all) if (p.enabled && p.map is { Alive: true } && p.bounds.Contains(b.center) && (best is null || p.importance > best.importance || p.importance == best.importance && p.size.x * p.size.y * p.size.z < best.size.x * best.size.y * best.size.z)) best = p; return best; }
     static object probeOn; static EnvMap skyEnv; static bool capturing; static readonly object noProbe = new();
-    static void SkyMaps(RenderSettings rs) { bool on = rs.sky != SkyType.Gradient && skyEnv is { Alive: true }; envFlags = on ? 3 : 0; GL.Set(cur["uCube"], 7); GL.Set(cur["uIrr"], 8); GL.BindTex(7, GL.CUBE, on ? skyEnv.cube : 0); GL.BindTex(8, GL.CUBE, on ? skyEnv.irr : 0); GL.Set(cur["uEnvF"], envFlags); GL.Set(cur["uPPos"], new Vector4(0, 0, 0, rs.ambientIntensity * rs.reflectionIntensity)); reflect = rs.ambientIntensity * rs.reflectionIntensity; probeOn = noProbe; } static int envFlags; static float reflect;
+     static int envFlags; static float reflect;
     static void UseProbe(ReflectionProbe p) { if (ReferenceEquals(p ?? noProbe, probeOn)) return; probeOn = p ?? noProbe; if (p is null) { GL.BindTex(7, GL.CUBE, envFlags != 0 ? skyEnv.cube : 0); GL.Set(cur["uEnvF"], envFlags); GL.Set(cur["uPPos"], new Vector4(0, 0, 0, reflect)); return; } var c = p.transform.position; var b = p.bounds; GL.BindTex(7, GL.CUBE, p.map.cube); GL.Set(cur["uEnvF"], envFlags & 1 | 2 | (p.boxProjection ? 4 : 0)); GL.Set(cur["uPPos"], new Vector4(c.x, c.y, c.z, p.intensity)); GL.Set(cur["uPMin"], (Vector4)b.min); GL.Set(cur["uPMax"], (Vector4)b.max); }
     /// Keeps the pictures that shiny things reflect up to date.
-    static void Capture(RenderSettings rs) { if (capturing) return; capturing = true; try {
-        if (rs.sky != SkyType.Gradient) { var h = new HashCode(); h.Add(rs.sky); h.Add(rs.skyRotation); h.Add(rs.skyExposure); h.Add(rs.skyTint); foreach (var t in rs.SkyTextures) h.Add(t == null ? 0 : t.Version); int k = h.ToHashCode(); skyEnv ??= new(); if (!skyEnv.Alive || skyEnv.key != k) { skyEnv.key = k; float ex = exposure; exposure = -1; skyEnv.Build(256, Vector3.zero, .1f, 10, (v, f, n) => { GL.Viewport(0, 0, n, n); GL.Enable(GL.BLEND, false); GL.Enable(GL.DEPTH_TEST, false); GL.Enable(GL.SCISSOR, false); DrawSky(rs, v.proj * v.view, v, default, default); }); exposure = ex; } }
-        foreach (var p in ReflectionProbe.all) { if (!p.enabled || p.map is { Alive: true } && !p.Due) continue; p.map ??= new(); p.Done(); if (p.mode == ReflectionProbeMode.Custom) { if (p.customTexture == null) { p.map.Free(); continue; } var own = new RenderSettings { sky = SkyType.Panorama, skyTexture = p.customTexture }; exposure = -1; p.map.Build(p.resolution, Vector3.zero, .1f, 10, (v, f, n) => { GL.Viewport(0, 0, n, n); GL.Enable(GL.BLEND, false); GL.Enable(GL.DEPTH_TEST, false); GL.Enable(GL.SCISSOR, false); DrawSky(own, v.proj * v.view, v, default, default); }); } else { var keep = stats; p.map.Build(p.resolution, p.transform.position, p.nearClipPlane, p.farClipPlane, (v, f, n) => { v.mask = p.cullingMask; Render(v, rs, f, 0, 0, n, n); }); stats = keep; } }
-        } finally { capturing = false; } }
-    static void DrawSky(RenderSettings rs, in Matrix4x4 vp, in View v, Vector4 sunDir, Color sunCol) { if (!skyP.Use()) return; GL.Enable(GL.CULL, false); GL.DepthMask(false); GL.BindVao(emptyVao); Env(skyP, rs); GL.Set(skyP["uInv"], vp.inverse); GL.Set(skyP["uEye"], v.ortho ? v.eye - v.forward * 1000 : v.eye); GL.Set(skyP["uSunDir"], sunDir); GL.Set(skyP["uSunCol"], sunCol); GL.Set(skyP["uSkyM"], (int)rs.sky); if (rs.sky != SkyType.Gradient) { var t = rs.skyTint.linear * rs.skyExposure; GL.Set(skyP["uSkyP"], new Vector4(t.r, t.g, t.b, rs.skyRotation * Mathf.Deg2Rad)); if (rs.sky == SkyType.Panorama) { Texture(0, rs.skyTexture, Texture2D.whiteTexture); GL.Set(skyP["uPan"], 0); } else { int i = 0; foreach (var f in rs.SkyTextures) { Texture(i, f, Texture2D.whiteTexture); GL.Set(skyP["uF" + i], i); i++; } } } GL.DrawArrays(GL.TRIANGLES, 0, 3); GL.DepthMask(true); GL.Enable(GL.CULL); }
+    
+    
     static int HdrFormat(int samples) { if (hdrFormat != 0) return hdrFormat; hdrFormat = GL.RGBA8; if (GL.HalfTargets) { int f = GL.NewFbo(), r = GL.NewRbo(); GL.BindFbo(f); GL.Rbo(GL.COLOR0, r, GL.RGBA16F, 8, 8, samples); if (GL.FboOk()) hdrFormat = GL.RGBA16F; GL.DelFbo(f); GL.DelRbo(r); GL.Error(); } return hdrFormat; }
     static ShaderProgram cur; static int serial; static Action<ShaderProgram> begin; static readonly System.Diagnostics.Stopwatch wall = System.Diagnostics.Stopwatch.StartNew(); /// Set when something drawn changes by itself, so the editor keeps drawing.
     public static bool moves; static Vector4 Clock() { float t = Runtime.isPlaying ? Time.time : (float)(wall.Elapsed.TotalSeconds % 3600); return new(t, MathF.Sin(t), MathF.Cos(t), Runtime.isPlaying ? Time.deltaTime : 1 / 60f); }
     /// Makes the program of this material the current one and gives it what is the same for the whole picture.
-    static bool Choose(Material m) { var p = m.customShader is { } c && c != null ? c.Program() ?? lit : lit; if (ReferenceEquals(p, cur)) return true; if (!p.Use()) { if (m.customShader is { } bad && bad != null && bad.Problem == null) bad.Fail(p.Error); p = lit; if (ReferenceEquals(p, cur)) return true; if (!p.Use()) return false; } cur = p; if (p.serial != serial) { p.serial = serial; begin(p); } probeOn = null; giOn = noProbe; return true; }
+    private static bool Choose(Material m)
+{
+    Shader customShader = m.customShader;
+    ShaderProgram shaderProgram = (((object)customShader != null && customShader != null) ? (customShader.Program() ?? lit) : lit);
+    if (shaderProgram == cur)
+    {
+        return true;
+    }
+    if (!shaderProgram.Use())
+    {
+        Shader customShader2 = m.customShader;
+        if ((object)customShader2 != null && customShader2 != null && customShader2.Problem == null)
+        {
+            customShader2.Fail(shaderProgram.Error);
+        }
+        shaderProgram = lit;
+        if (shaderProgram == cur)
+        {
+            return true;
+        }
+        if (!shaderProgram.Use())
+        {
+            return false;
+        }
+    }
+    cur = shaderProgram;
+    if (shaderProgram.serial != serial)
+    {
+        shaderProgram.serial = serial;
+        begin(shaderProgram);
+    }
+    probeOn = null;
+    giOn = noProbe;
+    lightsOn = long.MinValue;
+    return true;
+}
     static bool sceneOn; static int sceneC, sceneZ; static Vector4 sceneV, sceneR; internal static void SceneUniforms(ShaderProgram q) { GL.Set(q["uScreen"], sceneV); GL.Set(q["uZ"], sceneR); GL.Set(q["uSceneColor"], 10); GL.Set(q["uSceneDepth"], 11); if (sceneOn) { GL.BindTexture(10, sceneC); GL.BindTexture(11, sceneZ); } else { Texture(10, null, Texture2D.blackTexture); Texture(11, null, Texture2D.whiteTexture); } }
     static object giOn; static void Gi(in Item it) { object k = it.lm ?? (object)it.sh; if (giOn == k && k is null) return; giOn = k; if (it.lm is not null) { GL.Set(cur["uGi"], it.lm.height > it.ls ? 2 : 1); GL.Set(cur["uLm"], 15); GL.BindTexture(15, it.lm.Handle()); GL.Set(cur["uLmT"], it.lt); } else if (it.sh is not null) { GL.Set(cur["uGi"], 3); GL.Set(cur["uSh"], it.sh); GL.Set(cur["uLmT"], default(Vector4)); } else { GL.Set(cur["uGi"], 0); GL.Set(cur["uLmT"], default(Vector4)); } }
     /// Whether any open scene has baked light.
     internal static bool baked; static int bakeSerial, bakeHash; static void Baked() { int h = 17; baked = false; foreach (var s in SceneManager.loaded) if (s.render.lightingData is { } d && d != null) { baked = true; h = h * 31 + d.GetInstanceID() + s.GetHashCode(); } if (h != bakeHash) { bakeHash = h; bakeSerial++; } } public static void ForgetBaked() => bakeHash = 0;
-    static void Setup(in Item it) { var m = it.mat; UseProbe(it.probe); Gi(it); if (m.customShader is { } cs && !ReferenceEquals(cur, lit)) { moves |= cs.animated; GL.Enable(GL.CULL, !m.doubleSided); GL.CullFace(it.flip == 1 ? 0x405 : 0x404); if (m.surface == SurfaceType.Additive) GL.BlendAdd(); else GL.BlendAlpha(); GL.Set(cur["uFlags"], (cs.unlit ? 4 : 0) | (m.doubleSided ? 8 : 0) | (it.receive ? 16 : 0)); GL.Set(cur["uMode"], (int)m.surface); GL.Set(cur["uPbr"], new Vector4(m.metallic, m.smoothness, m.cutoff, m.normalScale)); GL.Set(cur["uST"], new Vector4(m.tiling.x, m.tiling.y, m.offset.x, m.offset.y)); cs.Feed(cur, m); return; } GL.Enable(GL.CULL, !m.doubleSided); GL.CullFace(it.flip == 1 ? 0x405 : 0x404); if (m.surface == SurfaceType.Additive) GL.BlendAdd(); else GL.BlendAlpha(); int f = (m.normalMap != null ? 1 : 0) | (m.emissionMap != null ? 2 : 0) | (m.shader == MaterialShader.Unlit ? 4 : 0) | (m.doubleSided ? 8 : 0) | (it.receive ? 16 : 0) | (m.occlusionMap != null ? 32 : 0) | (m.maskMap != null ? 64 : 0); GL.Set(cur["uFlags"], f); GL.Set(cur["uMode"], (int)m.surface); GL.Set(cur["uColor"], m.color.linear); GL.Set(cur["uPbr"], new Vector4(m.metallic, m.smoothness, m.cutoff, m.normalScale)); var e = m.emission.linear * m.emissionIntensity; GL.Set(cur["uEmit"], e); GL.Set(cur["uST"], new Vector4(m.tiling.x, m.tiling.y, m.offset.x, m.offset.y)); Texture(0, m.mainTexture, Texture2D.whiteTexture); if ((f & 1) != 0) Texture(1, m.normalMap, Texture2D.flatNormal); if ((f & 64) != 0) Texture(6, m.maskMap, Texture2D.whiteTexture); if ((f & 32) != 0) Texture(2, m.occlusionMap, Texture2D.whiteTexture); if ((f & 2) != 0) Texture(3, m.emissionMap, Texture2D.whiteTexture); }
+    private static void Setup(in Item it)
+{
+    Material mat = it.mat;
+    UseProbe(it.probe);
+    Gi(in it);
+    UseLights(it.lkey);
+    int num = (((it.lkey & 0x1000000000000000L) != 0L) ? 128 : 0);
+    GL.Set(cur["uSsr"], ssr ? 1 : 0);
+    GL.Set(cur["uCoat"], new Vector4(mat.clearCoat, mat.clearCoatSmoothness, Mathf.Clamp(mat.anisotropy, -0.95f, 0.95f), mat.subsurface));
+    if (mat.subsurface > 0f)
+    {
+        GL.Set(cur["uSss"], mat.subsurfaceColor.linear);
+    }
+    Shader customShader = mat.customShader;
+    if ((object)customShader != null && cur != lit)
+    {
+        moves |= customShader.animated;
+        GL.Enable(2884, !mat.doubleSided);
+        GL.CullFace((it.flip == 1 != mat.backFacesOnly) ? 1029 : 1028);
+        Mix_(mat);
+        GL.Set(cur["uFlags"], num | (customShader.unlit ? 4 : 0) | (mat.doubleSided ? 8 : 0) | (it.receive ? 16 : 0));
+        GL.Set(cur["uMode"], (int)mat.surface);
+        GL.Set(cur["uPbr"], new Vector4(mat.metallic, mat.smoothness, mat.cutoff, mat.normalScale));
+        GL.Set(cur["uST"], new Vector4(mat.tiling.x, mat.tiling.y, mat.offset.x, mat.offset.y));
+        customShader.Feed(cur, mat);
+        return;
+    }
+    GL.Enable(2884, !mat.doubleSided);
+    GL.CullFace((it.flip == 1 != mat.backFacesOnly) ? 1029 : 1028);
+    Mix_(mat);
+    int num2 = (int)(((mat.normalMap != null) ? 1u : 0u) | (uint)((mat.emissionMap != null) ? 2 : 0) | (uint)((mat.shader == MaterialShader.Unlit) ? 4 : 0) | (uint)((mat.doubleSided || mat.backFacesOnly) ? 8 : 0) | (uint)((it.receive && mat.receiveShadows) ? 16 : 0) | (uint)num | (uint)((mat.heightMap != null) ? 256 : 0) | (uint)((mat.detailAlbedoMap != null) ? 512 : 0) | (uint)((mat.detailNormalMap != null) ? 1024 : 0) | (uint)((mat.occlusionMap != null) ? 32 : 0)) | ((mat.maskMap != null) ? 64 : 0);
+    GL.Set(cur["uFlags"], num2);
+    GL.Set(cur["uMode"], (int)mat.surface);
+    GL.Set(cur["uColor"], mat.color.linear);
+    GL.Set(cur["uPbr"], new Vector4(mat.metallic, mat.smoothness, mat.cutoff, mat.normalScale));
+    Color v = mat.emission.linear * mat.emissionIntensity;
+    GL.Set(cur["uEmit"], v);
+    GL.Set(cur["uST"], new Vector4(mat.tiling.x, mat.tiling.y, mat.offset.x, mat.offset.y));
+    Texture(0, mat.mainTexture, Texture2D.whiteTexture);
+    if ((num2 & 0x700) != 0)
+    {
+        GL.Set(cur["uDetP"], new Vector4(mat.detailTiling.x, mat.detailTiling.y, mat.detailNormalScale, mat.heightScale));
+        GL.Set(cur["uHgt"], 17);
+        GL.Set(cur["uDet"], 18);
+        GL.Set(cur["uDetN"], 19);
+        if ((num2 & 0x100) != 0)
+        {
+            Texture(17, mat.heightMap, Texture2D.grayTexture);
+        }
+        if ((num2 & 0x200) != 0)
+        {
+            Texture(18, mat.detailAlbedoMap, Texture2D.grayTexture);
+        }
+        if ((num2 & 0x400) != 0)
+        {
+            Texture(19, mat.detailNormalMap, Texture2D.flatNormal);
+        }
+    }
+    if ((num2 & 1) != 0)
+    {
+        Texture(1, mat.normalMap, Texture2D.flatNormal);
+    }
+    if ((num2 & 0x40) != 0)
+    {
+        Texture(6, mat.maskMap, Texture2D.whiteTexture);
+    }
+    if ((num2 & 0x20) != 0)
+    {
+        Texture(2, mat.occlusionMap, Texture2D.whiteTexture);
+    }
+    if ((num2 & 2) != 0)
+    {
+        Texture(3, mat.emissionMap, Texture2D.whiteTexture);
+    }
+}
     static int ShadowTexture() { int want = QualitySettings.shadowResolution; if (shadowSize == want) return shadowTex; if (shadowSize != 0) { GL.DelTexture(shadowTex); GL.DelFbo(shadowFbo); } shadowSize = want; (shadowTex, shadowFbo) = DepthPicture(want, 4); return shadowTex; }
     static (int, int) DepthPicture(int size, int unit) { int t = GL.NewTexture(); GL.BindTexture(unit, t); GL.TexImage(0, GL.DEPTH24, size, size, GL.DEPTH_COMP, GL.UINT, default); GL.TexParam(0x2801, 0x2601); GL.TexParam(0x2800, 0x2601); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); GL.TexParam(0x884C, 0x884E); GL.TexParam(0x884D, 0x203); int f = GL.NewFbo(); GL.BindFbo(f); GL.FboTexture(GL.DEPTH_ATT, t); GL.NoColor(); GL.Clear(Color.black, false); return (t, f); }
     static bool DepthState(int size) { GL.Enable(GL.SCISSOR, false); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Viewport(0, 0, size, size); GL.Clear(Color.black, false); if (!depth.Use()) return false; GL.Set(depth["uTex"], 0); GL.Set(depth["uBones"], 5); GL.BindTexture(5, BoneTex()); GL.Enable(GL.POLY_OFFSET); GL.PolygonOffset(1.5f, 2); GL.Enable(GL.CULL, false); casters.Sort(static (a, b) => { int c = a.bone.CompareTo(b.bone); if (c != 0) return c; c = a.mesh.GetInstanceID().CompareTo(b.mesh.GetInstanceID()); if (c != 0) return c; c = a.sub.CompareTo(b.sub); return c != 0 ? c : a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); }); return true; }
     static void Cast(in Matrix4x4 m) { GL.Set(depth["uVP"], m); Frustum(m);
             for (int i = 0; i < casters.Count;) { var it = casters[i]; batch.Clear(); int j = i; while (j < casters.Count && casters[j].mesh == it.mesh && casters[j].sub == it.sub && casters[j].mat == it.mat && casters[j].bone == it.bone && (it.bone < 0 || j == i) && batch.Count < 1023) { if (Inside(casters[j].b)) batch.Add(casters[j].m); j++; } i = j; if (batch.Count == 0 || !it.mesh.Bind()) continue; if (it.mat.customShader is { } cs && cs != null && cs.Caster(it.mat.surface == SurfaceType.Cutout) is { } dp && dp.Use()) { GL.Set(dp["uVP"], m); GL.Set(dp["uTime"], Clock()); GL.Set(dp["uBones"], 5); GL.Set(dp["uBone"], it.bone); GL.Set(dp["uPbr"], new Vector4(it.mat.metallic, it.mat.smoothness, it.mat.cutoff, it.mat.normalScale)); GL.Set(dp["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); cs.Feed(dp, it.mat); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.shadowBatches++; depth.Use(); continue; } GL.Set(depth["uBone"], it.bone); bool cut = it.mat.surface == SurfaceType.Cutout; GL.Set(depth["uCut"], cut ? new Vector2(it.mat.cutoff, it.mat.color.a) : Vector2.zero); GL.Set(depth["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); if (cut) Texture(0, it.mat.mainTexture, Texture2D.whiteTexture); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.shadowBatches++; } }
-    static void Shadows(Light sun, in View v, in Matrix4x4 vp) {
-        ShadowTexture(); cascades = Mathf.Clamp(QualitySettings.shadowCascades, 1, 4); float dist = Mathf.Min(QualitySettings.shadowDistance, v.far), near = v.near; int grid = cascades == 1 ? 1 : 2, tile = shadowSize / grid; Span<float> ends = stackalloc float[4]; for (int i = 0; i < 4; i++) { float t = (i + 1f) / cascades; ends[i] = i >= cascades - 1 ? dist : Mathf.Lerp(near + (dist - near) * t, near * MathF.Pow(dist / Mathf.Max(near, .05f), t), .75f); } split = new(ends[0], ends[1], ends[2], dist); var inv = vp.inverse; var c0 = new Vector3[4]; var c1 = new Vector3[4]; for (int i = 0; i < 4; i++) { float sx = (i & 1) * 2 - 1, sy = (i & 2) - 1; c0[i] = inv.MultiplyPoint(new(sx, sy, -1)); c1[i] = inv.MultiplyPoint(new(sx, sy, 1)); }
-        var rot = sun.transform.rotation; var toLight = Matrix4x4.Rotate(Quaternion.Inverse(rot)); GL.BindFbo(shadowFbo); if (!DepthState(shadowSize)) { cascades = 0; return; } float start = near; Span<Vector3> pts = stackalloc Vector3[8];
-        for (int k = 0; k < cascades; k++) { Vector3 mid = default; for (int i = 0; i < 4; i++) { var d = c1[i] - c0[i]; float len = v.far - v.near; pts[i] = c0[i] + d * ((start - v.near) / len); pts[i + 4] = c0[i] + d * ((ends[k] - v.near) / len); mid += pts[i] + pts[i + 4]; } mid /= 8; float rad = 0; foreach (var p in pts) rad = Mathf.Max(rad, (p - mid).magnitude); rad = MathF.Ceiling(rad * 8) / 8; float texel = rad * 2 / tile; var lc0 = toLight.MultiplyPoint3x4(mid); lc0.x = MathF.Floor(lc0.x / texel) * texel; lc0.y = MathF.Floor(lc0.y / texel) * texel; var lv = Matrix4x4.Scale(new(1, 1, -1)) * Matrix4x4.Translate(-lc0) * toLight; float back = rad + 100; sm[k] = Matrix4x4.Ortho(-rad, rad, -rad, rad, -back, rad) * lv; int tx = k % grid, ty = k / grid; srect[k] = new((float)tx / grid, (float)ty / grid, 1f / grid, texel * 1.5f); GL.Viewport(tx * tile, ty * tile, tile, tile); Cast(sm[k]); start = ends[k]; }
-
-        GL.Enable(GL.POLY_OFFSET, false); }
+    private static void Shadows(Light sun, in View v, in Matrix4x4 vp)
+{
+    ShadowTexture();
+    cascades = Mathf.Clamp(QualitySettings.shadowCascades, 1, 4);
+    float num = Mathf.Min(QualitySettings.shadowDistance, v.far);
+    float near = v.near;
+    int num2 = ((cascades == 1) ? 1 : 2);
+    int num3 = shadowSize / num2;
+    Span<float> span = stackalloc float[4];
+    for (int i = 0; i < 4; i++)
+    {
+        float num4 = ((float)i + 1f) / (float)cascades;
+        span[i] = ((i >= cascades - 1) ? num : Mathf.Lerp(near + (num - near) * num4, near * MathF.Pow(num / Mathf.Max(near, 0.05f), num4), 0.75f));
+    }
+    split = new Vector4(span[0], span[1], span[2], num);
+    Matrix4x4 inverse = vp.inverse;
+    Vector3[] array = new Vector3[4];
+    Vector3[] array2 = new Vector3[4];
+    for (int j = 0; j < 4; j++)
+    {
+        float x = (j & 1) * 2 - 1;
+        float y = (j & 2) - 1;
+        array[j] = inverse.MultiplyPoint(new Vector3(x, y, -1f));
+        array2[j] = inverse.MultiplyPoint(new Vector3(x, y, 1f));
+    }
+    Matrix4x4 b = Matrix4x4.Rotate(Quaternion.Inverse(sun.transform.rotation));
+    GL.BindFbo(shadowFbo);
+    if (!DepthState(shadowSize))
+    {
+        cascades = 0;
+        return;
+    }
+    GL.PolygonOffset(1.5f * sun.shadowBias / 0.05f, 2f * sun.shadowBias / 0.05f);
+    float num5 = near;
+    Span<Vector3> span2 = stackalloc Vector3[8];
+    for (int k = 0; k < cascades; k++)
+    {
+        Vector3 vector = default;
+        for (int l = 0; l < 4; l++)
+        {
+            Vector3 vector2 = array2[l] - array[l];
+            float num6 = v.far - v.near;
+            span2[l] = array[l] + vector2 * ((num5 - v.near) / num6);
+            span2[l + 4] = array[l] + vector2 * ((span[k] - v.near) / num6);
+            vector += span2[l] + span2[l + 4];
+        }
+        vector /= 8f;
+        float num7 = 0f;
+        Span<Vector3> span3 = span2;
+        for (int m = 0; m < span3.Length; m++)
+        {
+            Vector3 vector3 = span3[m];
+            num7 = Mathf.Max(num7, (vector3 - vector).magnitude);
+        }
+        num7 = MathF.Ceiling(num7 * 8f) / 8f;
+        float num8 = num7 * 2f / (float)num3;
+        Vector3 vector4 = b.MultiplyPoint3x4(vector);
+        vector4.x = MathF.Floor(vector4.x / num8) * num8;
+        vector4.y = MathF.Floor(vector4.y / num8) * num8;
+        Matrix4x4 b2 = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) * Matrix4x4.Translate(-vector4) * b;
+        float num9 = num7 + 100f;
+        sm[k] = Matrix4x4.Ortho(0f - num7, num7, 0f - num7, num7, 0f - num9, num7) * b2;
+        int num10 = k % num2;
+        int num11 = k / num2;
+        srect[k] = new Vector4((float)num10 / (float)num2, (float)num11 / (float)num2, 1f / (float)num2, num8 * 1.5f * sun.shadowNormalBias / 0.4f);
+        GL.Viewport(num10 * num3, num11 * num3, num3, num3);
+        Cast(in sm[k]);
+        num5 = span[k];
+    }
+    GL.Enable(32823, on: false);
+}
     static void Grid(in View v, in Matrix4x4 vp) { if (!grid.Use()) return; float hgt = MathF.Max(MathF.Abs(v.eye.y), .5f), step = MathF.Pow(10, MathF.Floor(MathF.Log10(hgt / 1.5f))); step = Mathf.Max(step, .1f); GL.Enable(GL.CULL, false); GL.Set(grid["uVP"], vp); GL.Set(grid["uEye"], v.eye); GL.Set(grid["uStep"], step); var q = Mesh.Builtin(PrimitiveType.Plane); if (!q.Bind()) return; batch.Clear(); batch.Add(Matrix4x4.TRS(new(v.eye.x, 0, v.eye.z), Quaternion.identity, Vector3.one * step * 24)); Instances(batch); q.Draw(0, 1); }
     static void Wires(in Matrix4x4 vp) { if (!wire.Use()) return; GL.Set(wire["uVP"], vp); GL.Set(wire["uBones"], 5); GL.BindTexture(5, BoneTex()); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.DepthMask(false); GL.Enable(GL.BLEND); GL.BlendAlpha(); foreach (var it in items) { if (it.mesh is null || it.decal is not null || it.fx is not null || it.Flat || it.canvas is not null || it.flow is not null || !it.mesh.Bind()) continue; batch.Clear(); batch.Add(it.m); GL.Set(wire["uBone"], it.bone); Instances(batch); it.mesh.DrawWires(it.sub); } GL.BindVao(0); GL.DepthMask(true); }
     static void Lines(List<Gizmos.V> l, in Matrix4x4 vp) { if (l.Count == 0 || !line.Use()) return; GL.Set(line["uVP"], vp); GL.BindVao(lineVao); GL.BindBuffer(GL.ARRAY, lineVbo); GL.Data<Gizmos.V>(GL.ARRAY, CollectionsMarshal.AsSpan(l), GL.STREAM); GL.Attrib(0, 3, GL.FLOAT, false, 28, 0); GL.Attrib(4, 4, GL.FLOAT, false, 28, 12); GL.DrawArrays(GL.LINES, 0, l.Count); }
     static void DebugLines(in Matrix4x4 vp) { if (Debug.lines.Count == 0) return; var c = Gizmos.color; var m = Gizmos.matrix; bool o = Gizmos.onTop; Gizmos.matrix = Matrix4x4.identity; Gizmos.onTop = false; foreach (var (a, b, col, _) in Debug.lines) { Gizmos.color = col; Gizmos.DrawLine(a, b); } Gizmos.color = c; Gizmos.matrix = m; Gizmos.onTop = o; }
     static void Overlays(in Matrix4x4 vp) { GL.Enable(GL.CULL, false); if (Gizmos.sheets.Count > 0 && solid.Use()) { GL.Set(solid["uVP"], vp); GL.Enable(GL.BLEND); GL.BlendAlpha(); GL.DepthMask(false); foreach (var (m, c) in Gizmos.sheets) if (m.Bind()) { batch.Clear(); batch.Add(Matrix4x4.identity); GL.Set(solid["uColor"], c); Instances(batch); m.Draw(0, 1); } GL.DepthMask(true); } Lines(Gizmos.lines, vp); GL.Enable(GL.DEPTH_TEST, false); Lines(Gizmos.overlay, vp); if (Gizmos.solids.Count > 0 && solid.Use()) { GL.Set(solid["uVP"], vp); GL.Enable(GL.CULL); GL.CullFace(0x404); foreach (var (m, t, c, _) in Gizmos.solids) if (m.Bind()) { batch.Clear(); batch.Add(t); GL.Set(solid["uColor"], c); GL.Enable(GL.CULL, m != Mesh.Builtin(PrimitiveType.Quad)); Instances(batch); m.Draw(0, 1); } } GL.Enable(GL.DEPTH_TEST); }
-    public static View From(Camera c) => new() { view = c.worldToCameraMatrix, proj = c.projectionMatrix, eye = c.transform.position, forward = c.transform.forward, near = c.nearClipPlane, far = c.farClipPlane, ortho = c.orthographic, mask = c.cullingMask, clear = c.clearFlags, back = c.backgroundColor, cam = c, noPost = !c.renderPostProcessing, smooth = c.antialiasing == AntialiasingMode.FXAA && c.targetTexture == null };
+    public static View From(Camera c)
+{
+    View result = new View
+    {
+        view = c.worldToCameraMatrix,
+        proj = c.projectionMatrix,
+        eye = c.transform.position,
+        forward = c.transform.forward,
+        near = c.nearClipPlane,
+        far = c.farClipPlane,
+        ortho = c.orthographic,
+        mask = c.cullingMask,
+        clear = c.clearFlags,
+        back = c.backgroundColor,
+        cam = c,
+        noPost = !c.renderPostProcessing
+    };
+    AntialiasingMode antialiasing = c.antialiasing;
+    result.smooth = (antialiasing == AntialiasingMode.FXAA || antialiasing == AntialiasingMode.SMAA) && c.targetTexture == null;
+    return result;
+}
     /// The game picture: every camera, lowest depth first. Returns false when there is no camera to draw.
-    public static void NextFrame() => tick++; public static bool RenderGame(int fbo, int w, int h) { tick++; Screen.SetSize(w, h); Profiler.Begin("Interface"); Canvas.UpdateAll(); Profiler.End(); stats = default; var rs = SceneManager.current?.render ?? new(); bool any = false; foreach (var c in Camera.all.OrderBy(c => c.depth).ToArray()) { var r = c.pixelRect; Gizmos.Reset(); int f = fbo; if (c.targetTexture != null) f = c.targetTexture.Fbo(); else any = true; Render(From(c), rs, f, (int)r.x, (int)r.y, Math.Max(1, (int)r.width), Math.Max(1, (int)r.height)); } Overlay(fbo, w, h); Target.Tidy(); return any; }
+    public static void NextFrame()
+{
+    tick++;
+    CustomRenderTexture.PaintAll();
+} public static bool RenderGame(int fbo, int w, int h)
+{
+    tick++;
+    Screen.SetSize(w, h);
+    if (Runtime.isPlaying)
+    {
+        Application.BeforeRender();
+    }
+    CustomRenderTexture.PaintAll();
+    Profiler.Begin("Interface");
+    Canvas.UpdateAll();
+    Profiler.End();
+    stats = default;
+    SceneRender rs = SceneManager.current?.render ?? new SceneRender();
+    bool result = false;
+    Camera[] array = (from c in Camera.all.Concat(again.Where((Camera c) => !c.destroyed && !Camera.all.Contains(c)))
+        orderby c.depth
+        select c).ToArray();
+    again.Clear();
+    Camera[] array2 = array;
+    foreach (Camera camera in array2)
+    {
+        Rect pixelRect = camera.pixelRect;
+        Gizmos.Reset();
+        int num2 = fbo;
+        if (camera.targetTexture != null)
+        {
+            num2 = camera.targetTexture.Fbo();
+        }
+        else
+        {
+            result = true;
+        }
+        int num3 = Math.Max(1, (int)pixelRect.width);
+        int num4 = Math.Max(1, (int)pixelRect.height);
+        screen = (fbo: num2, w: camera.targetTexture?.width ?? w, h: camera.targetTexture?.height ?? h);
+        if (Runtime.isPlaying)
+        {
+            Before(camera);
+        }
+        foreach (PixelPerfectCamera item in PixelPerfectCamera.all)
+        {
+            if (item.enabled && (object)item.gameObject == camera.gameObject)
+            {
+                item.Fit(camera);
+                pixelRect = camera.pixelRect;
+                num3 = Math.Max(1, (int)pixelRect.width);
+                num4 = Math.Max(1, (int)pixelRect.height);
+                snapTo = ((item.gridSnapping != PixelPerfectCamera.GridSnapping.None) ? item : null);
+            }
+        }
+        View v = From(camera);
+        if (camera.antialiasing == AntialiasingMode.TAA)
+        {
+            v.still = v.proj;
+            v.frame = tick;
+            int i = tick % 8 + 1;
+            v.shift = new Vector2(H(i, 2) / (float)num3, H(i, 3) / (float)num4);
+            v.proj = Matrix4x4.Translate(new Vector3(v.shift.x * 2f, v.shift.y * 2f, 0f)) * v.proj;
+        }
+        Render(in v, rs, num2, (int)pixelRect.x, (int)pixelRect.y, num3, num4);
+        if (Runtime.isPlaying)
+        {
+            Filters(camera, num2, (int)pixelRect.x, (int)pixelRect.y, num3, num4);
+            After(camera);
+            GL.BindFbo(fbo);
+        }
+        snapTo = null;
+    }
+    screen = default;
+    Overlay(fbo, w, h);
+    Target.Tidy();
+    RenderTexture.Tidy();
+    Action action = afterFrame;
+    if (action != null)
+    {
+        afterFrame = null;
+        action();
+        GL.BindFbo(fbo);
+    }
+    return result;
+    static float H(int num7, int b)
+    {
+        float num5 = 1f;
+        float num6 = 0f;
+        while (num7 > 0)
+        {
+            num5 /= (float)b;
+            num6 += num5 * (float)(num7 % b);
+            num7 /= b;
+        }
+        return num6 - 0.5f;
+    }
+}
+
+    internal static Action afterFrame;
+
+    private static readonly ShaderProgram copyP = new ShaderProgram("Copy", "out vec2 u; uniform vec4 uST; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); u = p * uST.xy + uST.zw; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }", "in vec2 u; out vec4 o; uniform sampler2D uTex; uniform int uEnc; void main() { vec4 c = texture(uTex, u); if (uEnc == 1) c.rgb = mix(c.rgb * 12.92, 1.055 * pow(max(c.rgb, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c.rgb)); o = c; }");
+
+    internal static (int fbo, int w, int h) screen;
+
+    private static readonly List<DecalProjector> slides = new List<DecalProjector>();
+
+    private static readonly ShaderProgram lampP = new ShaderProgram("Light 2D", "layout(location=0) in vec3 aPos; layout(location=3) in vec2 aUv; layout(location=4) in vec4 aCol; uniform mat4 uVP; out vec2 vUv; out float vK; void main() { vUv = aUv; vK = aCol.a; gl_Position = uVP * vec4(aPos, 1.0); }", "in vec2 vUv; in float vK; out vec4 o; uniform sampler2D uTex; uniform vec4 uC, uP, uQ; uniform int uKind; void main() { float k = 1.0; vec3 c = uC.rgb; if (uKind == 0) { float d = length(vUv); k = clamp((uP.y - d) / max(uP.y - uP.x, 1e-4), 0.0, 1.0); float a = abs(atan(vUv.x, vUv.y)) * 57.29578 * 2.0; k *= uQ.y >= 359.9 ? 1.0 : clamp((uQ.y - a) / max(uQ.y - uQ.x, 1e-3), 0.0, 1.0); k = mix(k, k * k * (3.0 - 2.0 * k), 0.5); k = pow(k, 0.5 + uC.a * 2.0); } else if (uKind == 1) k = pow(vK, 0.5 + uC.a * 2.0); else if (uKind == 2) { vec4 t = texture(uTex, vUv); c *= t.rgb; k = t.a; } else { o = vec4(0.0, 0.0, 0.0, uC.a); return; } o = vec4(c * k * uP.w, uQ.z > 0.5 ? k : 0.0); }");
+
+    private static bool lit2D;
+
+    private static readonly Dictionary<int, int> layerMap = new Dictionary<int, int>();
+
+    private static readonly List<(int tex, float x)> maps2 = new List<(int, float)>();
+
+    private static int[] mapTex = new int[4];
+
+    private static Vector4 mapAt;
+
+    private static readonly List<Vector2> tv = new List<Vector2>();
+
+    private static readonly List<Vector2> tu = new List<Vector2>();
+
+    private static readonly List<Color> tc = new List<Color>();
+
+    private static readonly List<int> ti = new List<int>();
+
+    internal static readonly List<Camera> again = new List<Camera>();
+
+    private const string SkyFs = "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec2 v; out vec4 o; uniform mat4 uInv; uniform vec3 uEye; uniform vec4 uSunDir, uSunCol, uSkyP; uniform int uSkyM; uniform sampler2D uPan, uF0, uF1, uF2, uF3, uF4, uF5; vec3 six(vec3 d) { vec3 a = abs(d); if (a.z >= a.x && a.z >= a.y) { vec2 q = vec2(d.z > 0.0 ? d.x : -d.x, d.y) / a.z * 0.5 + 0.5; return d.z > 0.0 ? textureLod(uF0, q, 0.0).rgb : textureLod(uF1, q, 0.0).rgb; } if (a.x >= a.y) { vec2 q = vec2(d.x > 0.0 ? -d.z : d.z, d.y) / a.x * 0.5 + 0.5; return d.x < 0.0 ? textureLod(uF2, q, 0.0).rgb : textureLod(uF3, q, 0.0).rgb; } vec2 q = vec2(d.x, d.y > 0.0 ? -d.z : d.z) / a.y * 0.5 + 0.5; return d.y > 0.0 ? textureLod(uF4, q, 0.0).rgb : textureLod(uF5, q, 0.0).rgb; } void main() { vec4 p = uInv * vec4(v, 1.0, 1.0); vec3 d = normalize(p.xyz / p.w - uEye); if (uSkyM > 0) { float r = uSkyP.w; vec3 e = vec3(cos(r) * d.x - sin(r) * d.z, d.y, sin(r) * d.x + cos(r) * d.z); vec3 c = uSkyM == 1 ? textureLod(uPan, vec2(atan(e.x, e.z) / 6.2831853 + 0.5, asin(clamp(e.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).rgb : six(e); o = vec4(tone(c * uSkyP.rgb), 1.0); return; } vec3 c = sky(d); float s = max(dot(d, uSunDir.xyz), 0.0); c += uSunCol.rgb * (smoothstep(0.9994, 0.9998, s) * 4.0 + pow(s, 300.0) * 0.25) * step(0.0, uSunDir.w - 0.5); o = vec4(tone(c), 1.0); }";
+
+    private const string PlainSurface = "uniform sampler2D uHgt, uDet, uDetN; uniform vec4 uDetP; void surface(inout Surf s, vec3 gn) { vec2 U = vUv; if ((uFlags & 256) != 0) { vec3 V = normalize(uEye - vPos); vec3 q = vec3(dot(V, normalize(vTan)), dot(V, normalize(vBit)), abs(dot(V, gn))); U += (texture(uHgt, vUv).g - 0.5) * uDetP.w * q.xy / (q.z + 0.42); } vec4 c = texture(uTex, U) * uColor * vCol; if ((uFlags & 512) != 0) c.rgb = min(c.rgb * texture(uDet, vUv * uDetP.xy).rgb * 4.5947938, vec3(1.0)); s.albedo = c.rgb; s.alpha = c.a; s.emission = uEmit.rgb * ((uFlags & 2) != 0 ? texture(uEmitTex, U).rgb : vec3(1.0)); if ((uFlags & 4) != 0) return; if ((uFlags & 1) != 0) { s.normal = texture(uNorm, U).xyz * 2.0 - 1.0; s.normal.xy *= uPbr.w; s.bumped = true; } if ((uFlags & 1024) != 0) { vec3 dn = texture(uDetN, vUv * uDetP.xy).xyz * 2.0 - 1.0; dn.xy *= uDetP.z; s.normal = normalize(vec3(s.normal.xy + dn.xy, s.normal.z * dn.z)); s.bumped = true; } float rg = 1.0 - uPbr.y; s.metallic = uPbr.x; if ((uFlags & 64) != 0) { vec4 mk = texture(uMask, U); rg *= mk.g; s.metallic *= mk.b; } s.smoothness = 1.0 - rg; if ((uFlags & 32) != 0) s.occlusion = texture(uOcc, U).r; }";
+
+    private static readonly ShaderProgram skyP = new ShaderProgram("Sky", "out vec2 v; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v = p * 2.0 - 1.0; gl_Position = vec4(v, 1.0, 1.0); }", "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec2 v; out vec4 o; uniform mat4 uInv; uniform vec3 uEye; uniform vec4 uSunDir, uSunCol, uSkyP; uniform int uSkyM; uniform sampler2D uPan, uF0, uF1, uF2, uF3, uF4, uF5; vec3 six(vec3 d) { vec3 a = abs(d); if (a.z >= a.x && a.z >= a.y) { vec2 q = vec2(d.z > 0.0 ? d.x : -d.x, d.y) / a.z * 0.5 + 0.5; return d.z > 0.0 ? textureLod(uF0, q, 0.0).rgb : textureLod(uF1, q, 0.0).rgb; } if (a.x >= a.y) { vec2 q = vec2(d.x > 0.0 ? -d.z : d.z, d.y) / a.x * 0.5 + 0.5; return d.x < 0.0 ? textureLod(uF2, q, 0.0).rgb : textureLod(uF3, q, 0.0).rgb; } vec2 q = vec2(d.x, d.y > 0.0 ? -d.z : d.z) / a.y * 0.5 + 0.5; return d.y > 0.0 ? textureLod(uF4, q, 0.0).rgb : textureLod(uF5, q, 0.0).rgb; } void main() { vec4 p = uInv * vec4(v, 1.0, 1.0); vec3 d = normalize(p.xyz / p.w - uEye); if (uSkyM > 0) { float r = uSkyP.w; vec3 e = vec3(cos(r) * d.x - sin(r) * d.z, d.y, sin(r) * d.x + cos(r) * d.z); vec3 c = uSkyM == 1 ? textureLod(uPan, vec2(atan(e.x, e.z) / 6.2831853 + 0.5, asin(clamp(e.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).rgb : six(e); o = vec4(tone(c * uSkyP.rgb), 1.0); return; } vec3 c = sky(d); float s = max(dot(d, uSunDir.xyz), 0.0); c += uSunCol.rgb * (smoothstep(0.9994, 0.9998, s) * 4.0 + pow(s, 300.0) * 0.25) * step(0.0, uSunDir.w - 0.5); o = vec4(tone(c), 1.0); }");
+
+    private const int Most = 32;
+
+    private static readonly Vector4[] table = new Vector4[320];
+
+    internal static Vector3? eyeNow;
+
+    private static int tableTex;
+
+    private static int tableEpoch;
+
+    private static bool special;
+
+    private static bool ssr;
+
+    private static long lightsOn;
+
+    private static int litNow;
+
+    internal static PixelPerfectCamera snapTo;
+
+    internal static void ForgetSky()
+    {
+        if (skyEnv != null)
+        {
+            skyEnv.key = 0;
+        }
+    }
+
+    private static void Plain(int w, int h)
+    {
+        GL.Viewport(0, 0, w, h);
+        GL.Enable(3089, on: false);
+        GL.Enable(2929, on: false);
+        GL.Enable(3042, on: false);
+        GL.Enable(2884, on: false);
+        GL.DepthMask(on: false);
+    }
+
+    private static void Flat(Matrix4x4 vp, Vector3 eye, Action draw)
+    {
+        Prepare();
+        ShadowTexture();
+        float num = exposure;
+        Action<ShaderProgram> action = begin;
+        int num2 = cascades;
+        exposure = -1f;
+        cascades = 0;
+        chosen.Clear();
+        serial++;
+        SceneRender rs = new SceneRender
+        {
+            ambientIntensity = 1f
+        };
+        begin = (ShaderProgram p) =>
+        {
+            cur = p;
+            Env(p, rs);
+            GL.Set(p["uTime"], Clock());
+            GL.Set(p["uShow"], 0);
+            GL.Set(p["uFog"], default(Vector4));
+            GL.Set(p["uVP"], in vp);
+            GL.Set(p["uEye"], eye);
+            GL.Set(p["uFwd"], Vector3.forward);
+            GL.Set(p["uSunDir"], default(Vector4));
+            GL.Set(p["uSunCol"], default(Color));
+            GL.Set(p["uSInfo"], default(Vector4));
+            GL.Set(p["uTex"], 0);
+            GL.Set(p["uNorm"], 1);
+            GL.Set(p["uOcc"], 2);
+            GL.Set(p["uEmitTex"], 3);
+            GL.Set(p["uMask"], 6);
+            GL.Set(p["uShadow"], 4);
+            GL.Set(p["uBones"], 5);
+            GL.BindTexture(5, BoneTex());
+            GL.BindTexture(4, ShadowTexture());
+            LightUniforms();
+            probeOn = null;
+            giOn = noProbe;
+            GL.Set(p["uLm"], 15);
+            GL.Set(p["uCkN"], 0);
+            SkyMaps(rs);
+        };
+        cur = null;
+        try
+        {
+            draw();
+        }
+        finally
+        {
+            exposure = num;
+            begin = action;
+            cascades = num2;
+            cur = null;
+            serial++;
+            GL.BindVao(0);
+            GL.Use(0);
+            GL.DepthMask(on: true);
+            GL.Enable(3042, on: false);
+            GL.Enable(2884, on: false);
+            GL.Enable(2929, on: false);
+            GL.BindTexture(0, 0);
+        }
+    }
+
+    private static void One(Mesh mesh, int sub, Matrix4x4 m, Material mat)
+    {
+        if (!(mesh == null) && Choose(mat) && mesh.Bind())
+        {
+            Item it = new Item
+            {
+                mesh = mesh,
+                sub = sub,
+                mat = mat,
+                m = m,
+                bone = -1
+            };
+            Setup(in it);
+            GL.Set(cur["uBone"], -1);
+            batch.Clear();
+            batch.Add(m);
+            Instances(batch);
+            mesh.Draw(sub, 1);
+            stats.batches++;
+            stats.instances++;
+        }
+    }
+
+    internal static void Copy(Texture src, RenderTexture dst, Material mat, Vector4 st)
+    {
+        if (GL.epoch == 0)
+        {
+            return;
+        }
+        if (dst == null)
+        {
+            Screen_(src, mat);
+            return;
+        }
+        Prepare();
+        if (src == null)
+        {
+            src = Texture2D.whiteTexture;
+        }
+        RenderTexture renderTexture = null;
+        int fbo = dst.Fbo();
+        if ((mat != null && !(src is RenderTexture)) || (object)src == dst)
+        {
+            renderTexture = RenderTexture.GetTemporary(src.width, src.height);
+            Copy(src, renderTexture, null, new Vector4(1f, 1f, 0f));
+            src = renderTexture;
+        }
+        int t = src.Handle();
+        GL.BindFbo(fbo);
+        Plain(dst.width, dst.height);
+        if (mat == null)
+        {
+            if (copyP.Use())
+            {
+                GL.BindVao(emptyVao);
+                GL.BindTexture(0, t);
+                GL.Set(copyP["uTex"], 0);
+                GL.Set(copyP["uST"], st);
+                GL.Set(copyP["uEnc"], (src is Texture2D texture2D && !texture2D.isLinear) ? 1 : 0);
+                GL.DrawArrays(4, 0, 3);
+                GL.Use(0);
+                GL.BindVao(0);
+            }
+        }
+        else
+        {
+            Material m = mat.Twin(null);
+            m.mainTexture = src;
+            m.SetTexture("_MainTex", src);
+            m.SetTexture("_BaseMap", src);
+            m.doubleSided = true;
+            m.surface = SurfaceType.Opaque;
+            Flat(Matrix4x4.Ortho(-0.5f, 0.5f, -0.5f, 0.5f, -1f, 1f), new Vector3(0f, 0f, -10f), () =>
+            {
+                GL.BindFbo(fbo);
+                Plain(dst.width, dst.height);
+                One(Mesh.Builtin(PrimitiveType.Quad), 0, Matrix4x4.identity, m);
+            });
+        }
+        GL.BindFbo(0);
+        if (renderTexture != null)
+        {
+            RenderTexture.ReleaseTemporary(renderTexture);
+        }
+    }
+
+    private static void Screen_(Texture src, Material mat)
+    {
+        if (screen.w <= 0)
+        {
+            Debug.LogWarning("Graphics.Blit to the screen only works while a camera draws.");
+            return;
+        }
+        RenderTexture temporary = RenderTexture.GetTemporary(screen.w, screen.h);
+        Copy(src, temporary, mat, new Vector4(1f, 1f, 0f));
+        GL.BindFbo(temporary.Fbo(), 36008);
+        GL.BindFbo(screen.fbo, 36009);
+        GL.Enable(3089, on: false);
+        GL.Blit(screen.w, screen.h);
+        GL.BindFbo(screen.fbo);
+        RenderTexture.ReleaseTemporary(temporary);
+    }
+
+    internal static byte[] Shoot(int w, int h)
+    {
+        if (GL.epoch == 0)
+        {
+            return new byte[w * h * 4];
+        }
+        Target target = Target.Get("shoot", w, h, 32856, 1, z: true);
+        FrameStats frameStats = stats;
+        int width = Screen.width;
+        int height = Screen.height;
+        RenderGame(target.fbo, w, h);
+        Screen.SetSize(width, height);
+        stats = frameStats;
+        GL.BindFbo(target.fbo);
+        byte[] array = GL.ReadPixels(0, 0, w, h);
+        for (int i = 3; i < array.Length; i += 4)
+        {
+            array[i] = byte.MaxValue;
+        }
+        GL.BindFbo(0);
+        return array;
+    }
+
+    internal static byte[] Read(int x, int y, int w, int h)
+    {
+        RenderTexture active = RenderTexture.active;
+        if ((object)active != null && active != null)
+        {
+            GL.BindFbo(active.Fbo());
+            byte[] result = GL.ReadPixels(x, y, w, h);
+            GL.BindFbo(0);
+            return result;
+        }
+        int width = Screen.width;
+        byte[] src = Shoot(width, Screen.height);
+        byte[] array = new byte[w * h * 4];
+        for (int i = 0; i < h; i++)
+        {
+            if (y + i >= 0 && y + i < Screen.height && x >= 0 && x < width)
+            {
+                Buffer.BlockCopy(src, ((y + i) * width + x) * 4, array, i * w * 4, Math.Min(w, width - x) * 4);
+            }
+        }
+        return array;
+    }
+
+    private static void Shots(in View v)
+    {
+        if (v.only != null)
+        {
+            return;
+        }
+        foreach (Graphics.Shot shot in Graphics.shots)
+        {
+            Graphics.Shot current = shot;
+            if ((v.mask & (1 << current.layer)) != 0 && (!(current.cam != null) || (object)current.cam == v.cam) && !(current.mesh == null) && current.mesh.vertexCount != 0)
+            {
+                Bounds b = current.mesh.bounds.Transformed(in current.m);
+                Item item = new Item
+                {
+                    mesh = current.mesh,
+                    sub = current.sub,
+                    mat = current.mat,
+                    m = current.m,
+                    b = b,
+                    dist = Depth(in v, b.center),
+                    receive = current.receive,
+                    flip = (((current.m.determinant < 0f) ^ v.capture) ? 1 : 0),
+                    bone = -1
+                };
+                if (!current.only && Inside(in b))
+                {
+                    items.Add(item);
+                }
+                if (current.cast && current.mat.surface <= SurfaceType.Cutout)
+                {
+                    casters.Add(item);
+                }
+            }
+        }
+    }
+
+    private static void Buffers(in View v, CameraEvent at, int fbo, int x, int y, int w, int h)
+    {
+        if ((object)v.cam == null || v.cam.buffers == null || v.capture)
+        {
+            return;
+        }
+        bool flag = false;
+        foreach (var (cameraEvent, b) in v.cam.buffers)
+        {
+            if (cameraEvent == at)
+            {
+                Run(b, v.proj * v.view, w, h, fbo, x, y);
+                flag = true;
+            }
+        }
+        if (flag)
+        {
+            GL.BindFbo(fbo);
+            GL.Viewport(x, y, w, h);
+            GL.Enable(3089);
+            GL.Scissor(x, y, w, h);
+            GL.Enable(2929);
+            GL.DepthFunc(515);
+            GL.DepthMask(at < CameraEvent.BeforeForwardAlpha);
+            GL.Enable(3042, at >= CameraEvent.BeforeForwardAlpha);
+            GL.Enable(2884);
+            cur = null;
+            serial++;
+        }
+    }
+
+    private static void Run(CommandBuffer b, Matrix4x4 vp, int w, int h, int fbo, int x, int y)
+    {
+        CommandBuffer.Ctx ctx = new CommandBuffer.Ctx
+        {
+            vp = vp,
+            fbo = fbo,
+            x = x,
+            y = y,
+            w = w,
+            h = h,
+            home = (fbo, x, y, w, h)
+        };
+        cur = null;
+        foreach (Action<CommandBuffer.Ctx> item in b.todo)
+        {
+            try
+            {
+                item(ctx);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+        }
+        foreach (RenderTexture value in ctx.temps.Values)
+        {
+            RenderTexture.ReleaseTemporary(value);
+        }
+        cur = null;
+    }
+
+    internal static void Execute(CommandBuffer b)
+    {
+        if (GL.epoch != 0)
+        {
+            Flat(Matrix4x4.identity, default, () =>
+            {
+                Run(b, Matrix4x4.identity, RenderTexture.active?.width ?? Math.Max(1, screen.w), RenderTexture.active?.height ?? Math.Max(1, screen.h), RenderTexture.active?.Fbo() ?? screen.fbo, 0, 0);
+            });
+            GL.BindFbo(0);
+        }
+    }
+
+    internal static void Do(CommandBuffer.Ctx c, Mesh mesh, int sub, Matrix4x4[] m, Material mat)
+    {
+        GL.BindFbo(c.fbo);
+        GL.Viewport(c.x, c.y, c.w, c.h);
+        GL.Enable(3089, on: false);
+        bool flag = mat.surface >= SurfaceType.Transparent;
+        GL.Enable(2929);
+        GL.DepthFunc(515);
+        GL.DepthMask(!flag);
+        GL.Enable(3042, flag);
+        serial++;
+        cur = null;
+        if (Choose(mat))
+        {
+            GL.Set(cur["uVP"], in c.vp);
+            foreach (Matrix4x4 m2 in m)
+            {
+                One(mesh, sub, m2, mat);
+            }
+            cur = null;
+            serial++;
+        }
+    }
+
+    private static void Filters(Camera c, int fbo, int x, int y, int w, int h)
+    {
+        List<MonoBehaviour> list = null;
+        foreach (Component part in c.gameObject.parts)
+        {
+            if (part is MonoBehaviour { awake: not false, enabled: not false } monoBehaviour && ScriptInfo.Of(monoBehaviour.GetType()).methods.ContainsKey("OnRenderImage"))
+            {
+                (list ?? (list = new List<MonoBehaviour>())).Add(monoBehaviour);
+            }
+        }
+        if (list == null)
+        {
+            return;
+        }
+        RenderTexture renderTexture = RenderTexture.GetTemporary(w, h);
+        GL.BindFbo(renderTexture.Fbo(), 36009);
+        GL.BindFbo(fbo, 36008);
+        GL.Enable(3089, on: false);
+        GL.BlitFrom(x, y, w, h);
+        foreach (MonoBehaviour item in list)
+        {
+            RenderTexture temporary = RenderTexture.GetTemporary(w, h);
+            RenderTexture active = RenderTexture.active;
+            RenderTexture.active = temporary;
+            try
+            {
+                ScriptInfo.Of(item.GetType()).methods["OnRenderImage"].Invoke(item, new object[2] { renderTexture, temporary });
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex.InnerException ?? ex, item);
+            }
+            RenderTexture.active = active;
+            RenderTexture.ReleaseTemporary(renderTexture);
+            renderTexture = temporary;
+        }
+        GL.BindFbo(renderTexture.Fbo(), 36008);
+        GL.BindFbo(fbo, 36009);
+        GL.Enable(3089, on: false);
+        GL.BlitTo(w, h, x, y);
+        GL.BindFbo(fbo);
+        RenderTexture.ReleaseTemporary(renderTexture);
+    }
+
+    private static void Tell(Camera c, string n)
+    {
+        Component[] array = c.gameObject.parts.ToArray();
+        for (int i = 0; i < array.Length; i++)
+        {
+            if (array[i] is MonoBehaviour { awake: not false, enabled: not false } monoBehaviour)
+            {
+                Runtime.Send(monoBehaviour, n, null);
+            }
+        }
+    }
+
+    private static void Tri2(Vector2[] v, Vector2[] u, int[] t, in Matrix4x4 m, float[] k = null)
+    {
+        while (svn + v.Length > sv.Length)
+        {
+            Array.Resize(ref sv, sv.Length * 2);
+        }
+        while (sin + t.Length > si.Length)
+        {
+            Array.Resize(ref si, si.Length * 2);
+        }
+        int num = svn;
+        for (int i = 0; i < v.Length; i++)
+        {
+            sv[svn++] = new SV
+            {
+                p = m.MultiplyPoint3x4(v[i]),
+                u = ((u == null) ? default(Vector2) : u[i]),
+                c = (uint)(Mathf.Clamp01((k == null) ? 1f : k[i]) * 255f + 0.5f) << 24
+            };
+        }
+        foreach (int num2 in t)
+        {
+            si[sin++] = num + num2;
+        }
+    }
+
+    private static void Lights2D(in View v, in Matrix4x4 vp, int w, int h)
+    {
+        lit2D = false;
+        if (v.only != null || v.capture)
+        {
+            return;
+        }
+        bool flag = false;
+        foreach (Light2D item in Light2D.all)
+        {
+            flag |= item.enabled && (v.mask & (1 << item.gameObject.layer)) != 0;
+        }
+        if (!flag || !items.Exists((Item i) => i.Flat))
+        {
+            return;
+        }
+        layerMap.Clear();
+        List<ulong> list = new List<ulong>();
+        int w2 = Math.Max(1, w / 2);
+        int h2 = Math.Max(1, h / 2);
+        List<Light2D> list2 = new List<Light2D>();
+        foreach (Light2D item2 in Light2D.all)
+        {
+            if (item2.enabled && item2.intensity > 0f && (v.mask & (1 << item2.gameObject.layer)) != 0 && (item2.lightType == Light2D.LightType.Global || Inside(new Bounds(item2.transform.position, Vector3.one * (item2.Reach * 2f * Mathf.Max(MathF.Abs(item2.transform.lossyScale.x), MathF.Abs(item2.transform.lossyScale.y)))))))
+            {
+                list2.Add(item2);
+            }
+        }
+        list2.Sort((Light2D a, Light2D b) => a.lightOrder.CompareTo(b.lightOrder));
+        if (list2.Count > 64)
+        {
+            list2.RemoveRange(64, list2.Count - 64);
+        }
+        foreach (Item item3 in items)
+        {
+            if (!item3.Flat)
+            {
+                continue;
+            }
+            int layer = item3.Layer2;
+            if (layerMap.ContainsKey(layer))
+            {
+                continue;
+            }
+            ulong num = 0uL;
+            for (int num2 = 0; num2 < list2.Count; num2++)
+            {
+                int[] targetSortingLayers = list2[num2].targetSortingLayers;
+                if (targetSortingLayers == null || targetSortingLayers.Length <= 0 || Array.IndexOf(targetSortingLayers, layer) >= 0)
+                {
+                    num |= (ulong)(1L << num2);
+                }
+            }
+            int num3 = list.IndexOf(num);
+            if (num3 < 0)
+            {
+                if (list.Count == 4)
+                {
+                    num3 = 3;
+                }
+                else
+                {
+                    num3 = list.Count;
+                    list.Add(num);
+                }
+            }
+            layerMap[layer] = num3;
+        }
+        int fmt = HdrFormat(1);
+        for (int num4 = 0; num4 < list.Count; num4++)
+        {
+            Target target = Target.Get("light2d" + num4, w2, h2, fmt);
+            GL.BindFbo(target.fbo);
+            GL.Viewport(0, 0, w2, h2);
+            GL.Enable(3089, on: false);
+            GL.Enable(2929, on: false);
+            GL.DepthMask(on: false);
+            GL.Enable(2884, on: false);
+            Color color = Color.black;
+            for (int num5 = 0; num5 < list2.Count; num5++)
+            {
+                if (((list[num4] >> num5) & 1) != 0L && list2[num5].lightType == Light2D.LightType.Global)
+                {
+                    Color color2 = list2[num5].color.linear * list2[num5].intensity;
+                    color = new Color(color.r + color2.r, color.g + color2.g, color.b + color2.b);
+                }
+            }
+            Color c = color;
+            c.a = 1f;
+            GL.ClearSome(dep: false, col: true, c);
+            for (int num6 = 0; num6 < list2.Count; num6++)
+            {
+                if (((list[num4] >> num6) & 1) != 0L && list2[num6].lightType != Light2D.LightType.Global)
+                {
+                    Lamp2(list2[num6], in vp, target, w2, h2, fmt);
+                }
+            }
+            mapTex[num4] = target.tex;
+        }
+        lit2D = true;
+        svn = (sin = 0);
+    }
+
+    private static void Lamp2(Light2D l, in Matrix4x4 vp, Target map, int w, int h, int fmt)
+    {
+        if (!lampP.Use())
+        {
+            return;
+        }
+        if (l.shadowsEnabled && l.shadowIntensity > 0f && ShadowCaster2D.all.Count > 0)
+        {
+            Target target = Target.Get("light2dOne", w, h, fmt, 1, z: true);
+            GL.BindFbo(target.fbo);
+            GL.Viewport(0, 0, w, h);
+            GL.StencilMaskAll();
+            GL.Clear(Color.clear);
+            Shine(l, in vp, over: false, blend: false);
+            Shade(l, in vp);
+            GL.BindFbo(map.fbo);
+            GL.Viewport(0, 0, w, h);
+            if (copyP.Use())
+            {
+                GL.Enable(3042);
+                if (l.overlapOperation == Light2D.OverlapOperation.AlphaBlend)
+                {
+                    GL.BlendPremul();
+                }
+                else
+                {
+                    GL.BlendOne();
+                }
+                GL.BindVao(emptyVao);
+                GL.BindTexture(0, target.tex);
+                GL.Set(copyP["uTex"], 0);
+                GL.Set(copyP["uST"], new Vector4(1f, 1f, 0f));
+                GL.Set(copyP["uEnc"], 0);
+                GL.DrawArrays(4, 0, 3);
+                GL.BindVao(0);
+            }
+        }
+        else
+        {
+            GL.Enable(3042);
+            Shine(l, in vp, l.overlapOperation == Light2D.OverlapOperation.AlphaBlend, blend: true);
+        }
+    }
+
+    private static void Shine(Light2D l, in Matrix4x4 vp, bool over, bool blend, float k = 1f)
+    {
+        if (!lampP.Use())
+        {
+            return;
+        }
+        if (blend)
+        {
+            if (over)
+            {
+                GL.BlendPremul();
+            }
+            else
+            {
+                GL.BlendOne();
+            }
+        }
+        else
+        {
+            GL.Enable(3042, on: false);
+        }
+        GL.Set(lampP["uVP"], in vp);
+        Color linear = l.color.linear;
+        GL.Set(lampP["uC"], new Vector4(linear.r, linear.g, linear.b, l.falloffIntensity));
+        GL.Set(lampP["uP"], new Vector4(l.pointLightInnerRadius, l.pointLightOuterRadius, 0f, l.intensity * k));
+        GL.Set(lampP["uQ"], new Vector4(l.pointLightInnerAngle, l.pointLightOuterAngle, 1f));
+        GL.Set(lampP["uTex"], 0);
+        svn = (sin = 0);
+        Matrix4x4 m = l.transform.localToWorldMatrix;
+        Texture2D tex = null;
+        switch (l.lightType)
+        {
+        case Light2D.LightType.Point:
+        {
+            float pointLightOuterRadius = l.pointLightOuterRadius;
+            Vector2[] array3 = new Vector2[4]
+            {
+                new Vector2(0f - pointLightOuterRadius, 0f - pointLightOuterRadius),
+                new Vector2(pointLightOuterRadius, 0f - pointLightOuterRadius),
+                new Vector2(pointLightOuterRadius, pointLightOuterRadius),
+                new Vector2(0f - pointLightOuterRadius, pointLightOuterRadius)
+            };
+            Tri2(array3, array3, new int[6] { 0, 1, 2, 0, 2, 3 }, in m);
+            GL.Set(lampP["uKind"], 0);
+            break;
+        }
+        case Light2D.LightType.Sprite:
+        {
+            Sprite lightCookieSprite = l.lightCookieSprite;
+            if ((object)lightCookieSprite == null || lightCookieSprite == null)
+            {
+                return;
+            }
+            tex = lightCookieSprite.texture;
+            Tri2(lightCookieSprite.vertices, lightCookieSprite.uv, ((IEnumerable<ushort>)lightCookieSprite.triangles).Select((Func<ushort, int>)((ushort result) => result)).ToArray(), in m);
+            GL.Set(lampP["uKind"], 2);
+            break;
+        }
+        default:
+        {
+            Vector2[] p = l.Outline;
+            if (p.Length < 3)
+            {
+                return;
+            }
+            if (Polygon.Area(p) < 0f)
+            {
+                Array.Reverse(p = (Vector2[])p.Clone());
+            }
+            Tri2(p, null, Polygon.Triangulate(p), in m);
+            float f = l.shapeLightFalloffSize;
+            if (f > 0f)
+            {
+                int n = p.Length;
+                Vector2 N(int i) { var d = p[(i + 1) % n] - p[(i % n + n) % n]; return new Vector2(d.y, -d.x).normalized * f; }
+                for (int i = 0; i < n; i++)
+                {
+                    Vector2 vector = p[i];
+                    Vector2 vector2 = p[(i + 1) % n];
+                    Vector2 vector3 = N(i);
+                    Tri2(new Vector2[4]
+                    {
+                        vector,
+                        vector2,
+                        vector2 + vector3,
+                        vector + vector3
+                    }, null, new int[6] { 0, 1, 2, 0, 2, 3 }, in m, new float[4] { 1f, 1f, 0f, 0f });
+                    Vector2 a = N((i + n - 1) % n);
+                    if (a.x * vector3.y - a.y * vector3.x > 0f)
+                    {
+                        Vector2[] array = new Vector2[7];
+                        float[] array2 = new float[7];
+                        array[0] = vector;
+                        array2[0] = 1f;
+                        for (int j = 0; j <= 5; j++)
+                        {
+                            array[j + 1] = vector + Vector2.Lerp(a, vector3, (float)j / 5f).normalized * f;
+                        }
+                        Tri2(array, null, Enumerable.Range(1, 5).SelectMany((int num) => new int[3]
+                        {
+                            0,
+                            num,
+                            num + 1
+                        }).ToArray(), in m, array2);
+                    }
+                }
+            }
+            GL.Set(lampP["uKind"], 1);
+            break;
+        }
+        }
+        FlushSprites(tex);
+    }
+
+    private static void Shade(Light2D l, in Matrix4x4 vp)
+    {
+        svn = (sin = 0);
+        Vector2 vector = l.transform.position;
+        float num = l.Reach * 2f * Mathf.Max(1f, MathF.Abs(l.transform.lossyScale.x)) + 1f;
+        foreach (ShadowCaster2D item in ShadowCaster2D.all)
+        {
+            if (!item.enabled || !item.castsShadows)
+            {
+                continue;
+            }
+            Matrix4x4 localToWorldMatrix = item.transform.localToWorldMatrix;
+            float z = l.transform.position.z;
+            foreach (Vector2[] item2 in item.Outlines())
+            {
+                int num2 = item2.Length;
+                if (num2 < 3)
+                {
+                    continue;
+                }
+                Vector2[] array = new Vector2[num2];
+                float num3 = float.MaxValue;
+                for (int i = 0; i < num2; i++)
+                {
+                    Vector3 vector2 = localToWorldMatrix.MultiplyPoint3x4(item2[i]);
+                    array[i] = new Vector2(vector2.x, vector2.y);
+                    num3 = Mathf.Min(num3, (array[i] - vector).magnitude);
+                }
+                if (num3 > num)
+                {
+                    continue;
+                }
+                if (Polygon.Area(array) < 0f)
+                {
+                    Array.Reverse(array);
+                }
+                Matrix4x4 m = Matrix4x4.Translate(new Vector3(0f, 0f, z));
+                if (Polygon.Contains(array, vector) && !item.selfShadows)
+                {
+                    continue;
+                }
+                for (int j = 0; j < num2; j++)
+                {
+                    Vector2 vector3 = array[j];
+                    Vector2 vector4 = array[(j + 1) % num2];
+                    Vector2 vector5 = vector4 - vector3;
+                    if (Vector2.Dot(new Vector2(vector5.y, 0f - vector5.x), vector3 - vector) > 0f != item.selfShadows)
+                    {
+                        Tri2(new Vector2[4]
+                        {
+                            vector3,
+                            vector4,
+                            vector4 + (vector4 - vector).normalized * num * 4f,
+                            vector3 + (vector3 - vector).normalized * num * 4f
+                        }, null, new int[6] { 0, 1, 2, 0, 2, 3 }, in m);
+                    }
+                }
+                if (item.selfShadows)
+                {
+                    Tri2(array, null, Polygon.Triangulate(array), in m);
+                }
+            }
+        }
+        if (sin != 0)
+        {
+            GL.Set(lampP["uKind"], 3);
+            GL.Set(lampP["uC"], new Vector4(0f, 0f, 0f, l.shadowIntensity));
+            GL.Enable(3042);
+            GL.BlendDim();
+            GL.Enable(2960);
+            GL.StencilFunc(514, 0, 255u);
+            GL.StencilOp(7682);
+            FlushSprites(null);
+            GL.Enable(2960, on: false);
+        }
+    }
+
+    private static void Volumes2D(in View v, in Matrix4x4 vp)
+    {
+        if (!lit2D)
+        {
+            return;
+        }
+        foreach (Light2D item in Light2D.all)
+        {
+            if (item.enabled && item.volumetricEnabled && item.volumeIntensity > 0f && item.lightType != Light2D.LightType.Global && (v.mask & (1 << item.gameObject.layer)) != 0)
+            {
+                GL.Enable(3042);
+                GL.Enable(2884, on: false);
+                GL.Enable(2929, on: false);
+                Shine(item, in vp, over: false, blend: true, item.volumeIntensity);
+                GL.Enable(2929);
+                GL.Enable(2884);
+                cur = null;
+            }
+        }
+        GL.BlendAlpha();
+    }
+
+    internal static void Before(Camera c)
+    {
+        Camera.current = c;
+        Camera.onPreCull?.Invoke(c);
+        Tell(c, "OnPreCull");
+        Camera.onPreRender?.Invoke(c);
+        Tell(c, "OnPreRender");
+        c.Moved();
+    }
+
+    internal static void After(Camera c)
+    {
+        Tell(c, "OnPostRender");
+        Camera.onPostRender?.Invoke(c);
+        Camera.current = null;
+    }
+
+    public static void Render(in View v, SceneRender rs, int fbo, int x, int y, int w, int h, Action overlay = null, bool editorGrid = false)
+    {
+        Profiler.Begin("Drawing");
+        try
+        {
+            Draw_(in v, rs, fbo, x, y, w, h, overlay, editorGrid);
+        }
+        finally
+        {
+            Profiler.End();
+        }
+    }
+
+    private static void Draw_(in View v, SceneRender rs, int fbo, int x, int y, int w, int h, Action overlay, bool editorGrid)
+    {
+        eyeNow = v.eye;
+        Prepare();
+        ShadowTexture();
+        if (!v.capture && v.only == null)
+        {
+            Capture(rs);
+        }
+        Matrix4x4 vp = v.proj * v.view;
+        items.Clear();
+        casters.Clear();
+        boneData.Clear();
+        Frustum((v.cam?.ownCull).GetValueOrDefault(vp));
+        Baked();
+        if (!v.capture && v.only == null && VisualEffect.effects.Count > 0)
+        {
+            VisualEffect.StepAll(tick);
+        }
+        if (v.only == null)
+        {
+            foreach (LODGroup item in LODGroup.all)
+            {
+                if (item.enabled)
+                {
+                    item.Choose(in v);
+                }
+            }
+        }
+        foreach (Renderer item2 in v.only ?? Renderer.all)
+        {
+            if (item2.destroyed || !item2.enabled || item2.tooFar || item2.forceRenderingOff || (v.only != null && !Shown(item2.gameObject)) || (v.mask & (1 << item2.gameObject.layer)) == 0 || item2.gameObject.editorHidden)
+            {
+                continue;
+            }
+            if (item2 is VisualEffect { bounds: var b } visualEffect)
+            {
+                if (visualEffect.isVisible = v.only == null && !v.capture && Inside(in b))
+                {
+                    items.Add(new Item
+                    {
+                        fx = visualEffect,
+                        mat = SpriteMat,
+                        mesh = Mesh.Builtin(PrimitiveType.Quad),
+                        b = b,
+                        bone = -1,
+                        dist = Depth(in v, visualEffect.transform.position),
+                        key = SortKey(visualEffect.sortingLayerID, visualEffect.sortingOrder)
+                    });
+                }
+                continue;
+            }
+            if (item2 is FlowRenderer flowRenderer)
+            {
+                if (!flowRenderer.Any)
+                {
+                    flowRenderer.isVisible = false;
+                    continue;
+                }
+                Bounds b2 = flowRenderer.bounds;
+                if (flowRenderer.isVisible = Inside(in b2))
+                {
+                    for (int i = 0; i < flowRenderer.Parts; i++)
+                    {
+                        Item it = new Item
+                        {
+                            flow = flowRenderer,
+                            sub = i,
+                            mesh = Mesh.Builtin(PrimitiveType.Quad),
+                            mat = flowRenderer.PartMaterial(i),
+                            m = Matrix4x4.identity,
+                            b = b2,
+                            dist = Depth(in v, flowRenderer.transform.position),
+                            receive = flowRenderer.receiveShadows,
+                            bone = -1,
+                            key = SortKey(flowRenderer.sortingLayerID, flowRenderer.sortingOrder)
+                        };
+                        Group(ref it, item2, in v);
+                        items.Add(it);
+                    }
+                }
+                continue;
+            }
+            if (item2 is TilemapRenderer { bounds: var b3 } tilemapRenderer)
+            {
+                Tilemap component = tilemapRenderer.GetComponent<Tilemap>();
+                if (tilemapRenderer.isVisible = (object)component != null && component.enabled && Inside(in b3))
+                {
+                    Item it2 = new Item
+                    {
+                        tiles = tilemapRenderer,
+                        mat = ((tilemapRenderer.sharedMaterial == null) ? SpriteMat : tilemapRenderer.sharedMaterial),
+                        m = tilemapRenderer.transform.localToWorldMatrix,
+                        b = b3,
+                        dist = Depth(in v, tilemapRenderer.transform.position),
+                        key = SortKey(tilemapRenderer.sortingLayerID, tilemapRenderer.sortingOrder)
+                    };
+                    Group(ref it2, item2, in v);
+                    items.Add(it2);
+                }
+                continue;
+            }
+            if (item2 is SpriteShapeRenderer spriteShapeRenderer)
+            {
+                if ((object)spriteShapeRenderer.Of != null)
+                {
+                    Bounds b4 = spriteShapeRenderer.bounds;
+                    if (spriteShapeRenderer.isVisible = Inside(in b4))
+                    {
+                        Item it3 = new Item
+                        {
+                            shape = spriteShapeRenderer,
+                            mat = ((spriteShapeRenderer.sharedMaterial == null) ? SpriteMat : spriteShapeRenderer.sharedMaterial),
+                            m = spriteShapeRenderer.transform.localToWorldMatrix,
+                            b = b4,
+                            dist = Depth(in v, spriteShapeRenderer.transform.position),
+                            key = SortKey(spriteShapeRenderer.sortingLayerID, spriteShapeRenderer.sortingOrder)
+                        };
+                        Group(ref it3, item2, in v);
+                        items.Add(it3);
+                    }
+                }
+                continue;
+            }
+            if (item2 is SpriteRenderer spriteRenderer)
+            {
+                if (!(spriteRenderer.sprite == null) && !(spriteRenderer.sprite.texture == null))
+                {
+                    Bounds b5 = spriteRenderer.bounds;
+                    if (spriteRenderer.isVisible = Inside(in b5))
+                    {
+                        Item it4 = new Item
+                        {
+                            sprite = spriteRenderer,
+                            mat = ((spriteRenderer.sharedMaterial == null) ? SpriteMat : spriteRenderer.sharedMaterial),
+                            m = spriteRenderer.transform.localToWorldMatrix,
+                            b = b5,
+                            dist = Depth(in v, (spriteRenderer.spriteSortPoint == SpriteSortPoint.Pivot) ? spriteRenderer.transform.position : b5.center),
+                            key = SortKey(spriteRenderer.sortingLayerID, spriteRenderer.sortingOrder)
+                        };
+                        Group(ref it4, item2, in v);
+                        items.Add(it4);
+                    }
+                }
+                continue;
+            }
+            Mesh mesh = item2.over ?? item2.DrawMesh;
+            if (mesh == null || mesh.vertexCount == 0)
+            {
+                continue;
+            }
+            Matrix4x4 m = item2.transform.localToWorldMatrix;
+            int num = -1;
+            Bounds b6;
+            if ((object)item2.over == null && item2 is SkinnedMeshRenderer { BoneCount: >0 } skinnedMeshRenderer)
+            {
+                b6 = skinnedMeshRenderer.bounds;
+                num = boneData.Count / 3;
+                skinnedMeshRenderer.Matrices(boneData);
+            }
+            else
+            {
+                b6 = (item2.box ?? mesh.bounds).Transformed(in m);
+            }
+            if ((object)v.cam != null && v.cam.Beyond(item2.gameObject.layer, in b6))
+            {
+                item2.isVisible = false;
+                continue;
+            }
+            bool flag6 = (item2.isVisible = Inside(in b6));
+            int num2 = ((num < 0 && m.determinant < 0f) ? 1 : 0);
+            float dist = Depth(in v, b6.center);
+            ReflectionProbe probe = ((v.capture || !flag6 || ReflectionProbe.all.Count == 0 || item2.reflectionProbeUsage == ReflectionProbeUsage.Off) ? null : ProbeFor(((object)item2.probeAnchor == null) ? b6 : new Bounds(item2.Anchor(b6.center), Vector3.zero)));
+            Texture texture = null;
+            int lx = 0;
+            int ly = 0;
+            Vector4[] sh = null;
+            LightingData lightingData = null;
+            if (baked && v.only == null)
+            {
+                LightingData lightingData2 = item2.gameObject.owner?.render.lightingData;
+                if ((object)lightingData2 != null && lightingData2 != null)
+                {
+                    lightingData = lightingData2;
+                    if (num < 0 && item2.gameObject.isStatic)
+                    {
+                        if (item2.litOf != bakeSerial)
+                        {
+                            item2.litOf = bakeSerial;
+                            item2.lit = lightingData.Find(item2);
+                        }
+                        LightingData.Entry entry = item2.lit;
+                        if (entry != null && !entry.land && entry.map < lightingData.maps.Count)
+                        {
+                            Mesh mesh2 = lightingData.layouts[entry.layout].Apply(mesh);
+                            if ((object)mesh2 != null)
+                            {
+                                mesh = mesh2;
+                                texture = lightingData.maps[entry.map];
+                                lx = entry.x;
+                                ly = entry.y;
+                            }
+                        }
+                    }
+                    if (((texture == null) & flag6) && lightingData.points.Length != 0)
+                    {
+                        if (item2.sh == null || item2.litBy != lightingData || (item2.shAt - b6.center).sqrMagnitude > 1E-06f)
+                        {
+                            item2.sh = lightingData.At(b6.center);
+                            item2.shAt = b6.center;
+                            item2.litBy = lightingData;
+                        }
+                        sh = item2.sh;
+                    }
+                }
+            }
+            if (mesh.lods.Length != 0 && texture == null && (object)item2.over == null)
+            {
+                mesh = mesh.Lod(v.ortho ? (b6.size.magnitude * v.proj.m11 * 0.5f) : (b6.size.magnitude * v.proj.m11 * 0.5f / Mathf.Max(0.01f, (b6.center - v.eye).magnitude)));
+            }
+            for (int j = 0; j < mesh.subMeshCount; j++)
+            {
+                Material material = item2.MaterialAt(j);
+                Item it5 = new Item
+                {
+                    owner = item2.gameObject.isStatic,
+                    layer = item2.gameObject.layer + 1,
+                    rl = item2.renderingLayerMask,
+                    lm = texture,
+                    lx = lx,
+                    ly = ly,
+                    ls = (lightingData?.size ?? 0),
+                    sh = sh,
+                    mesh = mesh,
+                    sub = j,
+                    mat = material,
+                    m = m,
+                    b = b6,
+                    dist = dist,
+                    receive = item2.receiveShadows,
+                    flip = (v.capture ? (1 - num2) : num2),
+                    bone = num,
+                    probe = probe,
+                    key = SortKey(item2.sortingLayerID, item2.sortingOrder)
+                };
+                Group(ref it5, item2, in v);
+                if (flag6 && item2.shadowCastingMode != ShadowCastingMode.ShadowsOnly)
+                {
+                    items.Add(it5);
+                }
+                if (item2.shadowCastingMode != ShadowCastingMode.Off && material.surface <= SurfaceType.Cutout)
+                {
+                    casters.Add(it5);
+                }
+            }
+        }
+        if (v.only == null && (object)v.cam != null)
+        {
+            foreach (VideoPlayer item3 in VideoPlayer.all)
+            {
+                if (item3.isActiveAndEnabled && item3.Sheet(in v, out var at, out var mat, out var near))
+                {
+                    items.Add(new Item
+                    {
+                        mesh = Mesh.Builtin(PrimitiveType.Quad),
+                        mat = mat,
+                        m = at,
+                        b = new Bounds(at.MultiplyPoint3x4(default), Vector3.one),
+                        dist = (near ? 0f : 1E+12f),
+                        bone = -1,
+                        key = (near ? long.MaxValue : 0)
+                    });
+                }
+            }
+        }
+        if (v.only == null && !v.capture)
+        {
+            foreach (Canvas item4 in Canvas.all)
+            {
+                if (item4.isRootCanvas && (v.mask & (1 << item4.gameObject.layer)) != 0 && ((object)v.cam == null || (!item4.Overlay && (item4.renderMode == RenderMode.WorldSpace || item4.worldCamera == v.cam))) && Inside(in item4.area))
+                {
+                    items.Add(new Item
+                    {
+                        canvas = item4,
+                        mat = SpriteMat,
+                        m = item4.transform.localToWorldMatrix,
+                        b = item4.area,
+                        dist = Depth(in v, item4.transform.position),
+                        key = SortKey(item4.sortingLayerID, item4.sortingOrder)
+                    });
+                }
+            }
+        }
+        if (v.only == null)
+        {
+            foreach (Terrain item5 in Terrain.all)
+            {
+                if ((v.mask & (1 << item5.gameObject.layer)) != 0 && !item5.gameObject.editorHidden)
+                {
+                    Collect(item5, in v);
+                }
+            }
+        }
+        Shots(in v);
+        Camera cam = v.cam;
+        if ((object)cam != null && cam.Replaces)
+        {
+            Span<Item> span = CollectionsMarshal.AsSpan(items);
+            for (int k = 0; k < span.Length; k++)
+            {
+                if (!span[k].Flat && (object)span[k].canvas == null && (object)span[k].flow == null && (object)span[k].fx == null)
+                {
+                    span[k].mat = cam.Instead(span[k].mat);
+                }
+            }
+        }
+        Decals(in v);
+        if (boneData.Count > 0)
+        {
+            Bones();
+        }
+        Camera cam2;
+        if (!v.capture && v.only == null)
+        {
+            cam2 = v.cam;
+            if ((object)cam2 != null && cam2.useOcclusionCulling && items.Count > 12)
+            {
+                Occlude(in v, in vp);
+            }
+        }
+        Light light = null;
+        if (v.only != null)
+        {
+            light = Studio(v.lightFrom);
+        }
+        else
+        {
+            foreach (Light item6 in Light.all)
+            {
+                if (item6.type == LightType.Directional && item6.Live && ((object)light == null || (object)item6 == RenderSettings.own || (item6.intensity > light.intensity && (object)light != RenderSettings.own)))
+                {
+                    light = item6;
+                }
+            }
+        }
+        Profiler.Begin("Shadows");
+        cascades = 0;
+        if ((object)light != null && light.shadows != LightShadows.None && QualitySettings.shadows != ShadowQuality.Disable && casters.Count > 0)
+        {
+            Shadows(light, in v, in vp);
+        }
+        Pick(in v);
+        if (v.only == null)
+        {
+            LocalShadows();
+        }
+        Profiler.End();
+        LightTable();
+        LightSets(light);
+        Cookies((v.only != null) ? null : light);
+        VolumeProfile volumeProfile = ((v.capture || v.noPost || v.only != null || v.clear > CameraClearFlags.SolidColor) ? null : Volume.At(v.eye, v.mask));
+        if (volumeProfile != null && !volumeProfile.components.Any((VolumeComponent c) => c.active))
+        {
+            volumeProfile = null;
+        }
+        bool flag8 = (!v.capture && items.Exists((Item item) =>
+        {
+            if ((object)item.canvas == null && !item.Flat)
+            {
+                Shader customShader = item.mat.customShader;
+                if ((object)customShader != null && customShader != null && customShader.Program() != null && customShader.needsScene)
+                {
+                    return true;
+                }
+            }
+            return (object)item.decal != null;
+        })) || Flares(in v);
+        ScreenSpaceReflection screenSpaceReflection = volumeProfile?.screenSpaceReflection;
+        ssr = screenSpaceReflection != null && screenSpaceReflection.active && screenSpaceReflection.intensity > 0f && GL.HalfTargets;
+        cam2 = v.cam;
+        bool flag9 = (object)cam2 != null && cam2.antialiasing == AntialiasingMode.TAA && v.frame != 0;
+        bool flag10 = (volumeProfile != null || v.smooth) | flag8 | flag9;
+        sceneOn = false;
+        int num3 = fbo;
+        int num4 = x;
+        int num5 = y;
+        Target target = null;
+        if (flag10)
+        {
+            if ((object)volumeProfile == null)
+            {
+                volumeProfile = plain;
+            }
+            cam2 = v.cam;
+            int num6 = (((object)cam2 != null && !cam2.allowMSAA) ? 1 : Math.Min(QualitySettings.antiAliasing, GL.maxSamples));
+            target = Target.Get("scene", w, h, HdrFormat(num6), Math.Max(1, num6), z: true);
+            num3 = target.fbo;
+            num4 = (num5 = 0);
+        }
+        exposure = ((flag10 || v.capture) ? (-1f) : rs.exposure);
+        Lights2D(in v, in vp, w, h);
+        mapAt = new Vector4(1f / (float)w, 1f / (float)h, num4, num5);
+        GL.BindFbo(num3);
+        GL.Viewport(num4, num5, w, h);
+        GL.Enable(3089);
+        GL.Scissor(num4, num5, w, h);
+        GL.Enable(2929);
+        GL.DepthFunc(515);
+        GL.DepthMask(on: true);
+        GL.Enable(3042, on: false);
+        GL.Enable(2884);
+        GL.CullFace(1028);
+        if (v.clear != CameraClearFlags.Nothing)
+        {
+            GL.Clear(flag10 ? v.back.linear : v.back, v.clear != CameraClearFlags.Depth);
+        }
+        items.Sort((Item a, Item b7) =>
+        {
+            bool late = a.Late;
+            bool late2 = b7.Late;
+            if (late != late2)
+            {
+                if (!late)
+                {
+                    return -1;
+                }
+                return 1;
+            }
+            if (late)
+            {
+                int num9;
+                if (a.group != 0L && a.group == b7.group)
+                {
+                    num9 = a.key.CompareTo(b7.key);
+                    if (num9 == 0)
+                    {
+                        int num10 = b7.dist.CompareTo(a.dist);
+                        if (num10 == 0)
+                        {
+                            return Tie(in a, in b7);
+                        }
+                        return num10;
+                    }
+                    return num9;
+                }
+                long num11 = ((a.group != 0L) ? a.gkey : a.key);
+                long value = ((b7.group != 0L) ? b7.gkey : b7.key);
+                num9 = num11.CompareTo(value);
+                if (num9 != 0)
+                {
+                    return num9;
+                }
+                if ((object)a.mat != null && (object)b7.mat != null)
+                {
+                    num9 = Queue(a.mat).CompareTo(Queue(b7.mat));
+                    if (num9 != 0)
+                    {
+                        return num9;
+                    }
+                }
+                float value2 = ((a.group != 0L) ? a.gdist : a.dist);
+                num9 = ((b7.group != 0L) ? b7.gdist : b7.dist).CompareTo(value2);
+                if (num9 != 0)
+                {
+                    return num9;
+                }
+                if (a.group != b7.group)
+                {
+                    return a.group.CompareTo(b7.group);
+                }
+                return Tie(in a, in b7);
+            }
+            int num12 = Queue(a.mat).CompareTo(Queue(b7.mat));
+            if (num12 != 0)
+            {
+                return num12;
+            }
+            num12 = a.mat.GetInstanceID().CompareTo(b7.mat.GetInstanceID());
+            if (num12 != 0)
+            {
+                return num12;
+            }
+            num12 = a.mesh.GetInstanceID().CompareTo(b7.mesh.GetInstanceID());
+            if (num12 != 0)
+            {
+                return num12;
+            }
+            num12 = a.sub.CompareTo(b7.sub);
+            if (num12 != 0)
+            {
+                return num12;
+            }
+            num12 = a.flip.CompareTo(b7.flip);
+            if (num12 != 0)
+            {
+                return num12;
+            }
+            num12 = a.receive.CompareTo(b7.receive);
+            if (num12 != 0)
+            {
+                return num12;
+            }
+            num12 = a.lkey.CompareTo(b7.lkey);
+            if (num12 != 0)
+            {
+                return num12;
+            }
+            num12 = (((object)a.lm != null) ? a.lm.GetInstanceID() : 0).CompareTo(((object)b7.lm != null) ? b7.lm.GetInstanceID() : 0);
+            return (num12 == 0 && !(a.probe == b7.probe)) ? (((object)a.probe != null) ? a.probe.GetInstanceID() : 0).CompareTo(((object)b7.probe != null) ? b7.probe.GetInstanceID() : 0) : num12;
+        });
+        int num7 = items.FindIndex((Item item) => item.Late);
+        if (num7 < 0)
+        {
+            num7 = items.Count;
+        }
+        Vector4 vector = (((object)light == null) ? Vector4.zero : ((Vector4)(-light.transform.forward)));
+        vector.w = (((object)light != null) ? 1 : 0);
+        Color color = (((object)light == null) ? Color.black : (light.Shine * light.intensity));
+        serial++;
+        View bv = v;
+        Vector4 bs = vector;
+        Color bc = color;
+        Light bsun = light;
+        begin = (ShaderProgram p) =>
+        {
+            View view2 = bv;
+            Vector4 v2 = bs;
+            Color v3 = bc;
+            Light light2 = bsun;
+            cur = p;
+            Env(p, rs);
+            GL.Set(p["uTime"], Clock());
+            GL.Set(p["uShow"], view2.show);
+            if (view2.noFog)
+            {
+                GL.Set(p["uFog"], default(Vector4));
+            }
+            GL.Set(p["uVP"], in vp);
+            GL.Set(p["uEye"], view2.eye);
+            GL.Set(p["uFwd"], view2.forward);
+            GL.Set(p["uSunDir"], v2);
+            GL.Set(p["uSunCol"], v3);
+            GL.Set(p["uSInfo"], new Vector4(cascades, 1f / (float)Math.Max(1, shadowSize), light2?.shadowStrength ?? 0f, ((object)light2 != null && light2.shadows == LightShadows.Soft && QualitySettings.shadows == ShadowQuality.All) ? 1 : 0));
+            GL.Set(p["uSplit"], split);
+            GL.Set(p["uSM"], sm);
+            GL.Set(p["uSRect"], srect);
+            GL.Set(p["uTex"], 0);
+            GL.Set(p["uNorm"], 1);
+            GL.Set(p["uOcc"], 2);
+            GL.Set(p["uEmitTex"], 3);
+            GL.Set(p["uMask"], 6);
+            CookieUniforms(p);
+            GL.Set(p["uShadow"], 4);
+            GL.Set(p["uBones"], 5);
+            GL.BindTexture(5, BoneTex());
+            GL.BindTexture(4, ShadowTexture());
+            LightUniforms();
+            probeOn = null;
+            giOn = noProbe;
+            GL.Set(p["uLm"], 15);
+            SkyMaps(rs);
+            if (view2.only != null)
+            {
+                GL.Set(p["uLightCount"], 0);
+            }
+        };
+        cur = null;
+        maskDrawn = false;
+        View view = v;
+        Buffers(in v, CameraEvent.BeforeForwardOpaque, num3, num4, num5, w, h);
+        Profiler.Begin("Solid things");
+        if (v.show != 5)
+        {
+            Pass(0, num7);
+        }
+        Profiler.End();
+        Buffers(in v, CameraEvent.AfterForwardOpaque, num3, num4, num5, w, h);
+        Buffers(in v, CameraEvent.BeforeSkybox, num3, num4, num5, w, h);
+        if (v.clear == CameraClearFlags.Skybox)
+        {
+            DrawSky(v.cam?.GetComponent<Skybox>()?.Over(rs) ?? rs, in vp, in v, vector, color);
+            serial++;
+        }
+        Buffers(in v, CameraEvent.AfterSkybox, num3, num4, num5, w, h);
+        if (ssr)
+        {
+            ssr = false;
+            Target target2 = Target.Get("grab", w, h, target.fmt);
+            Target target3 = Target.Get("grabDepth", w, h, 33190, 1, z: false, linear: false, depthTex: true);
+            GL.Enable(3089, on: false);
+            GL.BindFbo(target.fbo, 36008);
+            GL.BindFbo(target2.fbo, 36009);
+            GL.Blit(w, h);
+            GL.BindFbo(target3.fbo, 36009);
+            GL.BlitDepth(w, h);
+            GL.BindFbo(target.fbo);
+            GL.Viewport(0, 0, w, h);
+            PostProcess.Mirror(screenSpaceReflection, target2.tex, target3.tex, in v, w, h);
+            GL.Enable(3089);
+            GL.Scissor(0, 0, w, h);
+            cur = null;
+            serial++;
+        }
+        if (flag8)
+        {
+            Target target4 = Target.Get("grab", w, h, target.fmt);
+            Target target5 = Target.Get("grabDepth", w, h, 33190, 1, z: false, linear: false, depthTex: true);
+            GL.Enable(3089, on: false);
+            GL.BindFbo(target.fbo, 36008);
+            GL.BindFbo(target4.fbo, 36009);
+            GL.Blit(w, h);
+            GL.BindFbo(target5.fbo, 36009);
+            GL.BlitDepth(w, h);
+            GL.BindFbo(target.fbo);
+            GL.Viewport(0, 0, w, h);
+            GL.Enable(3089);
+            GL.Scissor(0, 0, w, h);
+            sceneOn = true;
+            sceneC = target4.tex;
+            sceneZ = target5.tex;
+        }
+        sceneV = new Vector4(w, h, 1f / (float)w, 1f / (float)h);
+        sceneR = new Vector4(v.near, v.far, 0f, v.ortho ? 1 : 0);
+        GL.Enable(3042);
+        GL.DepthMask(on: false);
+        Buffers(in v, CameraEvent.BeforeForwardAlpha, num3, num4, num5, w, h);
+        Profiler.Begin("See-through things");
+        if (v.show != 5)
+        {
+            Pass(num7, items.Count);
+        }
+        Volumes2D(in v, in vp);
+        Profiler.End();
+        Buffers(in v, CameraEvent.AfterForwardAlpha, num3, num4, num5, w, h);
+        Buffers(in v, CameraEvent.BeforeImageEffects, num3, num4, num5, w, h);
+        if (flag8 && Flares(in v))
+        {
+            DrawFlares(in v, in vp, w, h);
+        }
+        sceneOn = false;
+        GL.BlendAlpha();
+        if (flag10)
+        {
+            bool flag11 = editorGrid || overlay != null || Debug.lines.Count > 0 || Gizmos.lines.Count > 0 || Gizmos.sheets.Count > 0 || Gizmos.solids.Count > 0;
+            bool num8 = (flag11 | flag9) || volumeProfile.ambientOcclusion.active || volumeProfile.depthOfField.active || volumeProfile.motionBlur.active;
+            GL.Enable(3089, on: false);
+            Target target6 = Target.Get("flat", w, h, target.fmt);
+            Target target7 = (num8 ? Target.Get("depth", w, h, 33190, 1, z: false, linear: false, depthTex: true) : null);
+            GL.BindFbo(target.fbo, 36008);
+            GL.BindFbo(target6.fbo, 36009);
+            GL.Blit(w, h);
+            if (target7 != null)
+            {
+                GL.BindFbo(target7.fbo, 36009);
+                GL.BlitDepth(w, h);
+            }
+            Profiler.Begin("Effects");
+            PostProcess.Run(volumeProfile, target6, target7, v.cam, in v, rs.exposure, fbo, x, y, w, h, flag11, v.smooth);
+            Profiler.End();
+            GL.BindFbo(fbo);
+            GL.Viewport(x, y, w, h);
+            GL.Enable(3089);
+            GL.Scissor(x, y, w, h);
+            GL.Enable(2929);
+            GL.DepthFunc(515);
+            GL.Enable(3042);
+            GL.DepthMask(on: false);
+            GL.BlendAlpha();
+        }
+        Buffers(in v, CameraEvent.AfterImageEffects, fbo, x, y, w, h);
+        Buffers(in v, CameraEvent.AfterEverything, fbo, x, y, w, h);
+        if (v.show >= 4)
+        {
+            Wires(in vp);
+        }
+        if (editorGrid)
+        {
+            Grid(in v, in vp);
+        }
+        overlay?.Invoke();
+        DebugLines(in vp);
+        Overlays(in vp);
+        GL.DepthMask(on: true);
+        GL.Enable(3042, on: false);
+        GL.Enable(3089, on: false);
+        GL.Enable(2884, on: false);
+        GL.Enable(2929, on: false);
+        GL.BindVao(0);
+        GL.Use(0);
+        GL.BindTexture(0, 0);
+        void Pass(int a, int num10)
+        {
+            cur = null;
+            int num9 = a;
+            while (num9 < num10)
+            {
+                Item it6 = items[num9];
+                if ((object)it6.canvas != null)
+                {
+                    it6.canvas.Draw(in vp, (exposure < 0f) ? (-1f / Mathf.Max(rs.exposure, 0.001f)) : 1f, depth: true);
+                    cur = null;
+                    num9++;
+                }
+                else if ((object)it6.decal != null)
+                {
+                    DrawDecal(in it6, in view, in vp);
+                    cur = null;
+                    num9++;
+                }
+                else if ((object)it6.fx != null)
+                {
+                    it6.fx.Draw(in vp, in view, exposure);
+                    cur = null;
+                    num9++;
+                }
+                else if ((object)it6.flow != null)
+                {
+                    DrawFlow(in it6, in view);
+                    cur = null;
+                    num9++;
+                }
+                else if (it6.Flat)
+                {
+                    num9 = SpriteRun(num9, num10, in vp, in view, rs);
+                    cur = null;
+                }
+                else
+                {
+                    batch.Clear();
+                    int l;
+                    for (l = num9; l < num10 && !items[l].Flat && (object)items[l].canvas == null && (object)items[l].flow == null && (object)items[l].decal == null && (object)items[l].fx == null && items[l].mat == it6.mat && items[l].mesh == it6.mesh && items[l].sub == it6.sub && items[l].flip == it6.flip && items[l].receive == it6.receive && (object)items[l].probe == it6.probe && (object)items[l].lm == it6.lm && items[l].sh == it6.sh && items[l].lkey == it6.lkey && items[l].bone == it6.bone && (it6.bone < 0 || l == num9); l++)
+                    {
+                        if (batch.Count >= 1023)
+                        {
+                            break;
+                        }
+                        Matrix4x4 m2 = items[l].m;
+                        if ((object)it6.lm != null && it6.mesh != null)
+                        {
+                            m2.m30 = (float)items[l].lx / (float)it6.lm.width;
+                            m2.m31 = (float)items[l].ly / (float)it6.ls;
+                        }
+                        batch.Add(m2);
+                    }
+                    if (Choose(it6.mat) && it6.mesh.Bind())
+                    {
+                        Setup(in it6);
+                        GL.Set(cur["uBone"], it6.bone);
+                        Instances(batch);
+                        it6.mesh.Draw(it6.sub, batch.Count);
+                        stats.batches++;
+                        stats.instances += batch.Count;
+                        stats.triangles += it6.mesh.TriangleCount(it6.sub) * batch.Count;
+                    }
+                    num9 = l;
+                }
+            }
+        }
+    }
+
+    private static void Env(ShaderProgram p, SceneRender r)
+    {
+        Color linear = r.skyColor.linear;
+        Color linear2 = r.horizonColor.linear;
+        Color linear3 = r.groundColor.linear;
+        Color linear4 = r.fogColor.linear;
+        GL.Set(p["uSky"], new Vector3(linear.r, linear.g, linear.b));
+        GL.Set(p["uHorizon"], new Vector3(linear2.r, linear2.g, linear2.b));
+        GL.Set(p["uGround"], new Vector3(linear3.r, linear3.g, linear3.b));
+        GL.Set(p["uAmbient"], r.ambientIntensity);
+        GL.Set(p["uExposure"], exposure);
+        int l = p["uFog"];
+        float r2 = linear4.r;
+        float g = linear4.g;
+        float b = linear4.b;
+        float w;
+        if (r.fog)
+        {
+            w = ((r.fogMode == FogMode.Linear) ? 1f : r.fogDensity);
+        }
+        else
+        {
+            w = 0f;
+        }
+        GL.Set(l, new Vector4(r2, g, b, w));
+        GL.Set(p["uFogR"], new Vector4((float)r.fogMode, r.fogStart, r.fogEnd));
+        GL.Set(p["uAmbOwn"], (r.ambientMode != AmbientMode.Skybox) ? 1 : 0);
+        if (r.ambientMode != AmbientMode.Skybox)
+        {
+            bool flag = r.ambientMode != AmbientMode.Trilight;
+            Color linear5 = r.ambientSky.linear;
+            Color color = (flag ? linear5 : r.ambientEquator.linear);
+            Color color2 = (flag ? linear5 : r.ambientGround.linear);
+            GL.Set(p["uAmbS"], new Vector3(linear5.r, linear5.g, linear5.b));
+            GL.Set(p["uAmbE"], new Vector3(color.r, color.g, color.b));
+            GL.Set(p["uAmbG"], new Vector3(color2.r, color2.g, color2.b));
+        }
+    }
+
+    private static void LightTable()
+    {
+        int num = 0;
+        foreach (Light item in chosen)
+        {
+            Vector3 position = item.transform.position;
+            Color color = item.Shine * item.intensity;
+            table[num] = new Vector4(position.x, position.y, position.z, 1f / Mathf.Max(0.0001f, item.range * item.range));
+            if (item.type == LightType.Spot)
+            {
+                float num2 = MathF.Cos(item.spotAngle * 0.5f * ((float)Math.PI / 180f));
+                float num3 = MathF.Cos(Mathf.Min(item.innerSpotAngle, item.spotAngle) * 0.5f * ((float)Math.PI / 180f));
+                float num4 = 1f / Mathf.Max(0.001f, num3 - num2);
+                Vector3 forward = item.transform.forward;
+                table[64 + num] = new Vector4(color.r, color.g, color.b, num4);
+                table[128 + num] = new Vector4(forward.x, forward.y, forward.z, (0f - num2) * num4);
+            }
+            else
+            {
+                table[64 + num] = new Vector4(color.r, color.g, color.b);
+                table[128 + num] = new Vector4(0f, 0f, 0f, 1f);
+            }
+            table[192 + num] = lsh[num];
+            num++;
+        }
+        for (int i = 0; i < 16; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                table[256 + i * 4 + j] = lsm[i].GetColumn(j);
+            }
+        }
+        TableTex();
+        GL.TexImage(0, 34836, 64, 5, 6408, 5126, MemoryMarshal.AsBytes((Span<Vector4>)table));
+    }
+
+    private static void TableTex()
+    {
+        if (tableEpoch != GL.epoch)
+        {
+            tableEpoch = GL.epoch;
+            tableTex = GL.NewTexture();
+            GL.BindTexture(16, tableTex);
+            GL.TexImage(0, 34836, 64, 5, 6408, 5126, MemoryMarshal.AsBytes((Span<Vector4>)table));
+            (int, int)[] array = new (int, int)[4]
+            {
+                (10241, 9728),
+                (10240, 9728),
+                (10242, 33071),
+                (10243, 33071)
+            };
+            for (int i = 0; i < array.Length; i++)
+            {
+                var (n, v) = array[i];
+                GL.TexParam(n, v);
+            }
+        }
+        else
+        {
+            GL.BindTexture(16, tableTex);
+        }
+    }
+
+    private static void UseLights(long key)
+    {
+        if (key == lightsOn)
+        {
+            return;
+        }
+        lightsOn = key;
+        int i = 0;
+        Span<int> span = stackalloc int[8];
+        if ((key & -1152921504606846977L) == 0L && !special)
+        {
+            for (; i < 8 && i < chosen.Count; i++)
+            {
+                span[i] = i;
+            }
+        }
+        else
+        {
+            for (int j = 0; j < 8; j++)
+            {
+                int num = (int)((key >> j * 6) & 0x3F);
+                if (num != 0)
+                {
+                    span[i++] = num - 1;
+                }
+            }
+        }
+        GL.Set(cur["uLightCount"], i);
+        GL.SetI(cur["uLIa"], span[0], span[1], span[2], span[3]);
+        GL.SetI(cur["uLIb"], span[4], span[5], span[6], span[7]);
+    }
+
+    private static void LightSets(Light sun)
+    {
+        bool flag = (object)sun != null && ((int)sun.cullingMask != -1 || sun.renderingLayerMask != uint.MaxValue);
+        special = chosen.Count > 8;
+        foreach (Light item in chosen)
+        {
+            special |= (int)item.cullingMask != -1 || item.renderingLayerMask != uint.MaxValue;
+        }
+        if (!special && !flag)
+        {
+            return;
+        }
+        Span<(float, int)> span = stackalloc(float, int)[8];
+        Span<Item> span2 = CollectionsMarshal.AsSpan(items);
+        for (int i = 0; i < span2.Length; i++)
+        {
+            ref Item reference = ref span2[i];
+            long num = 0L;
+            int num2 = ((reference.layer > 0) ? (1 << reference.layer - 1) : (-1));
+            uint num3 = ((reference.rl == 0) ? uint.MaxValue : reference.rl);
+            if (flag && (((int)sun.cullingMask & num2) == 0 || (sun.renderingLayerMask & num3) == 0))
+            {
+                num |= 0x1000000000000000L;
+            }
+            if (special)
+            {
+                int num4 = 0;
+                for (int j = 0; j < chosen.Count; j++)
+                {
+                    Light light = chosen[j];
+                    if (((int)light.cullingMask & num2) == 0 || (light.renderingLayerMask & num3) == 0)
+                    {
+                        continue;
+                    }
+                    Vector3 position = light.transform.position;
+                    float sqrMagnitude = (reference.b.ClosestPoint(position) - position).sqrMagnitude;
+                    if (sqrMagnitude > light.range * light.range)
+                    {
+                        continue;
+                    }
+                    float num5 = light.intensity * light.color.maxColorComponent / (1f + sqrMagnitude);
+                    if (num4 < 8)
+                    {
+                        span[num4++] = (num5, j);
+                        continue;
+                    }
+                    int index = 0;
+                    for (int k = 1; k < 8; k++)
+                    {
+                        if (span[k].Item1 < span[index].Item1)
+                        {
+                            index = k;
+                        }
+                    }
+                    if (num5 > span[index].Item1)
+                    {
+                        span[index] = (num5, j);
+                    }
+                }
+                span.Slice(0, num4).Sort(((float r, int i) a, (float r, int i) b) => a.i.CompareTo(b.i));
+                for (int num6 = 0; num6 < num4; num6++)
+                {
+                    num |= (long)(span[num6].Item2 + 1) << num6 * 6;
+                }
+            }
+            reference.lkey = num;
+        }
+    }
+
+    private static void SkyMaps(SceneRender rs)
+    {
+        bool flag = rs.sky != SkyType.Gradient && (skyEnv?.Alive ?? false);
+        envFlags = (flag ? 3 : 0);
+        GL.Set(cur["uCube"], 7);
+        GL.Set(cur["uIrr"], 8);
+        GL.BindTex(7, 34067, flag ? skyEnv.cube : 0);
+        GL.BindTex(8, 34067, flag ? skyEnv.irr : 0);
+        GL.Set(cur["uEnvF"], envFlags);
+        GL.Set(cur["uPPos"], new Vector4(0f, 0f, 0f, rs.ambientIntensity * rs.reflectionIntensity));
+        reflect = rs.ambientIntensity * rs.reflectionIntensity;
+        probeOn = noProbe;
+    }
+
+    private static void Capture(SceneRender rs)
+    {
+        if (capturing)
+        {
+            return;
+        }
+        capturing = true;
+        try
+        {
+            if (rs.sky != SkyType.Gradient)
+            {
+                HashCode hashCode = default;
+                hashCode.Add(rs.sky);
+                hashCode.Add(rs.skyRotation);
+                hashCode.Add(rs.skyExposure);
+                hashCode.Add(rs.skyTint);
+                foreach (Texture2D skyTexture in rs.SkyTextures)
+                {
+                    hashCode.Add((!(skyTexture == null)) ? skyTexture.Version : 0);
+                }
+                int num = hashCode.ToHashCode();
+                if (skyEnv == null)
+                {
+                    skyEnv = new EnvMap();
+                }
+                if (!skyEnv.Alive || skyEnv.key != num)
+                {
+                    skyEnv.key = num;
+                    float num2 = exposure;
+                    exposure = -1f;
+                    skyEnv.Build(256, Vector3.zero, 0.1f, 10f, (View v, int f, int n) =>
+                    {
+                        GL.Viewport(0, 0, n, n);
+                        GL.Enable(3042, on: false);
+                        GL.Enable(2929, on: false);
+                        GL.Enable(3089, on: false);
+                        DrawSky(rs, v.proj * v.view, in v, default, default);
+                    });
+                    exposure = num2;
+                }
+            }
+            foreach (ReflectionProbe p in ReflectionProbe.all)
+            {
+                if (!p.enabled)
+                {
+                    continue;
+                }
+                EnvMap map = p.map;
+                if (map != null && map.Alive && !p.Due)
+                {
+                    continue;
+                }
+                ReflectionProbe reflectionProbe = p;
+                if (reflectionProbe.map == null)
+                {
+                    reflectionProbe.map = new EnvMap();
+                }
+                p.Done();
+                if (p.mode == ReflectionProbeMode.Custom)
+                {
+                    if (p.customTexture == null)
+                    {
+                        p.map.Free();
+                        continue;
+                    }
+                    SceneRender own = new SceneRender
+                    {
+                        sky = SkyType.Panorama,
+                        skyTexture = p.customTexture
+                    };
+                    exposure = -1f;
+                    p.map.Build(p.resolution, Vector3.zero, 0.1f, 10f, (View v, int f, int n) =>
+                    {
+                        GL.Viewport(0, 0, n, n);
+                        GL.Enable(3042, on: false);
+                        GL.Enable(2929, on: false);
+                        GL.Enable(3089, on: false);
+                        DrawSky(own, v.proj * v.view, in v, default, default);
+                    });
+                }
+                else
+                {
+                    FrameStats frameStats = stats;
+                    p.map.Build(p.resolution, p.transform.position, p.nearClipPlane, p.farClipPlane, (View v, int f, int n) =>
+                    {
+                        v.mask = p.cullingMask;
+                        Render(in v, rs, f, 0, 0, n, n);
+                    });
+                    stats = frameStats;
+                }
+            }
+        }
+        finally
+        {
+            capturing = false;
+        }
+    }
+
+    private static void DrawSky(SceneRender rs, in Matrix4x4 vp, in View v, Vector4 sunDir, Color sunCol)
+    {
+        if (!skyP.Use())
+        {
+            return;
+        }
+        GL.Enable(2884, on: false);
+        GL.DepthMask(on: false);
+        GL.BindVao(emptyVao);
+        Env(skyP, rs);
+        GL.Set(skyP["uInv"], vp.inverse);
+        GL.Set(skyP["uEye"], v.ortho ? (v.eye - v.forward * 1000f) : v.eye);
+        GL.Set(skyP["uSunDir"], sunDir);
+        GL.Set(skyP["uSunCol"], sunCol);
+        GL.Set(skyP["uSkyM"], (int)rs.sky);
+        if (rs.sky != SkyType.Gradient)
+        {
+            Color color = rs.skyTint.linear * rs.skyExposure;
+            GL.Set(skyP["uSkyP"], new Vector4(color.r, color.g, color.b, rs.skyRotation * ((float)Math.PI / 180f)));
+            if (rs.sky == SkyType.Panorama)
+            {
+                Texture(0, rs.skyTexture, Texture2D.whiteTexture);
+                GL.Set(skyP["uPan"], 0);
+            }
+            else
+            {
+                int num = 0;
+                foreach (Texture2D skyTexture in rs.SkyTextures)
+                {
+                    Texture(num, skyTexture, Texture2D.whiteTexture);
+                    GL.Set(skyP["uF" + num], num);
+                    num++;
+                }
+            }
+        }
+        GL.DrawArrays(4, 0, 3);
+        GL.DepthMask(on: true);
+        GL.Enable(2884);
+    }
+
+    private static int Queue(Material m)
+    {
+        if (m.renderQueue >= 0)
+        {
+            return m.renderQueue;
+        }
+        return m.surface switch
+        {
+            SurfaceType.Opaque => 2000, 
+            SurfaceType.Cutout => 2450, 
+            _ => 3000, 
+        };
+    }
+
+    private static void Mix_(Material m)
+    {
+        switch (m.surface)
+        {
+        case SurfaceType.Additive:
+            GL.BlendAdd();
+            break;
+        case SurfaceType.Premultiplied:
+            GL.BlendPremul();
+            break;
+        case SurfaceType.Multiply:
+            GL.BlendMultiply();
+            break;
+        default:
+            GL.BlendAlpha();
+            break;
+        }
+    }
+
+    private static void SpriteState(in Matrix4x4 vp, in View v, SceneRender rs)
+    {
+        Env(sprite, rs);
+        GL.Set(sprite["uVP"], in vp);
+        GL.Set(sprite["uEye"], v.eye);
+        GL.Set(sprite["uTex"], 0);
+        GL.Set(sprite["uCut"], 0f);
+        GL.Set(sprite["uL2"], 1);
+        GL.Set(sprite["uL2A"], mapAt);
+        litNow = -2;
+        GL.Enable(2884, on: false);
+        GL.BlendAlpha();
+    }
+
+    private static void Light2(in Item it, Texture2D tex)
+    {
+        int num = ((lit2D && ((object)it.mat == SpriteMat || it.mat.shader == MaterialShader.Lit)) ? layerMap.GetValueOrDefault(it.Layer2, -1) : (-1));
+        if (num != litNow)
+        {
+            FlushSprites(tex);
+            litNow = num;
+            GL.Set(sprite["uL2On"], (num >= 0) ? 1 : 0);
+            if (num >= 0)
+            {
+                GL.BindTexture(1, mapTex[num]);
+            }
+        }
+    }
+
+    private static Matrix4x4 Snapped(Matrix4x4 m)
+    {
+        if ((object)snapTo == null)
+        {
+            return m;
+        }
+        Vector3 vector = snapTo.RoundToPixel(new Vector3(m.m03, m.m13, m.m23));
+        m.m03 = vector.x;
+        m.m13 = vector.y;
+        return m;
+    }
+
+    private static int SpriteRun(int i, int end, in Matrix4x4 vp, in View v, SceneRender rs)
+    {
+        if (!sprite.Use())
+        {
+            while (i < end && items[i].Flat)
+            {
+                i++;
+            }
+            return i;
+        }
+        SpriteState(in vp, in v, rs);
+        Texture2D tex = null;
+        SpriteMaskInteraction spriteMaskInteraction = SpriteMaskInteraction.None;
+        Material material = null;
+        svn = (sin = 0);
+        while (i < end && items[i].Flat)
+        {
+            Item it = items[i];
+            SpriteRenderer spriteRenderer = it.sprite;
+            Texture2D texture2D = (((object)spriteRenderer == null) ? tex : spriteRenderer.sprite.texture);
+            Light2(in it, tex);
+            SpriteMaskInteraction spriteMaskInteraction2 = spriteRenderer?.maskInteraction ?? (((object)it.tiles != null) ? it.tiles.maskInteraction : it.shape.maskInteraction);
+            ulong num = ((spriteMaskInteraction2 == SpriteMaskInteraction.None) ? 0 : MaskSet(it.key));
+            bool flag = spriteMaskInteraction2 != spriteMaskInteraction || (spriteMaskInteraction2 != SpriteMaskInteraction.None && num != maskNow);
+            if (((texture2D != tex) | flag) || it.mat != material)
+            {
+                FlushSprites(tex);
+                tex = texture2D;
+                if (it.mat != material)
+                {
+                    material = it.mat;
+                    if (material.surface == SurfaceType.Additive)
+                    {
+                        GL.BlendAdd();
+                    }
+                    else
+                    {
+                        GL.BlendAlpha();
+                    }
+                }
+            }
+            if (flag)
+            {
+                spriteMaskInteraction = spriteMaskInteraction2;
+                if (spriteMaskInteraction2 == SpriteMaskInteraction.None)
+                {
+                    GL.Enable(2960, on: false);
+                }
+                else
+                {
+                    if (num != maskNow || !maskDrawn)
+                    {
+                        DrawMasks(num);
+                    }
+                    GL.Enable(2960);
+                    GL.StencilFunc((spriteMaskInteraction2 == SpriteMaskInteraction.VisibleInsideMask) ? 514 : 517, 1, 255u);
+                    GL.StencilOp(7680);
+                }
+            }
+            if ((object)it.shape != null)
+            {
+                foreach (SpriteShapeController.Part item in it.shape.Of.Make())
+                {
+                    if (item.tex != tex)
+                    {
+                        FlushSprites(tex);
+                        tex = item.tex;
+                    }
+                    Put(item.v, item.u, item.t, in it.m, fx: false, fy: false, it.shape.color * material.color);
+                }
+                stats.instances++;
+            }
+            else if ((object)spriteRenderer == null)
+            {
+                Tiles(in it, in v, ref tex);
+            }
+            else
+            {
+                var (v2, u, t) = spriteRenderer.Geometry;
+                Put(v2, u, t, Snapped(it.m), spriteRenderer.flipX, spriteRenderer.flipY, spriteRenderer.color * material.color);
+                stats.instances++;
+            }
+            i++;
+        }
+        FlushSprites(tex);
+        GL.Enable(2960, on: false);
+        GL.Enable(2884);
+        return i;
+    }
 }

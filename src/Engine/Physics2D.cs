@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices; using Clipper2Lib;
+using System.Runtime.InteropServices; using Clipper2Lib; using System; using System.Collections.Generic; using System.Linq;
 namespace Star3D;
 static unsafe class B2 { const string D = "star3dphys";
     [StructLayout(LayoutKind.Sequential)] internal struct Body { public int type; public float x, y, angle, drag, angularDrag, gravity; public int fixedRot, bullet, sleep, awake; public float mass; public int autoMass; public float inertia; }
@@ -12,6 +12,9 @@ static unsafe class B2 { const string D = "star3dphys";
     [DllImport(D)] internal static extern void b2_step(float dt, int sub); [DllImport(D)] internal static extern int b2_moved(out Moved* o); [DllImport(D)] internal static extern int b2_contacts(out Contact* o); [DllImport(D)] internal static extern int b2_touches(out Touch* o); [DllImport(D)] internal static extern int b2_contact(ulong shape, ulong a, ulong b, out Contact c);
     [DllImport(D)] internal static extern int b2_ray(Vector2 a, Vector2 d, uint mask, int trig, out Hit* o); [DllImport(D)] internal static extern int b2_cast(Vector2* p, int n, float r, Vector2 d, uint mask, int trig, out Hit* o); [DllImport(D)] internal static extern int b2_overlap(Vector2* p, int n, float r, uint mask, int trig, out Hit* o); [DllImport(D)] internal static extern int b2_test(ulong s, Vector2 p); [DllImport(D)] internal static extern Vector2 b2_closest(ulong s, Vector2 p); [DllImport(D)] internal static extern void b2_gap(ulong a, ulong b, out Vector2 pa, out Vector2 pb, out Vector2 n, out float d); [DllImport(D)] internal static extern void b2_box(ulong s, out Vector2 lo, out Vector2 hi);
     [DllImport(D)] internal static extern ulong b2_joint(int kind, ulong a, ulong b, in JointDef p); [DllImport(D)] internal static extern void b2_joint_del(ulong j); [DllImport(D)] internal static extern int b2_joint_ok(ulong j); [DllImport(D)] internal static extern void b2_joint_load(ulong j, out Vector2 f, out float t); [DllImport(D)] internal static extern void b2_joint_target(ulong j, Vector2 t); [DllImport(D)] internal static extern float b2_joint_at(ulong j);
+
+    [DllImport("star3dphys")]
+    internal static extern int b2_shape_masks(ulong s, uint ex, uint inc, int prio);
 }
 public enum RigidbodyType2D { Dynamic, Kinematic, Static } public enum ForceMode2D { Force, Impulse } public enum CollisionDetectionMode2D { Discrete, Continuous } public enum RigidbodySleepMode2D { NeverSleep, StartAwake, StartAsleep } public enum RigidbodyInterpolation2D { None, Interpolate, Extrapolate } [Flags] public enum RigidbodyConstraints2D { None = 0, FreezePositionX = 1, FreezePositionY = 2, FreezeRotation = 4, FreezePosition = 3, FreezeAll = 7 }
 public sealed class PhysicsMaterial2D : Asset { [Min(0)] public float friction = .4f; [Range(0, 1)] public float bounciness; public PhysicsMaterial2D() { } public PhysicsMaterial2D(string n) => name = n; }
@@ -61,19 +64,436 @@ static unsafe class World2D {
     public void Sleep() { if (ptr != 0) B2.b2_awake(ptr, 0); } public void WakeUp() { if (ptr != 0) B2.b2_awake(ptr, 1); } public bool IsSleeping() => ptr != 0 && Now.awake == 0; public bool IsAwake() => !IsSleeping(); public Vector2 GetPoint(Vector2 w) => Rot(w - position, -rotation); public Vector2 GetRelativePoint(Vector2 l) => position + Rot(l, rotation); public Vector2 GetVector(Vector2 w) => Rot(w, -rotation); public Vector2 GetRelativeVector(Vector2 l) => Rot(l, rotation); public Vector2 GetPointVelocity(Vector2 p) { var r = p - worldCenterOfMass; float w = angularVelocity * Mathf.Deg2Rad; return velocity + new Vector2(-r.y, r.x) * w; } internal static Vector2 Rot(Vector2 v, float deg) { var (s, c) = MathF.SinCos(deg * Mathf.Deg2Rad); return new(v.x * c - v.y * s, v.x * s + v.y * c); }
     public Vector2 centerOfMass { get { if (ptr == 0) return default; Fresh(); B2.b2_com(ptr, out var l, out _); return l; } } public Vector2 worldCenterOfMass { get { if (ptr == 0) return position; Fresh(); B2.b2_com(ptr, out _, out var w); return w; } } public float inertia { get { if (ptr == 0) return 0; Fresh(); return B2.b2_inertia(ptr); } } public int attachedColliderCount => Colliders().Length; public int GetAttachedColliders(List<Collider2D> o) { o.Clear(); o.AddRange(Colliders()); return o.Count; }
     public bool IsTouching(Collider2D c) => Colliders().Any(x => x.IsTouching(c)); public bool IsTouchingLayers(int mask = -1) => Colliders().Any(x => x.IsTouchingLayers(mask)); public int GetContacts(List<ContactPoint2D> o) { o.Clear(); var t = new List<ContactPoint2D>(); foreach (var c in Colliders()) { c.GetContacts(t); o.AddRange(t); } return o.Count; } public int GetContacts(ContactPoint2D[] o) { var l = new List<ContactPoint2D>(); GetContacts(l); int n = Math.Min(o.Length, l.Count); l.CopyTo(0, o, 0, n); return n; } public int Cast(Vector2 d, List<RaycastHit2D> o, float dist = 10000) { o.Clear(); foreach (var c in Colliders()) { var t = new List<RaycastHit2D>(); c.Cast(d, t, dist); o.AddRange(t.Where(h => h.rigidbody != this)); } o.Sort((a, b) => a.distance.CompareTo(b.distance)); return o.Count; } public int Cast(Vector2 d, RaycastHit2D[] o, float dist = 10000) { var l = new List<RaycastHit2D>(); Cast(d, l, dist); int n = Math.Min(o.Length, l.Count); l.CopyTo(0, o, 0, n); return n; } public int Cast(Vector2 d, ContactFilter2D f, List<RaycastHit2D> o, float dist = 10000) { Cast(d, o, dist); o.RemoveAll(h => (f.Mask & 1 << h.collider.gameObject.layer) == 0 || !f.useTriggers && h.collider.isTrigger); return o.Count; }
+
+    private LayerMask exL;
+
+    private LayerMask inL;
+
+    private PhysicsMaterial2D mt;
+
+    [Show]
+    [Tooltip("Meets these layers even where the collision table says no")]
+    public LayerMask includeLayers
+    {
+        get
+        {
+            return inL;
+        }
+        set
+        {
+            inL = value;
+            Collider2D[] array = Colliders();
+            for (int i = 0; i < array.Length; i++)
+            {
+                array[i].Refresh();
+            }
+        }
+    }
+
+    [Show]
+    [Tooltip("Passes through these layers")]
+    public LayerMask excludeLayers
+    {
+        get
+        {
+            return exL;
+        }
+        set
+        {
+            exL = value;
+            Collider2D[] array = Colliders();
+            for (int i = 0; i < array.Length; i++)
+            {
+                array[i].Refresh();
+            }
+        }
+    }
+
+    [Show]
+    public PhysicsMaterial2D sharedMaterial
+    {
+        get
+        {
+            return mt;
+        }
+        set
+        {
+            mt = value;
+            Collider2D[] array = Colliders();
+            for (int i = 0; i < array.Length; i++)
+            {
+                array[i].Rebuild();
+            }
+        }
+    }
+
+    public Vector2 totalForce { get; set; }
+
+    public float totalTorque { get; set; }
+
+    public Vector2 ClosestPoint(Vector2 p)
+    {
+        Vector2 result = p;
+        float num = float.MaxValue;
+        Collider2D[] array = Colliders();
+        for (int i = 0; i < array.Length; i++)
+        {
+            Vector2 vector = array[i].ClosestPoint(p);
+            float sqrMagnitude = (vector - p).sqrMagnitude;
+            if (sqrMagnitude < num)
+            {
+                num = sqrMagnitude;
+                result = vector;
+            }
+        }
+        return result;
+    }
+
+    public ColliderDistance2D Distance(Collider2D o)
+    {
+        ColliderDistance2D result = default;
+        bool flag = false;
+        Collider2D[] array = Colliders();
+        for (int i = 0; i < array.Length; i++)
+        {
+            ColliderDistance2D colliderDistance2D = array[i].Distance(o);
+            if (colliderDistance2D.isValid && (!flag || colliderDistance2D.distance < result.distance))
+            {
+                result = colliderDistance2D;
+                flag = true;
+            }
+        }
+        return result;
+    }
+
+    public Vector2 GetRelativePointVelocity(Vector2 p)
+    {
+        return GetPointVelocity(GetRelativePoint(p));
+    }
+
+    public bool OverlapPoint(Vector2 p)
+    {
+        return Colliders().Any((Collider2D c) => c.OverlapPoint(p));
+    }
+
+    public int OverlapCollider(ContactFilter2D f, List<Collider2D> l)
+    {
+        l.Clear();
+        List<Collider2D> list = new List<Collider2D>();
+        Collider2D[] array = Colliders();
+        for (int i = 0; i < array.Length; i++)
+        {
+            Physics2D.OverlapCollider(array[i], f, list);
+            foreach (Collider2D item in list)
+            {
+                if ((object)item.attachedRigidbody != this && !l.Contains(item))
+                {
+                    l.Add(item);
+                }
+            }
+        }
+        return l.Count;
+    }
+
+    public SlideResults Slide(Vector2 v, float dt, SlideMovement m)
+    {
+        SlideResults result = new SlideResults
+        {
+            remainingVelocity = v
+        };
+        if (m.useStartPosition)
+        {
+            position = m.startPosition;
+        }
+        Vector2 at = position;
+        Collider2D[] cs = ((!(m.selectedCollider != null)) ? (from c in Colliders()
+            where !c.isTrigger
+            select c).ToArray() : new Collider2D[1] { m.selectedCollider });
+        int mask = (m.useLayerMask ? ((int)m.layerMask) : (-1));
+        Vector2 vector = v * dt;
+        for (int num = 0; num < Math.Max(1, m.maxIterations); num++)
+        {
+            if (!(vector.magnitude > 1E-05f))
+            {
+                break;
+            }
+            result.iterationsUsed = num + 1;
+            float magnitude = vector.magnitude;
+            Vector2 vector2 = vector / magnitude;
+            RaycastHit2D slideHit = Hit(vector2, magnitude);
+            if ((object)slideHit.collider == null)
+            {
+                at += vector;
+                vector = default;
+                break;
+            }
+            float num2 = Mathf.Max(0f, slideHit.distance - 0.01f);
+            at += vector2 * Mathf.Min(num2, magnitude);
+            result.slideHit = slideHit;
+            vector = vector2 * Mathf.Max(0f, magnitude - num2);
+            if (Vector2.Angle(slideHit.normal, m.surfaceUp) <= m.surfaceSlideAngle || Vector2.Dot(vector, slideHit.normal) < 0f)
+            {
+                vector -= slideHit.normal * Vector2.Dot(vector, slideHit.normal);
+            }
+        }
+        if (m.surfaceAnchor != default(Vector2))
+        {
+            RaycastHit2D surfaceHit = Hit(m.surfaceAnchor.normalized, m.surfaceAnchor.magnitude);
+            if ((object)surfaceHit.collider != null && Vector2.Dot(v, m.surfaceUp) <= 0.01f)
+            {
+                at += m.surfaceAnchor.normalized * Mathf.Max(0f, surfaceHit.distance - 0.01f);
+                result.surfaceHit = surfaceHit;
+            }
+        }
+        if ((object)result.surfaceHit.collider == null && m.gravity != default(Vector2))
+        {
+            Vector2 vector3 = m.gravity * dt;
+            float magnitude2 = vector3.magnitude;
+            RaycastHit2D surfaceHit2 = Hit(vector3 / magnitude2, magnitude2);
+            at += (((object)surfaceHit2.collider == null) ? vector3 : (vector3 / magnitude2 * Mathf.Max(0f, surfaceHit2.distance - 0.01f)));
+            if ((object)surfaceHit2.collider != null)
+            {
+                result.surfaceHit = surfaceHit2;
+            }
+        }
+        result.remainingVelocity = ((dt > 0f) ? (vector / dt) : default(Vector2));
+        result.position = at;
+        if (!m.useNoMove)
+        {
+            if (m.useSimulationMove)
+            {
+                MovePosition(at);
+            }
+            else
+            {
+                position = at;
+            }
+        }
+        return result;
+        RaycastHit2D Hit(Vector2 d, float far)
+        {
+            RaycastHit2D result2 = default;
+            float num3 = float.MaxValue;
+            Collider2D[] array = cs;
+            foreach (Collider2D c in array)
+            {
+                foreach (Collider2D.Piece item in c.Pieces())
+                {
+                    foreach (RaycastHit2D item2 in Physics2D.Sweep(item.p.Select((Vector2 q) => c.World(q) + (at - position)).ToArray(), (item.kind < 2) ? item.radius : 0f, d, far + 0.01f, mask, trig: false))
+                    {
+                        if ((object)item2.collider.attachedRigidbody != this && !cs.Contains(item2.collider, null) && item2.distance < num3 && Vector2.Dot(item2.normal, d) < -0.0001f)
+                        {
+                            num3 = item2.distance;
+                            result2 = item2;
+                        }
+                    }
+                }
+            }
+            return result2;
+        }
+    }
+
+    [Serializable]
+    public struct SlideMovement
+    {
+        public int maxIterations;
+
+        public float surfaceSlideAngle;
+
+        public float gravitySlipAngle;
+
+        public Vector2 surfaceUp;
+
+        public Vector2 surfaceAnchor;
+
+        public Vector2 gravity;
+
+        public Vector2 startPosition;
+
+        public bool useStartPosition;
+
+        public bool useNoMove;
+
+        public bool useSimulationMove;
+
+        public LayerMask layerMask;
+
+        public bool useLayerMask;
+
+        public Collider2D selectedCollider;
+
+        public SlideMovement()
+        {
+            startPosition = default;
+            useStartPosition = false;
+            useNoMove = false;
+            useSimulationMove = false;
+            useLayerMask = false;
+            selectedCollider = null;
+            maxIterations = 3;
+            surfaceSlideAngle = (gravitySlipAngle = 90f);
+            surfaceUp = Vector2.up;
+            surfaceAnchor = new Vector2(0f, -0.5f);
+            gravity = new Vector2(0f, -9.81f);
+            layerMask = -1;
+        }
+    }
+
+    public struct SlideResults
+    {
+        public Vector2 remainingVelocity;
+
+        public Vector2 position;
+
+        public int iterationsUsed;
+
+        public RaycastHit2D slideHit;
+
+        public RaycastHit2D surfaceHit;
+    }
 }
 public abstract unsafe class Collider2D : Behaviour {
     internal readonly List<ulong> shapes = new(); bool chain; ulong own; Rigidbody2D body; bool trig, eff, comp; float dens = 1; PhysicsMaterial2D mat; Vector2 off; (Vector3 p, float a, Vector3 s) seen; int lay = -1; internal bool made;
-    [Show] public bool isTrigger { get => trig; set { if (trig == value) return; trig = value; Rebuild(); } } [Show] public PhysicsMaterial2D sharedMaterial { get => mat; set { mat = value; Refresh(); } } [Show] public Vector2 offset { get => off; set { off = value; Rebuild(); } } [Show, Min(0)] public float density { get => dens; set { dens = value; Refresh(); if (body is not null) body.massDirty = true; } } [Show] public bool usedByEffector { get => eff; set { eff = value; Refresh(); } } [Show] public bool usedByComposite { get => comp; set { if (comp == value) return; comp = value; Rebuild(); Whole()?.Rebuild(); } } public PhysicsMaterial2D material { get { if (mat == null || mat.guid != null) mat = new() { friction = friction, bounciness = bounciness }; return mat; } set => sharedMaterial = value; } public float friction => mat == null ? .4f : mat.friction; public float bounciness => mat == null ? 0 : mat.bounciness; public int shapeCount => shapes.Count; public CompositeCollider2D composite => comp ? Whole() : null;
+    [Show] public bool isTrigger { get => trig; set { if (trig == value) return; trig = value; Rebuild(); } } [Show] public PhysicsMaterial2D sharedMaterial { get => mat; set { mat = value; Refresh(); } } [Show] public Vector2 offset { get => off; set { off = value; Rebuild(); } } [Show, Min(0)] public float density { get => dens; set { dens = value; Refresh(); if (body is not null) body.massDirty = true; } } [Show] public bool usedByEffector { get => eff; set { eff = value; Refresh(); } } [Show] public bool usedByComposite { get => comp; set { if (comp == value) return; comp = value; Rebuild(); Whole()?.Rebuild(); } } public PhysicsMaterial2D material { get { if (mat == null || mat.guid != null) mat = new() { friction = friction, bounciness = bounciness }; return mat; } set => sharedMaterial = value; } public float friction
+{
+    get
+    {
+        PhysicsMaterial2D physicsMaterial2D = mat ?? attachedRigidbody?.sharedMaterial;
+        if ((object)physicsMaterial2D == null || !(physicsMaterial2D != null))
+        {
+            return 0.4f;
+        }
+        return physicsMaterial2D.friction;
+    }
+} public float bounciness
+{
+    get
+    {
+        PhysicsMaterial2D physicsMaterial2D = mat ?? attachedRigidbody?.sharedMaterial;
+        if ((object)physicsMaterial2D == null || !(physicsMaterial2D != null))
+        {
+            return 0f;
+        }
+        return physicsMaterial2D.bounciness;
+    }
+} public int shapeCount => shapes.Count; public CompositeCollider2D composite => comp ? Whole() : null;
     public Rigidbody2D attachedRigidbody => World2D.open && made ? body : FindBody(); internal Rigidbody2D FindBody() { for (var t = transform; t is not null; t = t.parentRaw) foreach (var c in t.gameObject.parts) if (c is Rigidbody2D { destroyed: false, gone: false } r) return r; return null; } CompositeCollider2D Whole() { for (var t = transform; t is not null; t = t.parentRaw) foreach (var c in t.gameObject.parts) if (c is CompositeCollider2D k && !ReferenceEquals(k, this) && k.enabled) return k; return null; }
     /// One solid piece in this object's own space. kind as in physics2d.cpp; 9 is a closed outline.
     internal readonly record struct Piece(int kind, Vector2[] p, float radius = 0); internal abstract IEnumerable<Piece> Pieces(); protected float Thick => 0;
     internal Vector2 World(Vector2 l) { var w = transform.TransformPoint(new Vector3(l.x + off.x, l.y + off.y, 0)); return new(w.x, w.y); } internal float Grow(bool x = true, bool y = true) { var s = transform.lossyScale; return Mathf.Max(x ? MathF.Abs(s.x) : 0, y ? MathF.Abs(s.y) : 0); }
     B2.Shape Def() { var e = eff ? GetComponent<Effector2D>() : null; bool one = e is PlatformEffector2D { enabled: true, useOneWay: true }; return new() { id = (ulong)GetInstanceID(), density = dens, friction = friction, bounce = bounciness, layer = gameObject.layer, trigger = trig ? 1 : 0, oneWay = one ? 1 : 0, up = one ? ((PlatformEffector2D)e).rotationalOffset * Mathf.Deg2Rad : 0, arc = one ? ((PlatformEffector2D)e).surfaceArc * Mathf.Deg2Rad : 0, belt = e is SurfaceEffector2D { enabled: true } sf ? sf.speed : 0 }; }
-    internal void Refresh() { if (!World2D.open || shapes.Count == 0) return; var d = Def(); foreach (var s in shapes) B2.b2_shape_set(s, d); lay = gameObject.layer; }
+    internal void Refresh()
+{
+    if (!World2D.open || shapes.Count == 0)
+    {
+        return;
+    }
+    B2.Shape p = Def();
+    foreach (ulong shape in shapes)
+    {
+        B2.b2_shape_set(shape, in p);
+    }
+    lay = gameObject.layer;
+    Masks();
+}
     internal void Clear() { if (chain) { var seen = new HashSet<ulong>(); foreach (var s in shapes) B2.b2_chain_del(s); } else foreach (var s in shapes) B2.b2_shape_del(s); shapes.Clear(); chain = false; if (own != 0) { B2.b2_body_del(own); own = 0; } made = false; } internal void Lost() { shapes.Clear(); own = 0; made = false; chain = false; body = null; }
-    internal void Rebuild() { if (!World2D.open || !entered) return; Clear(); if (body is { destroyed: false }) body.massDirty = true; body = FindBody(); if (body is { simulated: false }) return; if (comp && Whole() is not null) return; var t = transform; seen = (t.position, Rigidbody2D.AngleOf(t), t.lossyScale); lay = gameObject.layer; ulong b; Vector2 o; float a; if (body is not null) { if (body.ptr == 0) return; b = body.ptr; o = body.transform.position; a = Rigidbody2D.AngleOf(body.transform); } else { o = t.position; a = seen.a; b = own = B2.b2_body(new() { x = o.x, y = o.y, angle = a, awake = 1 }, (ulong)GetInstanceID()); } made = true;
-        var (sn, cs) = MathF.SinCos(-a); var d = Def(); foreach (var pc in Pieces()) { if (pc.p.Length == 0) continue; var q = new Vector2[pc.p.Length]; for (int i = 0; i < q.Length; i++) { var w = World(pc.p[i]) - o; q[i] = new(w.x * cs - w.y * sn, w.x * sn + w.y * cs); } d.radius = pc.radius; fixed (Vector2* z = q) if (pc.kind == 9) { chain = true; var id = new ulong[q.Length + 1]; int n; fixed (ulong* u = id) n = B2.b2_chain(b, z, q.Length, d, u, id.Length); shapes.AddRange(id.Take(n)); } else { var s = B2.b2_shape(b, pc.kind, z, q.Length, d); if (s != 0) shapes.Add(s); } } if (body is not null) body.massDirty = true; }
+    internal unsafe void Rebuild()
+{
+    if (!World2D.open || !entered)
+    {
+        return;
+    }
+    Clear();
+    Rigidbody2D rigidbody2D = body;
+    if ((object)rigidbody2D != null && !rigidbody2D.destroyed)
+    {
+        body.massDirty = true;
+    }
+    body = FindBody();
+    rigidbody2D = body;
+    if (((object)rigidbody2D != null && !rigidbody2D.simulated) || (comp && (object)Whole() != null))
+    {
+        return;
+    }
+    Transform transform = base.transform;
+    seen = (p: transform.position, a: Rigidbody2D.AngleOf(transform), s: transform.lossyScale);
+    lay = gameObject.layer;
+    ulong b;
+    Vector2 vector;
+    float num;
+    if ((object)body != null)
+    {
+        if (body.ptr == 0L)
+        {
+            return;
+        }
+        b = body.ptr;
+        vector = body.transform.position;
+        num = Rigidbody2D.AngleOf(body.transform);
+    }
+    else
+    {
+        vector = transform.position;
+        num = seen.a;
+        B2.Body p = new B2.Body
+        {
+            x = vector.x,
+            y = vector.y,
+            angle = num,
+            awake = 1
+        };
+        b = (own = B2.b2_body(in p, (ulong)GetInstanceID()));
+    }
+    made = true;
+    (float Sin, float Cos) tuple = MathF.SinCos(0f - num);
+    float item = tuple.Sin;
+    float item2 = tuple.Cos;
+    B2.Shape s = Def();
+    foreach (Piece item3 in Pieces())
+    {
+        if (item3.p.Length == 0)
+        {
+            continue;
+        }
+        Vector2[] array = new Vector2[item3.p.Length];
+        for (int i = 0; i < array.Length; i++)
+        {
+            Vector2 vector2 = World(item3.p[i]) - vector;
+            array[i] = new Vector2(vector2.x * item2 - vector2.y * item, vector2.x * item + vector2.y * item2);
+        }
+        s.radius = item3.radius;
+        fixed (Vector2* p2 = array)
+        {
+            if (item3.kind == 9)
+            {
+                chain = true;
+                ulong[] array2 = new ulong[array.Length + 1];
+                int count;
+                fixed (ulong* o = array2)
+                {
+                    count = B2.b2_chain(b, p2, array.Length, in s, o, array2.Length);
+                }
+                shapes.AddRange(array2.Take(count));
+            }
+            else
+            {
+                ulong num2 = B2.b2_shape(b, item3.kind, p2, array.Length, in s);
+                if (num2 != 0L)
+                {
+                    shapes.Add(num2);
+                }
+            }
+        }
+    }
+    if ((int)outL != 0 || (int)inL != 0 || ((object)body != null && ((int)body.excludeLayers != 0 || (int)body.includeLayers != 0)))
+    {
+        Masks();
+    }
+    if ((object)body != null)
+    {
+        body.massDirty = true;
+    }
+}
     internal override void Enter() { if (!World2D.open) return; World2D.Add(this); Rebuild(); if (comp) Whole()?.Rebuild(); } internal override void Leave() { if (!World2D.open) return; World2D.Gone(this); Clear(); if (body is { destroyed: false }) body.massDirty = true; body = null; if (comp) Whole()?.Rebuild(); }
     internal virtual void Follow() { if (!made) return; if (lay != gameObject.layer) Refresh(); var t = transform; if (body is null) { var p = t.position; float a = Rigidbody2D.AngleOf(t); var s = t.lossyScale; if (s != seen.s) { Rebuild(); return; } if (p != seen.p || a != seen.a) { seen = (p, a, s); B2.b2_move(own, p.x, p.y, a); } } else if (t.lossyScale is var z && z != seen.s) Rebuild(); }
     public Bounds bounds { get { Vector2 a = new(1e9f, 1e9f), b = -a; foreach (var p in Pieces()) foreach (var v in p.p) { var w = World(v); var r = new Vector2(p.radius, p.radius); a = Vector2.Min(a, w - r); b = Vector2.Max(b, w + r); } return a.x > b.x ? new(transform.position, Vector3.zero) : new(new((a.x + b.x) / 2, (a.y + b.y) / 2, transform.position.z), new(b.x - a.x, b.y - a.y, 0)); } }
@@ -83,6 +503,104 @@ public abstract unsafe class Collider2D : Behaviour {
     internal virtual void Draw() { foreach (var p in Pieces()) { float z = transform.position.z; Vector3 W(Vector2 v) { var w = World(v); return new(w.x, w.y, z); } if (p.kind == 0) Gizmos.DrawCircle(W(p.p[0]), Vector3.forward, p.radius, 40); else if (p.kind == 1) { var a = W(p.p[0]); var b = W(p.p[1]); var d = (b - a).normalized; if (d == Vector3.zero) { Gizmos.DrawCircle(a, Vector3.forward, p.radius, 40); continue; } var n = new Vector3(-d.y, d.x, 0) * p.radius; Gizmos.DrawLine(a + n, b + n); Gizmos.DrawLine(a - n, b - n); for (int k = 0; k < 2; k++) { var c = k == 0 ? b : a; var f = k == 0 ? d : -d; var e = new Vector3(-f.y, f.x, 0); for (int i = 0; i < 12; i++) { float u = MathF.PI * i / 12, v = MathF.PI * (i + 1) / 12; Gizmos.DrawLine(c + (e * MathF.Cos(u) + f * MathF.Sin(u)) * p.radius, c + (e * MathF.Cos(v) + f * MathF.Sin(v)) * p.radius); } } } else if (p.kind == 3) Gizmos.DrawLine(W(p.p[0]), W(p.p[1])); else for (int i = 0; i < p.p.Length; i++) Gizmos.DrawLine(W(p.p[i]), W(p.p[(i + 1) % p.p.Length])); } }
     /// Lets a new collider start with the size of the object's sprite.
     protected (Vector2 c, Vector2 s)? Sprite() { if (gameObject.parts.OfType<SpriteRenderer>().FirstOrDefault() is { } r && r.sprite != null) { var b = r.localBounds; return (b.center, b.size); } return null; }
+
+    private LayerMask outL;
+
+    private LayerMask inL;
+
+    private int prio;
+
+    [Show]
+    [Tooltip("Decides when two colliders do not agree: the higher number wins")]
+    public int layerOverridePriority
+    {
+        get
+        {
+            return prio;
+        }
+        set
+        {
+            prio = value;
+            Refresh();
+        }
+    }
+
+    [Show]
+    [Tooltip("Meets these layers even where the collision table says no")]
+    public LayerMask includeLayers
+    {
+        get
+        {
+            return inL;
+        }
+        set
+        {
+            inL = value;
+            Refresh();
+        }
+    }
+
+    [Show]
+    [Tooltip("Passes through these layers")]
+    public LayerMask excludeLayers
+    {
+        get
+        {
+            return outL;
+        }
+        set
+        {
+            outL = value;
+            Refresh();
+        }
+    }
+
+    public Mesh CreateMesh(bool useBodyPosition, bool useBodyRotation)
+    {
+        List<Vector3> list = new List<Vector3>();
+        List<int> list2 = new List<int>();
+        foreach (Piece p in Pieces())
+        {
+            Vector2[] array = ((p.kind == 0) ? (from i in Enumerable.Range(0, 24)
+                select p.p[0] + new Vector2(MathF.Cos((float)i * ((float)Math.PI * 2f) / 24f), MathF.Sin((float)i * ((float)Math.PI * 2f) / 24f)) * p.radius).ToArray() : p.p);
+            if (array.Length >= 3)
+            {
+                int count = list.Count;
+                Vector2[] array2 = array;
+                foreach (Vector2 l in array2)
+                {
+                    Vector2 vector = World(l);
+                    list.Add(new Vector3(vector.x, vector.y, 0f));
+                }
+                int[] array3 = Polygon.Triangulate(array);
+                foreach (int num2 in array3)
+                {
+                    list2.Add(count + num2);
+                }
+            }
+        }
+        Mesh mesh = new Mesh();
+        mesh.name = "Collider";
+        mesh.vertices = list.ToArray();
+        mesh.triangles = list2.ToArray();
+        mesh.RecalculateNormals();
+        return mesh;
+    }
+
+    private void Masks()
+    {
+        bool flag = false;
+        int ex = (int)outL | (int)(attachedRigidbody?.excludeLayers ?? ((LayerMask)0));
+        int inc = (int)inL | (int)(attachedRigidbody?.includeLayers ?? ((LayerMask)0));
+        foreach (ulong shape in shapes)
+        {
+            flag |= B2.b2_shape_masks(shape, (uint)ex, (uint)inc, prio) == 1;
+        }
+        if (flag)
+        {
+            World2D.Layers();
+        }
+    }
 }
 public sealed class BoxCollider2D : Collider2D { Vector2 sz = Vector2.one; float er; [Show] public Vector2 size { get => sz; set { sz = value; Rebuild(); } } [Show, Min(0)] public float edgeRadius { get => er; set { er = value; Rebuild(); } } internal override IEnumerable<Piece> Pieces() { float x = Mathf.Max(MathF.Abs(sz.x), 1e-3f) / 2, y = Mathf.Max(MathF.Abs(sz.y), 1e-3f) / 2; yield return new(2, [new(-x, -y), new(x, -y), new(x, y), new(-x, y)], er); } internal override void Added() { if (Sprite() is { } s) { offset = s.c; size = s.s; } } }
 public sealed class CircleCollider2D : Collider2D { float r = .5f; [Show, Min(.0001f)] public float radius { get => r; set { r = value; Rebuild(); } } internal override IEnumerable<Piece> Pieces() { yield return new(0, [Vector2.zero], Mathf.Max(r * Grow(), 1e-4f)); } internal override void Added() { if (Sprite() is { } s) { offset = s.c; radius = Mathf.Max(s.s.x, s.s.y) / 2; } } }

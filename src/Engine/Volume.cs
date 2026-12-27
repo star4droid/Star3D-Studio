@@ -1,3 +1,4 @@
+using System.Collections.Generic; using System.Linq;
 namespace Star3D.Rendering;
 /// One effect inside a volume profile. It counts only while active.
 [Serializable] public abstract class VolumeComponent : ISwitch { public bool active; bool ISwitch.On { get => active; set => active = value; } internal virtual void Neutral() { } internal bool Any => active; }
@@ -25,6 +26,12 @@ public enum TonemappingMode { None, Neutral, ACES } [Serializable] public sealed
     internal static readonly Field[] parts = Field.Of(typeof(VolumeProfile)).Where(f => typeof(VolumeComponent).IsAssignableFrom(f.Type)).ToArray();
     public IEnumerable<VolumeComponent> components => parts.Select(f => (VolumeComponent)f.Read(this)); public bool TryGet<T>(out T c) where T : VolumeComponent { c = components.OfType<T>().FirstOrDefault(); return c != null && c.active; } public bool Has<T>() where T : VolumeComponent => TryGet<T>(out _);
     public T Add<T>(bool overrides = false) where T : VolumeComponent { var c = components.OfType<T>().First(); c.active = true; return c; } public void Remove<T>() where T : VolumeComponent { foreach (var c in components.OfType<T>()) c.active = false; }
+
+    public ScreenSpaceReflection screenSpaceReflection = new ScreenSpaceReflection();
+
+    public ColorLookup colorLookup = new ColorLookup();
+
+    public PaniniProjection paniniProjection = new PaniniProjection();
 }
 /// Puts a profile on the picture: everywhere, or near this object's colliders.
 public sealed class Volume : Behaviour {

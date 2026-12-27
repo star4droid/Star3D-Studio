@@ -1,4 +1,4 @@
-using System.IO.Compression; using System.Runtime.InteropServices; using System.Text;
+using System.IO.Compression; using System.Runtime.InteropServices; using System.Text; using System; using System.Collections.Generic; using System.Linq; using System.Runtime.CompilerServices; using System.Threading; using System.Threading.Tasks;
 namespace Star3D;
 /// How a lamp takes part in baking: Mixed keeps its direct light live and bakes what bounces, Baked goes wholly into the pictures.
 public enum LightmapBakeType { Realtime = 4, Baked = 2, Mixed = 1 }
@@ -11,19 +11,266 @@ public sealed class LightProbeGroup : Component { [Show] public List<Vector3> po
 sealed class Layout2 { public int verts, tris; public int[] src; public int[][] subs; public Vector2[] uv; public int w, h; readonly Dictionary<Mesh, (int stamp, Mesh m)> made = new();
     internal Mesh Apply(Mesh m) { if (made.TryGetValue(m, out var x) && x.stamp == m.Stamp) return x.m; if (m.vertexCount != verts || Enumerable.Range(0, m.subMeshCount).Sum(m.TriangleCount) != tris || m.subMeshCount != subs.Length) return null; T[] Re<T>(T[] a) { if (a.Length != verts) return []; var o = new T[src.Length]; for (int i = 0; i < o.Length; i++) o[i] = a[src[i]]; return o; } if (m.normals.Length != m.vertexCount) m.RecalculateNormals(); if (m.tangents.Length != m.vertexCount) m.RecalculateTangents(); var r = new Mesh { name = m.name }; r.vertices = Re(m.vertices); r.normals = Re(m.normals); r.uv = Re(m.uv); r.tangents = Re(m.tangents); r.colors = Re(m.colors); r.uv2 = uv; for (int s = 0; s < subs.Length; s++) r.SetTriangles(subs[s], s); r.bounds = m.bounds; made[m] = (m.Stamp, r); return r; }
     /// Cuts a mesh into nearly flat pieces and packs them. Sizes are in light points.
-    internal static Layout2 Make(Mesh m, Vector3 scale, float density) {
-        var v = m.vertices.Select(p => Vector3.Scale(p, scale)).ToArray(); int sc = m.subMeshCount; var tri = new List<(int a, int b, int c, int s)>(); for (int s = 0; s < sc; s++) { var t = m.GetTriangles(s); for (int i = 0; i + 2 < t.Length; i += 3) tri.Add((t[i], t[i + 1], t[i + 2], s)); } int n = tri.Count; if (n == 0) return null;
-        var weld = new int[v.Length]; { float q = 1 / Mathf.Max(1e-6f, Vector3.Scale(m.bounds.size, new(MathF.Abs(scale.x), MathF.Abs(scale.y), MathF.Abs(scale.z))).magnitude * 2e-5f); var at = new Dictionary<(int, int, int), int>(); for (int i = 0; i < v.Length; i++) { var k = ((int)MathF.Round(v[i].x * q), (int)MathF.Round(v[i].y * q), (int)MathF.Round(v[i].z * q)); if (!at.TryGetValue(k, out weld[i])) at[k] = weld[i] = i; } }
-        float flip = scale.x * scale.y * scale.z < 0 ? -1 : 1; var nor = new Vector3[n]; var area = new float[n]; for (int i = 0; i < n; i++) { var c = Vector3.Cross(v[tri[i].b] - v[tri[i].a], v[tri[i].c] - v[tri[i].a]) * flip; area[i] = c.magnitude; nor[i] = area[i] > 0 ? c / area[i] : Vector3.up; }
-        var edge = new Dictionary<long, (int a, int b)>(); static long E(int a, int b) => a < b ? (long)a << 32 | (uint)b : (long)b << 32 | (uint)a; for (int i = 0; i < n; i++) foreach (var (a, b) in new[] { (tri[i].a, tri[i].b), (tri[i].b, tri[i].c), (tri[i].c, tri[i].a) }) { long k = E(weld[a], weld[b]); edge[k] = edge.TryGetValue(k, out var p) ? (p.a, p.b < 0 ? i : p.b) : (i, -1); }
-        var chart = new int[n]; Array.Fill(chart, -1); var charts = new List<(List<int> t, Vector3 n)>(); var order = Enumerable.Range(0, n).OrderByDescending(i => area[i]).ToArray(); var stack = new Queue<int>(); foreach (int seed in order) { if (chart[seed] >= 0) continue; int id = charts.Count; var l = new List<int>(); var sn = nor[seed]; stack.Enqueue(seed); chart[seed] = id; while (stack.TryDequeue(out int t)) { l.Add(t); foreach (var (a, b) in new[] { (tri[t].a, tri[t].b), (tri[t].b, tri[t].c), (tri[t].c, tri[t].a) }) { var p = edge[E(weld[a], weld[b])]; int o = p.a == t ? p.b : p.a; if (o >= 0 && chart[o] < 0 && (area[o] <= 0 || Vector3.Dot(nor[o], sn) > .66f && Vector3.Dot(nor[o], nor[t]) > .75f)) { chart[o] = id; stack.Enqueue(o); } } } charts.Add((l, sn)); }
-        var r = new Layout2 { verts = v.Length, tris = n }; var src = new List<int>(); var uv = new List<Vector2>(); var subs = Enumerable.Range(0, sc).Select(_ => new List<int>()).ToArray(); var rect = new List<(int from, int to, Vector2 lo, int w, int h)>(); var map = new Dictionary<int, int>();
-        foreach (var (l, cn) in charts) { map.Clear(); int from = src.Count; Vector3 x = default; float best = 0; foreach (int t in l) foreach (var (a, b) in new[] { (tri[t].a, tri[t].b), (tri[t].b, tri[t].c) }) { var d = v[b] - v[a]; d -= cn * Vector3.Dot(d, cn); if (d.sqrMagnitude > best * 1.001f) { best = d.sqrMagnitude; x = d; } } /* a right angle's short side lies straighter than its long one */ { var t0 = tri[l[0]]; Vector3 e0 = v[t0.b] - v[t0.a], e1 = v[t0.c] - v[t0.b], e2 = v[t0.a] - v[t0.c]; float D(Vector3 p, Vector3 q) => MathF.Abs(Vector3.Dot(p.normalized, q.normalized)); if (D(e0, e1) < .01f) x = e0; else if (D(e1, e2) < .01f) x = e1; else if (D(e2, e0) < .01f) x = e2; } x -= cn * Vector3.Dot(x, cn); x = x.sqrMagnitude > 0 ? x.normalized : Vector3.Cross(cn, MathF.Abs(cn.y) < .9f ? Vector3.up : Vector3.right).normalized; var y = Vector3.Cross(cn, x); Vector2 lo = Vector2.one * float.MaxValue, hi = Vector2.one * float.MinValue;
-            foreach (int t in l) { int K(int i) { if (map.TryGetValue(i, out int k)) return k; map[i] = k = src.Count; src.Add(i); var p = new Vector2(Vector3.Dot(v[i], x), Vector3.Dot(v[i], y)) * density; uv.Add(p); lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); return k; } var q = tri[t]; subs[q.s].AddRange([K(q.a), K(q.b), K(q.c)]); } rect.Add((from, src.Count, lo, (int)MathF.Ceiling(hi.x - lo.x - .01f) + 4, (int)MathF.Ceiling(hi.y - lo.y - .01f) + 4)); }
-        var place = Pack(rect.Select(q => (q.w, q.h)).ToList(), 0, out r.w, out r.h); for (int i = 0; i < rect.Count; i++) { var c = rect[i]; var (px, py) = place[i]; for (int k = c.from; k < c.to; k++) uv[k] = uv[k] - c.lo + new Vector2(px + 2, py + 2); }
-        r.src = src.ToArray(); r.uv = uv.ToArray(); r.subs = subs.Select(s => s.ToArray()).ToArray(); return r; }
+    
     /// Lays boxes on shelves, tallest first. A width of 0 looks for a square.
-    internal static (int x, int y)[] Pack(List<(int w, int h)> l, int width, out int w, out int h) { if (width == 0) width = Math.Max(l.Max(q => q.w), (int)MathF.Ceiling(MathF.Sqrt(l.Sum(q => (float)q.w * q.h)) * 1.05f)); var o = new (int, int)[l.Count]; int x = 0, y = 0, row = 0; w = 0; foreach (int i in Enumerable.Range(0, l.Count).OrderByDescending(i => l[i].h).ThenByDescending(i => l[i].w)) { if (x > 0 && x + l[i].w > width) { x = 0; y += row; row = 0; } o[i] = (x, y); x += l[i].w; row = Math.Max(row, l[i].h); w = Math.Max(w, x); } h = y + row; return o; } }
+    internal static (int x, int y)[] Pack(List<(int w, int h)> l, int width, out int w, out int h) { if (width == 0) width = Math.Max(l.Max(q => q.w), (int)MathF.Ceiling(MathF.Sqrt(l.Sum(q => (float)q.w * q.h)) * 1.05f)); var o = new (int, int)[l.Count]; int x = 0, y = 0, row = 0; w = 0; foreach (int i in Enumerable.Range(0, l.Count).OrderByDescending(i => l[i].h).ThenByDescending(i => l[i].w)) { if (x > 0 && x + l[i].w > width) { x = 0; y += row; row = 0; } o[i] = (x, y); x += l[i].w; row = Math.Max(row, l[i].h); w = Math.Max(w, x); } h = y + row; return o; } 
+    internal static (Vector3[] v, Vector3[] n, Vector2[] uv, Vector2[] uv2, int[][] subs)? Flat(Mesh m, float angle = 88f, int margin = 4)
+    {
+        try
+        {
+            Layout2 l = Make(m, Vector3.one, 420f / Mathf.Max(1E-06f, m.bounds.size.magnitude), MathF.Cos(Mathf.Clamp(angle, 1f, 89f) * ((float)Math.PI / 180f)), Math.Clamp(margin, 1, 64));
+            float num = Math.Max(1, Math.Max(l.w, l.h));
+            for (int i = 0; i < l.uv.Length; i++)
+            {
+                l.uv[i] /= num;
+            }
+            if (l.src.Length > 400000)
+            {
+                return null;
+            }
+            return (P<Vector3>(m.vertices), P<Vector3>(m.normals), P<Vector2>(m.uv), l.uv, l.subs);
+            T[] P<T>(T[] a)
+            {
+                if (a.Length != 0)
+                {
+                    return l.src.Select((int num2) => a[num2]).ToArray();
+                }
+                return a;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning("No second picture places could be made: " + ex.Message);
+            return null;
+        }
+    }
+
+    internal static Layout2 Make(Mesh m, Vector3 scale, float density, float cos = -1f, int gap = 4)
+    {
+        float num = ((cos < 0f) ? 0.66f : MathF.Max(cos, 0.1f));
+        float num2 = ((cos < 0f) ? 0.75f : cos);
+        Vector3[] v = m.vertices.Select((Vector3 p) => Vector3.Scale(p, scale)).ToArray();
+        int subMeshCount = m.subMeshCount;
+        List<(int, int, int, int)> list = new List<(int, int, int, int)>();
+        for (int num3 = 0; num3 < subMeshCount; num3++)
+        {
+            int[] triangles = m.GetTriangles(num3);
+            for (int num4 = 0; num4 + 2 < triangles.Length; num4 += 3)
+            {
+                list.Add((triangles[num4], triangles[num4 + 1], triangles[num4 + 2], num3));
+            }
+        }
+        int count = list.Count;
+        if (count == 0)
+        {
+            return null;
+        }
+        int[] array = new int[v.Length];
+        float num5 = 1f / Mathf.Max(1E-06f, Vector3.Scale(m.bounds.size, new Vector3(MathF.Abs(scale.x), MathF.Abs(scale.y), MathF.Abs(scale.z))).magnitude * 2E-05f);
+        Dictionary<(int, int, int), int> dictionary = new Dictionary<(int, int, int), int>();
+        for (int num6 = 0; num6 < v.Length; num6++)
+        {
+            (int, int, int) key = ((int)MathF.Round(v[num6].x * num5), (int)MathF.Round(v[num6].y * num5), (int)MathF.Round(v[num6].z * num5));
+            if (!dictionary.TryGetValue(key, out array[num6]))
+            {
+                dictionary[key] = (array[num6] = num6);
+            }
+        }
+        float num7 = ((!(scale.x * scale.y * scale.z < 0f)) ? 1 : (-1));
+        Vector3[] array2 = new Vector3[count];
+        float[] area = new float[count];
+        for (int num8 = 0; num8 < count; num8++)
+        {
+            Vector3 vector = Vector3.Cross(v[list[num8].Item2] - v[list[num8].Item1], v[list[num8].Item3] - v[list[num8].Item1]) * num7;
+            area[num8] = vector.magnitude;
+            array2[num8] = ((area[num8] > 0f) ? (vector / area[num8]) : Vector3.up);
+        }
+        Dictionary<long, (int, int)> dictionary2 = new Dictionary<long, (int, int)>();
+        for (int num9 = 0; num9 < count; num9++)
+        {
+            (int, int)[] array3 = new (int, int)[3]
+            {
+                (list[num9].Item1, list[num9].Item2),
+                (list[num9].Item2, list[num9].Item3),
+                (list[num9].Item3, list[num9].Item1)
+            };
+            for (int num10 = 0; num10 < array3.Length; num10++)
+            {
+                (int, int) tuple = array3[num10];
+                int item = tuple.Item1;
+                int item2 = tuple.Item2;
+                long key2 = E(array[item], array[item2]);
+                dictionary2[key2] = (dictionary2.TryGetValue(key2, out var value) ? (value.Item1, (value.Item2 < 0) ? num9 : value.Item2) : (num9, -1));
+            }
+        }
+        int[] array4 = new int[count];
+        Array.Fill(array4, -1);
+        List<(List<int>, Vector3)> list2 = new List<(List<int>, Vector3)>();
+        int[] array5 = (from i in Enumerable.Range(0, count)
+            orderby area[i] descending
+            select i).ToArray();
+        Queue<int> queue = new Queue<int>();
+        int[] array6 = array5;
+        foreach (int num11 in array6)
+        {
+            if (array4[num11] >= 0)
+            {
+                continue;
+            }
+            int count2 = list2.Count;
+            List<int> list3 = new List<int>();
+            Vector3 vector2 = array2[num11];
+            queue.Enqueue(num11);
+            array4[num11] = count2;
+            int result;
+            while (queue.TryDequeue(out result))
+            {
+                list3.Add(result);
+                (int, int)[] array3 = new (int, int)[3]
+                {
+                    (list[result].Item1, list[result].Item2),
+                    (list[result].Item2, list[result].Item3),
+                    (list[result].Item3, list[result].Item1)
+                };
+                for (int num12 = 0; num12 < array3.Length; num12++)
+                {
+                    (int, int) tuple2 = array3[num12];
+                    int item3 = tuple2.Item1;
+                    int item4 = tuple2.Item2;
+                    (int, int) tuple3 = dictionary2[E(array[item3], array[item4])];
+                    int num13;
+                    if (tuple3.Item1 != result)
+                    {
+                        (num13, _) = tuple3;
+                    }
+                    else
+                    {
+                        num13 = tuple3.Item2;
+                    }
+                    int num14 = num13;
+                    if (num14 >= 0 && array4[num14] < 0 && (area[num14] <= 0f || (Vector3.Dot(array2[num14], vector2) > num && Vector3.Dot(array2[num14], array2[result]) > num2)))
+                    {
+                        array4[num14] = count2;
+                        queue.Enqueue(num14);
+                    }
+                }
+            }
+            list2.Add((list3, vector2));
+        }
+        Layout2 layout = new Layout2
+        {
+            verts = v.Length,
+            tris = count
+        };
+        List<int> src = new List<int>();
+        List<Vector2> uv = new List<Vector2>();
+        List<int>[] array7 = (from _ in Enumerable.Range(0, subMeshCount)
+            select new List<int>()).ToArray();
+        List<(int, int, Vector2, int, int)> list4 = new List<(int, int, Vector2, int, int)>();
+        Dictionary<int, int> map = new Dictionary<int, int>();
+        foreach (var (list5, vector3) in list2)
+        {
+            map.Clear();
+            int count3 = src.Count;
+            Vector3 x = default;
+            float num15 = 0f;
+            foreach (int item7 in list5)
+            {
+                (int, int)[] array3 = new (int, int)[2]
+                {
+                    (list[item7].Item1, list[item7].Item2),
+                    (list[item7].Item2, list[item7].Item3)
+                };
+                for (int num10 = 0; num10 < array3.Length; num10++)
+                {
+                    (int, int) tuple6 = array3[num10];
+                    int item5 = tuple6.Item1;
+                    int item6 = tuple6.Item2;
+                    Vector3 vector4 = v[item6] - v[item5];
+                    vector4 -= vector3 * Vector3.Dot(vector4, vector3);
+                    if (vector4.sqrMagnitude > num15 * 1.001f)
+                    {
+                        num15 = vector4.sqrMagnitude;
+                        x = vector4;
+                    }
+                }
+            }
+            (int, int, int, int) tuple7 = list[list5[0]];
+            Vector3 vector5 = v[tuple7.Item2] - v[tuple7.Item1];
+            Vector3 vector6 = v[tuple7.Item3] - v[tuple7.Item2];
+            Vector3 vector7 = v[tuple7.Item1] - v[tuple7.Item3];
+            if (D(vector5, vector6) < 0.01f)
+            {
+                x = vector5;
+            }
+            else if (D(vector6, vector7) < 0.01f)
+            {
+                x = vector6;
+            }
+            else if (D(vector7, vector5) < 0.01f)
+            {
+                x = vector7;
+            }
+            x -= vector3 * Vector3.Dot(x, vector3);
+            x = ((x.sqrMagnitude > 0f) ? x.normalized : Vector3.Cross(vector3, (MathF.Abs(vector3.y) < 0.9f) ? Vector3.up : Vector3.right).normalized);
+            Vector3 y = Vector3.Cross(vector3, x);
+            Vector2 lo = Vector2.one * float.MaxValue;
+            Vector2 hi = Vector2.one * float.MinValue;
+            foreach (int item8 in list5)
+            {
+                (int, int, int, int) tuple8 = list[item8];
+                array7[tuple8.Item4].AddRange(new int[3]
+                {
+                    K(tuple8.Item1),
+                    K(tuple8.Item2),
+                    K(tuple8.Item3)
+                });
+            }
+            list4.Add((count3, src.Count, lo, (int)MathF.Ceiling(hi.x - lo.x - 0.01f) + gap, (int)MathF.Ceiling(hi.y - lo.y - 0.01f) + gap));
+            int K(int i)
+            {
+                if (map.TryGetValue(i, out var value2))
+                {
+                    return value2;
+                }
+                value2 = (map[i] = src.Count);
+                src.Add(i);
+                Vector2 vector8 = new Vector2(Vector3.Dot(v[i], x), Vector3.Dot(v[i], y)) * density;
+                uv.Add(vector8);
+                lo = Vector2.Min(lo, vector8);
+                hi = Vector2.Max(hi, vector8);
+                return value2;
+            }
+        }
+        (int, int)[] array8 = Pack(list4.Select(((int from, int to, Vector2 lo, int w, int h) q) => (w: q.w, h: q.h)).ToList(), 0, out layout.w, out layout.h);
+        for (int num16 = 0; num16 < list4.Count; num16++)
+        {
+            (int, int, Vector2, int, int) tuple9 = list4[num16];
+            var (num17, num18) = array8[num16];
+            var (num19, _, _, _, _) = tuple9;
+            for (; num19 < tuple9.Item2; num19++)
+            {
+                uv[num19] = uv[num19] - tuple9.Item3 + new Vector2((float)num17 + (float)gap * 0.5f, (float)num18 + (float)gap * 0.5f);
+            }
+        }
+        layout.src = src.ToArray();
+        layout.uv = uv.ToArray();
+        layout.subs = array7.Select((List<int> s) => s.ToArray()).ToArray();
+        return layout;
+        static float D(Vector3 p, Vector3 q)
+        {
+            return MathF.Abs(Vector3.Dot(p.normalized, q.normalized));
+        }
+        static long E(int a, int b)
+        {
+            if (a >= b)
+            {
+                return ((long)b << 32) | (uint)a;
+            }
+            return ((long)a << 32) | (uint)b;
+        }
+    }
+}
 /// Baked light of one scene: pictures for things that stay and measured points for things that move.
 public sealed class LightingData : Asset {
     internal sealed class Entry { public string key; public int layout, map; public int x, y; public bool land; public int side; } internal sealed class Picture : Texture { public int w, h; public uint[] px; int id, epoch; public override int width => w; public override int height => h; internal override unsafe int Handle() { if (epoch == GL.epoch) return id; epoch = GL.epoch; id = GL.NewTexture(); GL.BindTexture(0, id); GL.TexImage(0, 0x8C3A, w, h, 0x1907, 0x8C3B, MemoryMarshal.AsBytes<uint>(px)); GL.TexParam(0x2801, 0x2601); GL.TexParam(0x2800, 0x2601); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); return id; } }
@@ -42,14 +289,229 @@ public sealed class LightingData : Asset {
 /// Works out the light of a scene by following rays, on all processor cores, away from the picture.
 public sealed class Baker {
     public float progress { get; private set; } public string step { get; private set; } = ""; public string error { get; private set; } public LightingData result { get; private set; } public Task work { get; private set; } volatile bool stop; public void Cancel() => stop = true; public bool cancelled => stop; readonly BakeSettings o;
-    sealed class Mat { public Vector3 color, emit; public byte[] tex, etex; public int n; public Vector2 tile, off; public float cut; public bool two; } struct Tri { public Vector3 a, e1, e2, n, na, nb, nc; public Vector2 ua, ub, uc; public int mat; } struct Node { public Vector3 lo, hi; public int at, count; } struct Lamp { public LightType type; public Vector3 pos, dir, col; public float inv, k, c, radius; public bool baked; }
+    sealed class Mat { public Vector3 color, emit; public byte[] tex, etex; public int n; public Vector2 tile, off; public float cut; public bool two; } struct Tri { public Vector3 a, e1, e2, n, na, nb, nc; public Vector2 ua, ub, uc; public int mat; } struct Node { public Vector3 lo, hi; public int at, count; } struct Lamp { public LightType type; public Vector3 pos, dir, col; public float inv, k, c, radius; public bool baked; 
+    public float bounce;
+
+    public Vector3 ax;
+
+    public Vector3 ay;
+
+    public readonly Vector3 Spot(float u, float v)
+    {
+        if (type == LightType.Disc)
+        {
+            float num = MathF.Sqrt(u);
+            float x = (float)Math.PI * 2f * v;
+            return ax * (num * MathF.Cos(x)) + ay * (num * MathF.Sin(x));
+        }
+        return ax * (u - 0.5f) + ay * (v - 0.5f);
+    }
+
+    public readonly float Face(Vector3 to)
+    {
+        float num = Vector3.Dot(dir, -to.normalized);
+        if (!(num <= 0f))
+        {
+            return num * ax.magnitude * ay.magnitude * ((type == LightType.Disc) ? ((float)Math.PI) : 1f);
+        }
+        return 0f;
+    }
+}
     readonly List<Tri> tri = new(); Tri[] tris; Node[] nodes; readonly List<Mat> mats = new(); readonly List<Lamp> lamps = new(); Vector3 skyC, horC, groC; float amb; SkyType sky; Texture2D pan; float skyRot; Vector3 skyMul; sealed class Job { public string key; public Mesh mesh; public Matrix4x4 m; public Vector3 scale; public Terrain land; public LightingData.Entry e; } readonly List<Job> jobs = new(); readonly List<Vector3> probes = new(); public int objects => jobs.Count;
     static readonly float[] lin = Enumerable.Range(0, 256).Select(i => new Color(i / 255f, 0, 0).linear.r).ToArray(); static Vector3 V(Color c) { var l = c.linear; return new(l.r, l.g, l.b); }
-    public Baker(Scene s) { o = s.render.bake; var ids = new Dictionary<Material, int>(); int Mt(Material m) { if (ids.TryGetValue(m, out int i)) return i; ids[m] = i = mats.Count; var x = new Mat { tile = m.tiling, off = m.offset, two = m.doubleSided, cut = m.surface == SurfaceType.Cutout ? m.cutoff : -1 }; if (m.customShader != null) { var p = m.customShader.properties.FirstOrDefault(q => q.type == ShaderPropertyType.Color); x.color = p != null ? V(m.GetColor(p.name)) : Vector3.one * .6f; var tp = m.customShader.properties.FirstOrDefault(q => q.type == ShaderPropertyType.Texture); if (tp != null && m.GetTexture(tp.name) is Texture2D t0) x.tex = t0.Scaled(x.n = 64, 64); } else { x.color = V(m.color) * (1 - m.metallic * .5f); x.emit = V(m.emission) * m.emissionIntensity; if (m.mainTexture is Texture2D t) { x.n = 64; x.tex = t.Scaled(64, 64); } if (m.emissionMap is Texture2D et) { x.n = 64; x.etex = et.Scaled(64, 64); } if (m.shader == MaterialShader.Unlit) { x.emit = x.color; x.etex = x.tex; x.color = default; } } mats.Add(x); return i; }
-        foreach (var r in Renderer.all) { if (r is not MeshRenderer || !r.enabled || !r.gameObject.isStatic || !r.gameObject.activeInHierarchy || r.DrawMesh is not { } mesh || mesh.vertexCount == 0 || r.gameObject.editorHidden) continue; var m = r.transform.localToWorldMatrix; var lg = r.GetComponentInParent<LODGroup>(); if (lg != null && lg.lods.Count > 0 && !lg.lods[0].renderers.Contains(r) && lg.lods.Any(l => l.renderers.Contains(r))) continue; bool solid = false; if (r.shadowCastingMode != ShadowCastingMode.Off) for (int k = 0; k < mesh.subMeshCount; k++) { var mt = r.MaterialAt(k); if (mt.surface > SurfaceType.Cutout) continue; solid = true; Add(mesh, k, m, Mt(mt)); } if (r.shadowCastingMode != ShadowCastingMode.ShadowsOnly && Enumerable.Range(0, mesh.subMeshCount).Any(k => r.MaterialAt(k).surface <= SurfaceType.Cutout)) jobs.Add(new() { key = LightingData.Key(r.transform), mesh = mesh, m = m, scale = r.transform.lossyScale }); }
-        foreach (var t in Terrain.all) { if (t.terrainData == null || !t.enabled || !t.gameObject.isStatic) continue; int id = mats.Count; mats.Add(new() { color = new(.18f, .2f, .12f) }); var d = t.terrainData; int n = Math.Min(256, d.heightmapResolution - 1); var p = t.transform.position; Vector3 P(int i, int j) { float u = (float)i / n, w = (float)j / n; return p + new Vector3(u * d.size.x, d.GetInterpolatedHeight(u, w), w * d.size.z); } for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { Vector3 a = P(i, j), b = P(i, j + 1), c = P(i + 1, j + 1), e = P(i + 1, j); Put(a, b, c, id); Put(a, c, e, id); } jobs.Add(new() { key = LightingData.Key(t.transform), land = t }); }
-        foreach (var l in Light.all) { if (l.lightmapBakeType == LightmapBakeType.Realtime || !l.isActiveAndEnabled || l.intensity <= 0) continue; var x = new Lamp { type = l.type, pos = l.transform.position, dir = l.transform.forward, col = V(l.color) * l.intensity, inv = 1 / Mathf.Max(1e-4f, l.range * l.range), c = 1, radius = l.bakedShadowRadius, baked = l.lightmapBakeType == LightmapBakeType.Baked }; if (l.type == LightType.Spot) { float a = MathF.Cos(l.spotAngle * .5f * Mathf.Deg2Rad), b = MathF.Cos(Mathf.Min(l.innerSpotAngle, l.spotAngle) * .5f * Mathf.Deg2Rad); x.k = 1 / Mathf.Max(1e-3f, b - a); x.c = -a * x.k; } lamps.Add(x); }
-        foreach (var g in LightProbeGroup.all) if (g.gameObject.activeInHierarchy) foreach (var p in g.positions) probes.Add(g.transform.TransformPoint(p)); var rs = s.render; skyC = V(rs.skyColor); horC = V(rs.horizonColor); groC = V(rs.groundColor); amb = rs.ambientIntensity; sky = rs.sky; skyRot = rs.skyRotation * Mathf.Deg2Rad; skyMul = V(rs.skyTint) * rs.skyExposure; if (sky == SkyType.Panorama && rs.skyTexture != null) { pan = rs.skyTexture; } else sky = SkyType.Gradient; }
+    public Baker(Scene s)
+{
+    o = s.render.bake;
+    Dictionary<Material, int> ids = new Dictionary<Material, int>();
+    foreach (Renderer r in Renderer.all)
+    {
+        if (!(r is MeshRenderer) || !r.enabled || !r.gameObject.isStatic || !r.gameObject.activeInHierarchy)
+        {
+            continue;
+        }
+        Mesh drawMesh = r.DrawMesh;
+        if ((object)drawMesh == null || drawMesh.vertexCount == 0 || r.gameObject.editorHidden)
+        {
+            continue;
+        }
+        Matrix4x4 m = r.transform.localToWorldMatrix;
+        LODGroup componentInParent = r.GetComponentInParent<LODGroup>();
+        if (componentInParent != null && componentInParent.lods.Count > 0 && !componentInParent.lods[0].renderers.Contains(r) && componentInParent.lods.Any((LOD l) => l.renderers.Contains(r)))
+        {
+            continue;
+        }
+        if (r.shadowCastingMode != ShadowCastingMode.Off)
+        {
+            for (int num = 0; num < drawMesh.subMeshCount; num++)
+            {
+                Material material = r.MaterialAt(num);
+                if (material.surface <= SurfaceType.Cutout)
+                {
+                    Add(drawMesh, num, in m, Mt(material));
+                }
+                int Mt(Material material2)
+                {
+                    if (ids.TryGetValue(material2, out var value))
+                    {
+                        return value;
+                    }
+                    value = (ids[material2] = mats.Count);
+                    Mat mat = new Mat
+                    {
+                        tile = material2.tiling,
+                        off = material2.offset,
+                        two = material2.doubleSided,
+                        cut = ((material2.surface == SurfaceType.Cutout) ? material2.cutoff : (-1f))
+                    };
+                    if (material2.customShader != null)
+                    {
+                        ShaderProperty shaderProperty = material2.customShader.properties.FirstOrDefault((ShaderProperty q) => q.type == ShaderPropertyType.Color);
+                        mat.color = ((shaderProperty != null) ? V(material2.GetColor(shaderProperty.name)) : (Vector3.one * 0.6f));
+                        ShaderProperty shaderProperty2 = material2.customShader.properties.FirstOrDefault((ShaderProperty q) => q.type == ShaderPropertyType.Texture);
+                        if (shaderProperty2 != null && material2.GetTexture(shaderProperty2.name) is Texture2D texture2D)
+                        {
+                            mat.tex = texture2D.Scaled(mat.n = 64, 64);
+                        }
+                    }
+                    else
+                    {
+                        mat.color = V(material2.color) * (1f - material2.metallic * 0.5f);
+                        mat.emit = V(material2.emission) * material2.emissionIntensity;
+                        if (material2.mainTexture is Texture2D texture2D2)
+                        {
+                            mat.n = 64;
+                            mat.tex = texture2D2.Scaled(64, 64);
+                        }
+                        if (material2.emissionMap is Texture2D texture2D3)
+                        {
+                            mat.n = 64;
+                            mat.etex = texture2D3.Scaled(64, 64);
+                        }
+                        if (material2.shader == MaterialShader.Unlit)
+                        {
+                            mat.emit = mat.color;
+                            mat.etex = mat.tex;
+                            mat.color = default;
+                        }
+                    }
+                    mats.Add(mat);
+                    return value;
+                }
+            }
+        }
+        if (r.shadowCastingMode != ShadowCastingMode.ShadowsOnly && Enumerable.Range(0, drawMesh.subMeshCount).Any((int k) => r.MaterialAt(k).surface <= SurfaceType.Cutout))
+        {
+            jobs.Add(new Job
+            {
+                key = LightingData.Key(r.transform),
+                mesh = drawMesh,
+                m = m,
+                scale = r.transform.lossyScale
+            });
+        }
+    }
+    foreach (Terrain item2 in Terrain.all)
+    {
+        if (item2.terrainData == null || !item2.enabled || !item2.gameObject.isStatic)
+        {
+            continue;
+        }
+        int count = mats.Count;
+        mats.Add(new Mat
+        {
+            color = new Vector3(0.18f, 0.2f, 0.12f)
+        });
+        TerrainData d = item2.terrainData;
+        int n = Math.Min(256, d.heightmapResolution - 1);
+        Vector3 p = item2.transform.position;
+        for (int num2 = 0; num2 < n; num2++)
+        {
+            for (int num3 = 0; num3 < n; num3++)
+            {
+                Vector3 a = P(num3, num2);
+                Vector3 b = P(num3, num2 + 1);
+                Vector3 vector = P(num3 + 1, num2 + 1);
+                Vector3 c = P(num3 + 1, num2);
+                Put(a, b, vector, count);
+                Put(a, vector, c, count);
+                Vector3 P(int i, int j)
+                {
+                    float num6 = (float)i / (float)n;
+                    float num7 = (float)j / (float)n;
+                    return p + new Vector3(num6 * d.size.x, d.GetInterpolatedHeight(num6, num7), num7 * d.size.z);
+                }
+            }
+        }
+        jobs.Add(new Job
+        {
+            key = LightingData.Key(item2.transform),
+            land = item2
+        });
+    }
+    foreach (Light item3 in Light.all)
+    {
+        if (item3.lightmapBakeType != LightmapBakeType.Realtime && item3.isActiveAndEnabled && !(item3.intensity <= 0f))
+        {
+            Lamp item = new Lamp
+            {
+                type = item3.type,
+                pos = item3.transform.position,
+                dir = item3.transform.forward,
+                col = new Vector3(item3.Shine.r, item3.Shine.g, item3.Shine.b) * item3.intensity,
+                bounce = item3.bounceIntensity,
+                inv = 1f / Mathf.Max(0.0001f, item3.range * item3.range),
+                c = 1f,
+                radius = item3.bakedShadowRadius,
+                baked = (item3.lightmapBakeType == LightmapBakeType.Baked || item3.type >= LightType.Rectangle),
+                ax = item3.transform.right * item3.areaSize.x,
+                ay = item3.transform.up * ((item3.type == LightType.Disc) ? item3.areaSize.x : item3.areaSize.y)
+            };
+            if (item3.type == LightType.Spot)
+            {
+                float num4 = MathF.Cos(item3.spotAngle * 0.5f * ((float)Math.PI / 180f));
+                float num5 = MathF.Cos(Mathf.Min(item3.innerSpotAngle, item3.spotAngle) * 0.5f * ((float)Math.PI / 180f));
+                item.k = 1f / Mathf.Max(0.001f, num5 - num4);
+                item.c = (0f - num4) * item.k;
+            }
+            lamps.Add(item);
+        }
+    }
+    foreach (LightProbeGroup item4 in LightProbeGroup.all)
+    {
+        if (!item4.gameObject.activeInHierarchy)
+        {
+            continue;
+        }
+        foreach (Vector3 position in item4.positions)
+        {
+            probes.Add(item4.transform.TransformPoint(position));
+        }
+    }
+    SceneRender render = s.render;
+    skyC = V(render.skyColor);
+    horC = V(render.horizonColor);
+    groC = V(render.groundColor);
+    amb = render.ambientIntensity;
+    sky = render.sky;
+    skyRot = render.skyRotation * ((float)Math.PI / 180f);
+    skyMul = V(render.skyTint) * render.skyExposure;
+    if (sky == SkyType.Panorama && render.skyTexture != null)
+    {
+        pan = render.skyTexture;
+    }
+    else
+    {
+        sky = SkyType.Gradient;
+    }
+    if (render.ambientMode != AmbientMode.Skybox)
+    {
+        bool flag = render.ambientMode != AmbientMode.Trilight;
+        sky = SkyType.Gradient;
+        skyC = V(render.ambientSky);
+        horC = (flag ? skyC : V(render.ambientEquator));
+        groC = (flag ? skyC : V(render.ambientGround));
+    }
+}
     void Put(Vector3 a, Vector3 b, Vector3 c, int mat) { var n = Vector3.Cross(b - a, c - a); if (n.sqrMagnitude < 1e-20f) return; n = n.normalized; tri.Add(new() { a = a, e1 = b - a, e2 = c - a, n = n, na = n, nb = n, nc = n, mat = mat }); }
     void Add(Mesh me, int sub, in Matrix4x4 m, int mat) { var v = me.vertices; var u = me.uv; var t = me.GetTriangles(sub); bool uv = u.Length == v.Length, flip = m.determinant < 0; for (int i = 0; i + 2 < t.Length; i += 3) { int x = t[i], y = t[i + 1], z = t[i + 2]; if (flip) (y, z) = (z, y); Vector3 a = m.MultiplyPoint3x4(v[x]), b = m.MultiplyPoint3x4(v[y]), c = m.MultiplyPoint3x4(v[z]); var n = Vector3.Cross(b - a, c - a); if (n.sqrMagnitude < 1e-20f) continue; n = n.normalized; tri.Add(new() { a = a, e1 = b - a, e2 = c - a, n = n, mat = mat, ua = uv ? u[x] : default, ub = uv ? u[y] : default, uc = uv ? u[z] : default }); } }
     // --- the tree of boxes that finds what a ray meets
@@ -64,7 +526,75 @@ public sealed class Baker {
     struct Rng(uint s) { uint x = s * 747796405u + 2891336453u; public float Next() { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 8) * (1f / 16777216); } }
     static void Basis(Vector3 n, out Vector3 t, out Vector3 b) { float s = n.z >= 0 ? 1 : -1, a = -1 / (s + n.z), c = n.x * n.y * a; t = new(1 + s * n.x * n.x * a, s * c, -s * n.x); b = new(c, s + n.y * n.y * a, -n.y); }
     /// What the lamps send to a point, without the ones whose direct light stays live when asked.
-    Vector3 Lamps(Vector3 p, Vector3 n, bool bakedOnly, ref Rng g, ref Vector3 from) { Vector3 r = default; foreach (var l in lamps) { if (bakedOnly && !l.baked) continue; Vector3 d; float far, at = 1; if (l.type == LightType.Directional) { d = -l.dir; far = float.PositiveInfinity; if (l.radius > 0) { Basis(d, out var t, out var b); float a = 2 * MathF.PI * g.Next(), q = MathF.Tan(l.radius * .5f * Mathf.Deg2Rad) * MathF.Sqrt(g.Next()); d = (d + (t * MathF.Cos(a) + b * MathF.Sin(a)) * q).normalized; } } else { var to = l.pos - p; float q = to.sqrMagnitude, s = q * l.inv; if (s >= 1) continue; at = (1 - s * s) * (1 - s * s) / Mathf.Max(q, .01f); if (l.radius > 0) { float z = 1 - 2 * g.Next(), a = 2 * MathF.PI * g.Next(), w = MathF.Sqrt(Mathf.Max(0, 1 - z * z)); to += new Vector3(w * MathF.Cos(a), w * MathF.Sin(a), z) * l.radius; } far = to.magnitude; d = to / Mathf.Max(far, 1e-5f); float sp = Mathf.Clamp01(Vector3.Dot(l.dir, -d) * l.k + l.c); at *= sp * sp; } float nl = Vector3.Dot(n, d); if (nl <= 0 || at <= 0) continue; far -= 1e-3f; if (Trace(p, d, ref far, out _, out _, true) >= 0) continue; var c = l.col * (nl * at); r += c; from += d * (c.x + c.y + c.z); } return r; }
+    private Vector3 Lamps(Vector3 p, Vector3 n, bool bakedOnly, ref Rng g, ref Vector3 from)
+{
+    Vector3 vector = default;
+    foreach (Lamp lamp in lamps)
+    {
+        if (bakedOnly && !lamp.baked)
+        {
+            continue;
+        }
+        float num = 1f;
+        Vector3 vector2;
+        float num2;
+        if (lamp.type == LightType.Directional)
+        {
+            vector2 = -lamp.dir;
+            num2 = float.PositiveInfinity;
+            if (lamp.radius > 0f)
+            {
+                Basis(vector2, out var t, out var b);
+                float x = (float)Math.PI * 2f * g.Next();
+                float num3 = MathF.Tan(lamp.radius * 0.5f * ((float)Math.PI / 180f)) * MathF.Sqrt(g.Next());
+                vector2 = (vector2 + (t * MathF.Cos(x) + b * MathF.Sin(x)) * num3).normalized;
+            }
+        }
+        else
+        {
+            Vector3 pos = lamp.pos;
+            if (lamp.type >= LightType.Rectangle)
+            {
+                pos += lamp.Spot(g.Next(), g.Next());
+            }
+            Vector3 vector3 = pos - p;
+            float sqrMagnitude = vector3.sqrMagnitude;
+            float num4 = sqrMagnitude * lamp.inv;
+            if (num4 >= 1f)
+            {
+                continue;
+            }
+            num = (1f - num4 * num4) * (1f - num4 * num4) / Mathf.Max(sqrMagnitude, 0.01f);
+            if (lamp.type >= LightType.Rectangle)
+            {
+                num *= lamp.Face(vector3);
+            }
+            if (lamp.radius > 0f && lamp.type < LightType.Rectangle)
+            {
+                float num5 = 1f - 2f * g.Next();
+                float x2 = (float)Math.PI * 2f * g.Next();
+                float num6 = MathF.Sqrt(Mathf.Max(0f, 1f - num5 * num5));
+                vector3 += new Vector3(num6 * MathF.Cos(x2), num6 * MathF.Sin(x2), num5) * lamp.radius;
+            }
+            num2 = vector3.magnitude;
+            vector2 = vector3 / Mathf.Max(num2, 1E-05f);
+            float num7 = Mathf.Clamp01(Vector3.Dot(lamp.dir, -vector2) * lamp.k + lamp.c);
+            num *= num7 * num7;
+        }
+        float num8 = Vector3.Dot(n, vector2);
+        if (!(num8 <= 0f) && !(num <= 0f))
+        {
+            num2 -= 0.001f;
+            if (Trace(p, vector2, ref num2, out var _, out var _, any: true) < 0)
+            {
+                Vector3 vector4 = lamp.col * (num8 * num * (bakedOnly ? 1f : lamp.bounce));
+                vector += vector4;
+                from += vector2 * (vector4.x + vector4.y + vector4.z);
+            }
+        }
+    }
+    return vector;
+}
     /// Light arriving at a point from one direction, after as many bounces as asked. Tells when the ray met the back of something.
     Vector3 Ray(Vector3 p, Vector3 d, ref Rng g, out bool back, out float dist) { back = false; dist = float.PositiveInfinity; Vector3 sum = default, thru = Vector3.one; for (int k = 0; ; k++) { float t = float.PositiveInfinity; int h = Trace(p, d, ref t, out float u, out float v, false); if (k == 0) dist = t; if (h < 0) return sum + Vector3.Scale(thru, Sky(d)); ref var q = ref tris[h]; var m = mats[q.mat]; var n = q.n; if (Vector3.Dot(n, d) > 0) { if (!m.two) { if (k == 0) back = true; return sum; } n = -n; } int px = m.tex != null || m.etex != null ? Px(m, q, u, v) : 0; if (m.emit.x + m.emit.y + m.emit.z > 0) sum += Vector3.Scale(thru, m.etex != null ? Vector3.Scale(m.emit, Tex(m.etex, px)) : m.emit); if (k >= o.bounces) return sum; var al = m.tex != null ? Vector3.Scale(m.color, Tex(m.tex, px)) : m.color; thru = Vector3.Scale(thru, al); p = p + d * t + n * (1e-4f + t * 1e-5f); Vector3 _f = default; sum += Vector3.Scale(thru, Lamps(p, n, false, ref g, ref _f)); float keep = Mathf.Max(thru.x, thru.y, thru.z); if (keep < .02f) return sum; if (k > 0) { if (g.Next() > keep) return sum; thru /= keep; } d = Cos(n, g.Next(), g.Next()); } }
     static Vector3 Cos(Vector3 n, float a, float b) { Basis(n, out var t, out var s); float r = MathF.Sqrt(a), f = 2 * MathF.PI * b; return (t * (r * MathF.Cos(f)) + s * (r * MathF.Sin(f)) + n * MathF.Sqrt(Mathf.Max(0, 1 - a))).normalized; }
@@ -86,5 +616,103 @@ public sealed class Baker {
     /// Takes the grain out of the bounced light without crossing corners.
     static void Smooth(Sheet sh, int W, int H) { for (int pass = 0; pass < 4; pass++) { int step = 1 << pass; var c = sh.col; var d = sh.dir; var c2 = new Vector3[c.Length]; var d2 = new Vector3[c.Length]; Parallel.For(0, H, y => { for (int x = 0; x < W; x++) { int k = y * W + x; if (!sh.ok[k]) continue; var s = sh.s[k]; float lum = c[k].x + c[k].y + c[k].z; Vector3 a = default, b = default; float w = 0; float reach = s.off * step * 4; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { int p = x + i * step, q = y + j * step; if (p < 0 || q < 0 || p >= W || q >= H) continue; int z = q * W + p; if (!sh.ok[z]) continue; var t = sh.s[z]; float nd = Vector3.Dot(s.n, t.n); if (nd < .8f) continue; var dp = t.p - s.p; if (dp.sqrMagnitude > reach * reach) continue; float l2 = c[z].x + c[z].y + c[z].z, dl = MathF.Abs(l2 - lum) / (lum + l2 + .02f); float f = (i == 0 ? 3 : Math.Abs(i) == 1 ? 2 : 1) * (j == 0 ? 3 : Math.Abs(j) == 1 ? 2 : 1) * MathF.Pow(nd, 16) * MathF.Exp(-dl * dl * (12 << pass)); a += c[z] * f; b += d[z] * f; w += f; } c2[k] = a / w; d2[k] = b / w; } }); sh.col = c2; sh.dir = d2; } }
     static readonly float[] conv = [1, 2 / 3f, 2 / 3f, 2 / 3f, .25f, .25f, .25f, .25f, .25f]; internal static void Harm(Vector3 d, Span<float> y) { y[0] = .282095f; y[1] = .488603f * d.y; y[2] = .488603f * d.z; y[3] = .488603f * d.x; y[4] = 1.092548f * d.x * d.y; y[5] = 1.092548f * d.y * d.z; y[6] = .315392f * (3 * d.z * d.z - 1); y[7] = 1.092548f * d.x * d.z; y[8] = .546274f * (d.x * d.x - d.y * d.y); }
-    void Probes(LightingData data) { var ok = new Vector4[probes.Count][]; int S = Math.Max(64, o.samples * 4); int n = 0; Parallel.For(0, probes.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, (k, st) => { if (stop) { st.Stop(); return; } var g = new Rng((uint)k * 7919 + 3); var c = new Vector4[9]; Span<float> y = stackalloc float[9]; int backs = 0; for (int i = 0; i < S; i++) { float z = 1 - 2 * (i + .5f) / S, a = i * 2.39996323f, r = MathF.Sqrt(1 - z * z); var d = new Vector3(r * MathF.Cos(a), z, r * MathF.Sin(a)); var l = Ray(probes[k], d, ref g, out bool back, out _); if (back) { backs++; continue; } l *= o.indirectIntensity; Harm(d, y); for (int q = 0; q < 9; q++) c[q] += (Vector4)l * (y[q] * 4 * MathF.PI / S); } if (backs > S / 4) return; foreach (var l in lamps) { if (!l.baked) continue; Vector3 d; float at = 1, far = float.PositiveInfinity; if (l.type == LightType.Directional) d = -l.dir; else { var to = l.pos - probes[k]; float q = to.sqrMagnitude, s = q * l.inv; if (s >= 1) continue; at = (1 - s * s) * (1 - s * s) / Mathf.Max(q, .01f); far = to.magnitude; d = to / Mathf.Max(far, 1e-5f); float sp = Mathf.Clamp01(Vector3.Dot(l.dir, -d) * l.k + l.c); at *= sp * sp; } if (at <= 0 || Trace(probes[k], d, ref far, out _, out _, true) >= 0) continue; Harm(d, y); for (int q = 0; q < 9; q++) c[q] += (Vector4)(l.col * at) * (y[q] * MathF.PI); } for (int q = 0; q < 9; q++) c[q] *= conv[q]; ok[k] = c; progress = Mathf.Max(progress, .87f + .13f * Interlocked.Increment(ref n) / probes.Count); }); var good = Enumerable.Range(0, probes.Count).Where(i => ok[i] != null).ToArray(); data.points = good.Select(i => probes[i]).ToArray(); data.sh = good.Select(i => ok[i]).ToArray(); }
+    private void Probes(LightingData data)
+{
+    Vector4[][] ok = new Vector4[probes.Count][];
+    int S = Math.Max(64, o.samples * 4);
+    int n = 0;
+    Parallel.For(0, probes.Count, new ParallelOptions
+    {
+        MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1)
+    }, (int k, ParallelLoopState st) =>
+    {
+        if (stop)
+        {
+            st.Stop();
+        }
+        else
+        {
+            Rng g = new Rng((uint)(k * 7919 + 3));
+            Vector4[] array = new Vector4[9];
+            Span<float> y = stackalloc float[9];
+            int num = 0;
+            float dist;
+            for (int i = 0; i < S; i++)
+            {
+                float num2 = 1f - 2f * ((float)i + 0.5f) / (float)S;
+                float x = (float)i * 2.3999631f;
+                float num3 = MathF.Sqrt(1f - num2 * num2);
+                Vector3 d = new Vector3(num3 * MathF.Cos(x), num2, num3 * MathF.Sin(x));
+                Vector3 vector = Ray(probes[k], d, ref g, out var back, out dist);
+                if (back)
+                {
+                    num++;
+                }
+                else
+                {
+                    vector *= o.indirectIntensity;
+                    Harm(d, y);
+                    for (int j = 0; j < 9; j++)
+                    {
+                        array[j] += (Vector4)vector * (y[j] * 4f * (float)Math.PI / (float)S);
+                    }
+                }
+            }
+            if (num <= S / 4)
+            {
+                foreach (Lamp lamp in lamps)
+                {
+                    if (lamp.baked)
+                    {
+                        float num4 = 1f;
+                        float t = float.PositiveInfinity;
+                        Vector3 vector2;
+                        if (lamp.type == LightType.Directional)
+                        {
+                            vector2 = -lamp.dir;
+                        }
+                        else
+                        {
+                            Vector3 vector3 = lamp.pos - probes[k];
+                            float sqrMagnitude = vector3.sqrMagnitude;
+                            float num5 = sqrMagnitude * lamp.inv;
+                            if (num5 >= 1f)
+                            {
+                                continue;
+                            }
+                            num4 = (1f - num5 * num5) * (1f - num5 * num5) / Mathf.Max(sqrMagnitude, 0.01f);
+                            if (lamp.type >= LightType.Rectangle)
+                            {
+                                num4 *= lamp.Face(vector3);
+                            }
+                            t = vector3.magnitude;
+                            vector2 = vector3 / Mathf.Max(t, 1E-05f);
+                            float num6 = Mathf.Clamp01(Vector3.Dot(lamp.dir, -vector2) * lamp.k + lamp.c);
+                            num4 *= num6 * num6;
+                        }
+                        if (!(num4 <= 0f) && Trace(probes[k], vector2, ref t, out dist, out var _, any: true) < 0)
+                        {
+                            Harm(vector2, y);
+                            for (int l = 0; l < 9; l++)
+                            {
+                                array[l] += (Vector4)(lamp.col * num4) * (y[l] * (float)Math.PI);
+                            }
+                        }
+                    }
+                }
+                for (int m = 0; m < 9; m++)
+                {
+                    array[m] *= conv[m];
+                }
+                ok[k] = array;
+                progress = Mathf.Max(progress, 0.87f + 0.13f * (float)Interlocked.Increment(ref n) / (float)probes.Count);
+            }
+        }
+    });
+    int[] source = (from i in Enumerable.Range(0, probes.Count)
+        where ok[i] != null
+        select i).ToArray();
+    data.points = source.Select((int i) => probes[i]).ToArray();
+    data.sh = source.Select((int i) => ok[i]).ToArray();
+}
 }

@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+using System.Runtime.InteropServices; using System.Collections.Generic; using System.Linq; using System; using System.Collections; using System.IO; using System.Threading.Tasks; using Star3D.Tilemaps; using Unity.Collections; using Star3D.Rendering;
 namespace Star3D;
 public sealed class Mesh : Asset {
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Vert { public Vector3 p, n; public Vector4 t; public Vector2 uv; public Color c; }
@@ -14,10 +14,108 @@ public sealed class Mesh : Asset {
     internal Bounds[] BoneBounds { get { if (boneBox != null) return boneBox; var lo = new Vector3[bindposes.Length]; var hi = new Vector3[bindposes.Length]; for (int i = 0; i < lo.Length; i++) { lo[i] = Vector3.one * float.MaxValue; hi[i] = Vector3.one * float.MinValue; } void Add(int b, float w, Vector3 p) { if (w < .02f || b >= lo.Length) return; p = bindposes[b].MultiplyPoint3x4(p); lo[b] = Vector3.Min(lo[b], p); hi[b] = Vector3.Max(hi[b], p); } for (int i = 0; i < bw.Length; i++) { Add(bw[i].boneIndex0, bw[i].weight0, v[i]); Add(bw[i].boneIndex1, bw[i].weight1, v[i]); Add(bw[i].boneIndex2, bw[i].weight2, v[i]); Add(bw[i].boneIndex3, bw[i].weight3, v[i]); } boneBox = new Bounds[lo.Length]; for (int i = 0; i < lo.Length; i++) { if (lo[i].x > hi[i].x) { boneBox[i].extents = Vector3.one * -1; continue; } boneBox[i].SetMinMax(lo[i], hi[i]); } return boneBox; } }
     /// Writes this mesh with its shapes applied into another one made from it.
     internal void Morph(Mesh into, IReadOnlyList<float> w) { var p = into.v; var q = into.n; Array.Copy(v, p, v.Length); Array.Copy(n, q, Math.Min(n.Length, q.Length)); for (int s = 0; s < shapes.Count && s < w.Count; s++) { float k = w[s] * .01f; if (k == 0) continue; var dv = shapes[s].dv; var dn = shapes[s].dn; for (int i = 0; i < p.Length; i++) p[i] += dv[i] * k; if (dn != null && dn.Length == q.Length) for (int i = 0; i < q.Length; i++) q[i] += dn[i] * k; } into.stamp++; } internal Mesh ForMorph() { if (n.Length != v.Length) RecalculateNormals(); if (tan.Length != v.Length) RecalculateTangents(); var m = new Mesh { name = name, v = (Vector3[])v.Clone(), n = (Vector3[])n.Clone(), uvs = uvs, uv2s = uv2s, tan = tan, col = col, bw = bw, bindposes = bindposes, bounds = bounds }; m.subs.Clear(); m.subs.AddRange(subs); return m; }
-    internal bool Bind() { if (v.Length == 0) return false; bool lost = epoch != GL.epoch; if (lost || sent != stamp) { if (lost) { skinSent = 0; svbo = 0; epoch = GL.epoch; vao = GL.NewVao(); vbo = GL.NewBuffer(); ebo = GL.NewBuffer(); } if (n.Length != v.Length) RecalculateNormals(); if (tan.Length != v.Length) RecalculateTangents(); sent = stamp; var d = new Vert[v.Length]; for (int i = 0; i < d.Length; i++) d[i] = new() { p = v[i], n = n[i], t = i < tan.Length ? tan[i] : new(1, 0, 0, 1), uv = i < uvs.Length ? uvs[i] : default, c = i < col.Length ? col[i] : Color.white }; GL.BindVao(vao); GL.BindBuffer(GL.ARRAY, vbo); GL.Data<Vert>(GL.ARRAY, d, GL.STATIC); int st = Marshal.SizeOf<Vert>(); GL.Attrib(0, 3, GL.FLOAT, false, st, 0); GL.Attrib(1, 3, GL.FLOAT, false, st, 12); GL.Attrib(2, 4, GL.FLOAT, false, st, 24); GL.Attrib(3, 2, GL.FLOAT, false, st, 40); GL.Attrib(4, 4, GL.FLOAT, false, st, 48); if (isSkinned && skinSent == 0) { skinSent = 1; if (svbo == 0) svbo = GL.NewBuffer(); GL.BindBuffer(GL.ARRAY, svbo); GL.Data<BoneWeight>(GL.ARRAY, bw, GL.STATIC); GL.Attrib(5, 4, GL.FLOAT, false, 32, 0); GL.Attrib(6, 4, GL.FLOAT, false, 32, 16); } if (uv2s.Length == v.Length) { if (uvbo2 == 0 || lost) uvbo2 = GL.NewBuffer(); GL.BindBuffer(GL.ARRAY, uvbo2); GL.Data<Vector2>(GL.ARRAY, uv2s, GL.STATIC); GL.Attrib(7, 2, GL.FLOAT, false, 8, 0); } var ix = new List<int>(); first = new int[subs.Count]; count = new int[subs.Count]; for (int i = 0; i < subs.Count; i++) { first[i] = ix.Count * 4; count[i] = subs[i].Length; ix.AddRange(subs[i]); } GL.BindBuffer(GL.ELEMENT, ebo); GL.Data<int>(GL.ELEMENT, CollectionsMarshal.AsSpan(ix), GL.STATIC); } else GL.BindVao(vao); return true; }
+    internal bool Bind()
+{
+    if (v.Length == 0)
+    {
+        return false;
+    }
+    bool flag = epoch != GL.epoch;
+    if (flag || sent != stamp)
+    {
+        if (flag)
+        {
+            skinSent = 0;
+            svbo = 0;
+            epoch = GL.epoch;
+            vao = GL.NewVao();
+            vbo = GL.NewBuffer();
+            ebo = GL.NewBuffer();
+        }
+        if (n.Length != v.Length)
+        {
+            RecalculateNormals();
+        }
+        if (tan.Length != v.Length)
+        {
+            RecalculateTangents();
+        }
+        sent = stamp;
+        Vert[] array = new Vert[v.Length];
+        for (int i = 0; i < array.Length; i++)
+        {
+            array[i] = new Vert
+            {
+                p = v[i],
+                n = n[i],
+                t = ((i < tan.Length) ? tan[i] : new Vector4(1f, 0f, 0f, 1f)),
+                uv = ((i < uvs.Length) ? uvs[i] : default(Vector2)),
+                c = ((i < col.Length) ? col[i] : Color.white)
+            };
+        }
+        GL.BindVao(vao);
+        GL.BindBuffer(34962, vbo);
+        GL.Data(34962, array, 35044);
+        int stride = Marshal.SizeOf<Vert>();
+        GL.Attrib(0, 3, 5126, norm: false, stride, 0);
+        GL.Attrib(1, 3, 5126, norm: false, stride, 12);
+        GL.Attrib(2, 4, 5126, norm: false, stride, 24);
+        GL.Attrib(3, 2, 5126, norm: false, stride, 40);
+        GL.Attrib(4, 4, 5126, norm: false, stride, 48);
+        if (isSkinned && skinSent == 0)
+        {
+            skinSent = 1;
+            if (svbo == 0)
+            {
+                svbo = GL.NewBuffer();
+            }
+            GL.BindBuffer(34962, svbo);
+            GL.Data(34962, bw, 35044);
+            GL.Attrib(5, 4, 5126, norm: false, 32, 0);
+            GL.Attrib(6, 4, 5126, norm: false, 32, 16);
+        }
+        if (uv2s.Length == v.Length)
+        {
+            if ((uvbo2 == 0) | flag)
+            {
+                uvbo2 = GL.NewBuffer();
+            }
+            GL.BindBuffer(34962, uvbo2);
+            GL.Data(34962, uv2s, 35044);
+            GL.Attrib(7, 2, 5126, norm: false, 8, 0);
+        }
+        List<int> list = new List<int>();
+        first = new int[subs.Count];
+        count = new int[subs.Count];
+        for (int j = 0; j < subs.Count; j++)
+        {
+            first[j] = list.Count * 4;
+            count[j] = subs[j].Length;
+            int[] array2 = Thin(j);
+            if (array2.Length != 0)
+            {
+                count[j] = array2.Length;
+            }
+            list.AddRange((array2.Length != 0) ? array2 : subs[j]);
+        }
+        GL.BindBuffer(34963, ebo);
+        GL.Data(34963, CollectionsMarshal.AsSpan(list), 35044);
+    }
+    else
+    {
+        GL.BindVao(vao);
+    }
+    return true;
+}
     int wbo, wEpoch, wSent; int[] wFirst = [], wCount = []; /// Draws the edges of the triangles.
     internal void DrawWires(int sub) { if (wEpoch != GL.epoch || wSent != stamp) { if (wEpoch != GL.epoch) wbo = GL.NewBuffer(); wEpoch = GL.epoch; wSent = stamp; wFirst = new int[subs.Count]; wCount = new int[subs.Count]; var l = new List<int>(); for (int s = 0; s < subs.Count; s++) { wFirst[s] = l.Count * 4; var had = new HashSet<long>(); var t = subs[s]; for (int i = 0; i + 2 < t.Length; i += 3) for (int e = 0; e < 3; e++) { int a = t[i + e], b = t[i + (e + 1) % 3]; if (had.Add((long)Math.Min(a, b) << 32 | (uint)Math.Max(a, b))) { l.Add(a); l.Add(b); } } wCount[s] = l.Count - wFirst[s] / 4; } GL.BindBuffer(GL.ELEMENT, wbo); GL.Data<int>(GL.ELEMENT, CollectionsMarshal.AsSpan(l), GL.STATIC); } else GL.BindBuffer(GL.ELEMENT, wbo); if (sub < wCount.Length && wCount[sub] > 0) GL.DrawElements(GL.LINES, wCount[sub], wFirst[sub]); GL.BindBuffer(GL.ELEMENT, ebo); }
-    internal void Draw(int sub, int instances) { if (sub < count.Length && count[sub] > 0) GL.DrawInstanced(count[sub], first[sub], instances); } public int TriangleCount(int s) => s < subs.Count ? subs[s].Length / 3 : 0;
+    internal void Draw(int sub, int instances)
+{
+    if (sub < count.Length && count[sub] > 0)
+    {
+        GL.DrawInstanced(count[sub], first[sub], instances, Mode(sub));
+    }
+} public int TriangleCount(int s) => s < subs.Count ? subs[s].Length / 3 : 0;
     /// Nearest hit of a ray given in the mesh's own space.
     public bool Raycast(Ray r, out float best) { best = float.PositiveInfinity; if (!bounds.IntersectRay(r, out _)) return false; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { Vector3 a = v[t[i]], e1 = v[t[i + 1]] - a, e2 = v[t[i + 2]] - a, p = Vector3.Cross(r.direction, e2); float det = Vector3.Dot(e1, p); if (MathF.Abs(det) < 1E-12f) continue; var s = r.origin - a; float u = Vector3.Dot(s, p) / det; if (u < 0 || u > 1) continue; var q = Vector3.Cross(s, e1); float w = Vector3.Dot(r.direction, q) / det; if (w < 0 || u + w > 1) continue; float d = Vector3.Dot(e2, q) / det; if (d > 0 && d < best) best = d; } return best < float.PositiveInfinity; }
     static readonly Mesh[] prim = new Mesh[6]; public static Mesh Builtin(PrimitiveType t) => prim[(int)t] ??= Make(t);
@@ -27,20 +125,1323 @@ public sealed class Mesh : Asset {
             case PrimitiveType.Sphere: case PrimitiveType.Capsule: { bool cap = t == PrimitiveType.Capsule; var p = new List<(float, float, Vector2, float)>(); int k = 12; for (int i = 0; i <= k * 2 + (cap ? 1 : 0); i++) { int q = cap && i > k ? i - 1 : i; float a = -MathF.PI / 2 + q * MathF.PI / (2 * k), y = MathF.Sin(a) * .5f, r = q == 0 || q == 2 * k ? 0 : MathF.Cos(a) * .5f; if (cap) y += i > k ? .5f : -.5f; p.Add((r, y, new(MathF.Cos(a), MathF.Sin(a)), cap ? (y + 1) / 2 : y + .5f)); } Lathe(p, 32); break; }
             case PrimitiveType.Cylinder: Lathe([(.5f, -1, new(1, 0), 0), (.5f, 1, new(1, 0), 1)], 32); Lathe([(0, -1, new(0, -1), 0), (.5f, -1, new(0, -1), 1)], 32); Lathe([(.5f, 1, new(0, 1), 1), (0, 1, new(0, 1), 0)], 32); break; }
         var m = new Mesh { name = t.ToString(), guid = "builtin/" + t }; m.v = vs.ToArray(); m.n = ns.ToArray(); m.uvs = us.ToArray(); m.triangles = ix.ToArray(); m.RecalculateTangents(); return m; }
+
+    public Mesh[] lods = Array.Empty<Mesh>();
+
+    private MeshTopology[] tops = Array.Empty<MeshTopology>();
+
+    private int[][] thin = Array.Empty<int[]>();
+
+    private Vector2[] u3 = Array.Empty<Vector2>();
+
+    private Vector2[] u4 = Array.Empty<Vector2>();
+
+    public bool isReadable => true;
+
+    public IndexFormat indexFormat { get; set; } = IndexFormat.UInt32;
+
+    public Vector2[] uv3
+    {
+        get
+        {
+            return u3;
+        }
+        set
+        {
+            u3 = value ?? Array.Empty<Vector2>();
+        }
+    }
+
+    public Vector2[] uv4
+    {
+        get
+        {
+            return u4;
+        }
+        set
+        {
+            u4 = value ?? Array.Empty<Vector2>();
+        }
+    }
+
+    public Color32[] colors32
+    {
+        get
+        {
+            return ((IEnumerable<Color>)col).Select((Func<Color, Color32>)((Color c) => c)).ToArray();
+        }
+        set
+        {
+            colors = value?.Select((Func<Color32, Color>)((Color32 c) => c)).ToArray();
+        }
+    }
+
+    public int vertexBufferCount => 1 + (isSkinned ? 1 : 0) + ((uv2s.Length != 0) ? 1 : 0);
+
+    internal Mesh Lod(float part)
+    {
+        if (lods.Length == 0)
+        {
+            return this;
+        }
+        float num = 0.35f;
+        int i;
+        for (i = 0; i < lods.Length; i++)
+        {
+            if (!(part < num))
+            {
+                break;
+            }
+            num *= 0.5f;
+        }
+        if (i != 0)
+        {
+            return lods[i - 1];
+        }
+        return this;
+    }
+
+    public void CombineMeshes(CombineInstance[] l, bool mergeSubMeshes = true, bool useMatrices = true, bool hasLightmapData = false)
+    {
+        CombineInstance[] array = l.Where((CombineInstance c) => c.mesh != null && c.mesh.v.Length != 0).ToArray();
+        int num = array.Sum((CombineInstance c) => c.mesh.v.Length);
+        bool flag = array.Any((CombineInstance c) => c.mesh.n.Length != 0);
+        bool flag2 = array.Any((CombineInstance c) => c.mesh.uvs.Length != 0);
+        bool flag3 = array.Any((CombineInstance c) => c.mesh.uv2s.Length != 0);
+        bool flag4 = array.Any((CombineInstance c) => c.mesh.tan.Length != 0);
+        bool flag5 = array.Any((CombineInstance c) => c.mesh.col.Length != 0);
+        Vector3[] array2 = new Vector3[num];
+        Vector3[] array3 = (flag ? new Vector3[num] : Array.Empty<Vector3>());
+        Vector2[] array4 = (flag2 ? new Vector2[num] : Array.Empty<Vector2>());
+        Vector2[] array5 = (flag3 ? new Vector2[num] : Array.Empty<Vector2>());
+        Vector4[] array6 = (flag4 ? new Vector4[num] : Array.Empty<Vector4>());
+        Color[] array7 = (flag5 ? new Color[num] : Array.Empty<Color>());
+        if (flag5)
+        {
+            Array.Fill(array7, Color.white);
+        }
+        List<List<int>> list = new List<List<int>>();
+        int num2 = 0;
+        CombineInstance[] array8 = array;
+        for (int num3 = 0; num3 < array8.Length; num3++)
+        {
+            CombineInstance combineInstance = array8[num3];
+            Mesh mesh = combineInstance.mesh;
+            Matrix4x4 matrix4x = (useMatrices ? combineInstance.transform : Matrix4x4.identity);
+            Matrix4x4 transpose = matrix4x.inverse.transpose;
+            bool flag6 = useMatrices && matrix4x.determinant < 0f;
+            for (int num4 = 0; num4 < mesh.v.Length; num4++)
+            {
+                array2[num2 + num4] = matrix4x.MultiplyPoint3x4(mesh.v[num4]);
+                if (num4 < mesh.n.Length)
+                {
+                    array3[num2 + num4] = transpose.MultiplyVector(mesh.n[num4]).normalized;
+                }
+                if (num4 < mesh.uvs.Length)
+                {
+                    array4[num2 + num4] = mesh.uvs[num4];
+                }
+                if (num4 < mesh.uv2s.Length)
+                {
+                    array5[num2 + num4] = mesh.uv2s[num4];
+                }
+                if (num4 < mesh.col.Length)
+                {
+                    array7[num2 + num4] = mesh.col[num4];
+                }
+                if (num4 < mesh.tan.Length)
+                {
+                    Vector3 normalized = matrix4x.MultiplyVector(mesh.tan[num4]).normalized;
+                    array6[num2 + num4] = new Vector4(normalized.x, normalized.y, normalized.z, flag6 ? (0f - mesh.tan[num4].w) : mesh.tan[num4].w);
+                }
+            }
+            if (!mergeSubMeshes || list.Count == 0)
+            {
+                list.Add(new List<int>());
+            }
+            List<int> list2 = list[list.Count - 1];
+            int[] array9 = mesh.subs[Math.Min(combineInstance.subMeshIndex, mesh.subs.Count - 1)];
+            for (int num5 = 0; num5 + 2 < array9.Length; num5 += 3)
+            {
+                list2.Add(num2 + array9[num5]);
+                list2.Add(num2 + array9[num5 + ((!flag6) ? 1 : 2)]);
+                list2.Add(num2 + array9[num5 + (flag6 ? 1 : 2)]);
+            }
+            num2 += mesh.v.Length;
+        }
+        Clear();
+        vertices = array2;
+        normals = array3;
+        uv = array4;
+        uv2 = array5;
+        tangents = array6;
+        colors = array7;
+        if (list.Count > 0)
+        {
+            subs.Clear();
+            foreach (List<int> item in list)
+            {
+                subs.Add(item.ToArray());
+            }
+        }
+        stamp++;
+        RecalculateBounds();
+    }
+
+    public void MarkDynamic()
+    {
+    }
+
+    public void UploadMeshData(bool noLongerReadable)
+    {
+    }
+
+    public void Optimize()
+    {
+    }
+
+    public void SetColors(List<Color> l)
+    {
+        colors = l.ToArray();
+    }
+
+    public void SetTangents(List<Vector4> l)
+    {
+        tangents = l.ToArray();
+    }
+
+    public void SetVertices(Vector3[] a)
+    {
+        vertices = a;
+    }
+
+    public void SetNormals(Vector3[] a)
+    {
+        normals = a;
+    }
+
+    public void SetUVs(int ch, Vector2[] a)
+    {
+        if (ch == 0)
+        {
+            uv = a;
+        }
+        else
+        {
+            uv2 = a;
+        }
+    }
+
+    public void GetVertices(List<Vector3> l)
+    {
+        l.Clear();
+        l.AddRange(v);
+    }
+
+    public void GetNormals(List<Vector3> l)
+    {
+        l.Clear();
+        l.AddRange(n);
+    }
+
+    public void GetUVs(int ch, List<Vector2> l)
+    {
+        l.Clear();
+        l.AddRange((ch == 0) ? uvs : uv2s);
+    }
+
+    public void SetColors(List<Color32> l)
+    {
+        colors32 = l.ToArray();
+    }
+
+    public void SetColors(Color[] l)
+    {
+        colors = l;
+    }
+
+    public void SetColors(Color32[] l)
+    {
+        colors32 = l;
+    }
+
+    public void GetColors(List<Color> l)
+    {
+        l.Clear();
+        l.AddRange(col);
+    }
+
+    public void GetColors(List<Color32> l)
+    {
+        l.Clear();
+        l.AddRange(colors32);
+    }
+
+    public void GetTangents(List<Vector4> l)
+    {
+        l.Clear();
+        l.AddRange(tan);
+    }
+
+    public MeshTopology GetTopology(int s)
+    {
+        if (s >= tops.Length)
+        {
+            return MeshTopology.Triangles;
+        }
+        return tops[s];
+    }
+
+    private int[] Thin(int s)
+    {
+        if (s >= thin.Length)
+        {
+            return Array.Empty<int>();
+        }
+        return thin[s] ?? Array.Empty<int>();
+    }
+
+    public int[] GetIndices(int s)
+    {
+        MeshTopology topology = GetTopology(s);
+        if (topology != MeshTopology.Lines && topology != MeshTopology.LineStrip && topology != MeshTopology.Points)
+        {
+            return GetTriangles(s);
+        }
+        return (int[])Thin(s).Clone();
+    }
+
+    public void GetIndices(List<int> l, int s)
+    {
+        l.Clear();
+        l.AddRange(GetIndices(s));
+    }
+
+    public uint GetIndexCount(int s)
+    {
+        if (GetTopology(s) < MeshTopology.Lines)
+        {
+            return (uint)subs[s].Length;
+        }
+        return (uint)Thin(s).Length;
+    }
+
+    public uint GetIndexStart(int s)
+    {
+        uint num = 0u;
+        for (int i = 0; i < s; i++)
+        {
+            num += GetIndexCount(i);
+        }
+        return num;
+    }
+
+    public void SetIndices(int[] t, MeshTopology k, int s, bool calculateBounds = true, int baseVertex = 0)
+    {
+        if (baseVertex != 0)
+        {
+            t = t.Select((int i) => i + baseVertex).ToArray();
+        }
+        if (s >= subs.Count)
+        {
+            subMeshCount = s + 1;
+        }
+        if (tops.Length < subs.Count)
+        {
+            Array.Resize(ref tops, subs.Count);
+            Array.Resize(ref thin, subs.Count);
+        }
+        if (k == MeshTopology.Quads)
+        {
+            int[] array = new int[t.Length / 4 * 6];
+            int num = 0;
+            int num2 = 0;
+            for (; num + 3 < t.Length; num += 4)
+            {
+                array[num2++] = t[num];
+                array[num2++] = t[num + 1];
+                array[num2++] = t[num + 2];
+                array[num2++] = t[num];
+                array[num2++] = t[num + 2];
+                array[num2++] = t[num + 3];
+            }
+            t = array;
+            k = MeshTopology.Triangles;
+        }
+        tops[s] = k;
+        if (k == MeshTopology.Triangles)
+        {
+            thin[s] = null;
+            subs[s] = t;
+        }
+        else
+        {
+            thin[s] = t;
+            subs[s] = Array.Empty<int>();
+        }
+        stamp++;
+        if (calculateBounds)
+        {
+            RecalculateBounds();
+        }
+    }
+
+    public void SetIndices(List<int> t, MeshTopology k, int s, bool calculateBounds = true, int baseVertex = 0)
+    {
+        SetIndices(t.ToArray(), k, s, calculateBounds, baseVertex);
+    }
+
+    public SubMeshDescriptor GetSubMesh(int s)
+    {
+        int[] indices = GetIndices(s);
+        int num = ((indices.Length != 0) ? indices.Min() : 0);
+        int num2 = ((indices.Length != 0) ? indices.Max() : (-1));
+        Bounds bounds = default;
+        if (num2 >= num)
+        {
+            bounds = new Bounds(v[indices[0]], Vector3.zero);
+            int[] array = indices;
+            foreach (int num3 in array)
+            {
+                bounds.Encapsulate(v[num3]);
+            }
+        }
+        return new SubMeshDescriptor
+        {
+            indexStart = (int)GetIndexStart(s),
+            indexCount = indices.Length,
+            firstVertex = num,
+            vertexCount = num2 - num + 1,
+            topology = GetTopology(s),
+            bounds = bounds
+        };
+    }
+
+    public void SetSubMesh(int s, SubMeshDescriptor d)
+    {
+        List<int> list = new List<int>();
+        for (int i = 0; i < subs.Count; i++)
+        {
+            list.AddRange(GetIndices(i));
+        }
+        SetIndices((from num in list.Skip(d.indexStart).Take(d.indexCount)
+            select num + d.baseVertex).ToArray(), d.topology, s);
+    }
+
+    public int GetBlendShapeFrameCount(int shape)
+    {
+        return 1;
+    }
+
+    public float GetBlendShapeFrameWeight(int shape, int frame)
+    {
+        return 100f;
+    }
+
+    public void GetBlendShapeFrameVertices(int shape, int frame, Vector3[] dv, Vector3[] dn, Vector3[] dt)
+    {
+        Shape shape2 = shapes[shape];
+        shape2.dv.CopyTo(dv, 0);
+        if (dn != null && shape2.dn != null)
+        {
+            shape2.dn.CopyTo(dn, 0);
+        }
+        if (dt != null)
+        {
+            Array.Clear(dt);
+        }
+    }
+
+    public void SetVertices(List<Vector3> l, int start, int n)
+    {
+        vertices = l.GetRange(start, n).ToArray();
+    }
+
+    private int Mode(int s)
+    {
+        return GetTopology(s) switch
+        {
+            MeshTopology.Lines => 1, 
+            MeshTopology.LineStrip => 3, 
+            MeshTopology.Points => 0, 
+            _ => 4, 
+        };
+    }
 }
 public enum FilterMode { Point, Bilinear, Trilinear } public enum TextureWrapMode { Repeat, Clamp, Mirror }
-public class Texture : Asset { public virtual int width { get; protected set; } public virtual int height { get; protected set; } public FilterMode filterMode = FilterMode.Trilinear; public TextureWrapMode wrapMode; internal virtual int Handle() => 0; }
+public class Texture : Asset { public virtual int width { get; protected set; } public virtual int height { get; protected set; } public FilterMode filterMode = FilterMode.Trilinear; public TextureWrapMode wrapMode; internal virtual int Handle() => 0; 
+    private TextureWrapMode? wu;
+
+    private TextureWrapMode? wv;
+
+    public int anisoLevel { get; set; } = 1;
+
+    public TextureWrapMode wrapModeU
+    {
+        get
+        {
+            return wu ?? wrapMode;
+        }
+        set
+        {
+            wu = value;
+        }
+    }
+
+    public TextureWrapMode wrapModeV
+    {
+        get
+        {
+            return wv ?? wrapMode;
+        }
+        set
+        {
+            wv = value;
+        }
+    }
+
+    public TextureWrapMode wrapModeW
+    {
+        get
+        {
+            return wrapMode;
+        }
+        set
+        {
+            wrapMode = value;
+        }
+    }
+
+    public Vector2 texelSize => new Vector2(1f / (float)Math.Max(1, width), 1f / (float)Math.Max(1, height));
+
+    public uint updateCount { get; internal set; }
+
+    public virtual TextureDimension dimension
+    {
+        get
+        {
+            if (!(this is Cubemap))
+            {
+                if (!(this is Texture3D))
+                {
+                    if (!(this is Texture2DArray))
+                    {
+                        return TextureDimension.Tex2D;
+                    }
+                    return TextureDimension.Tex2DArray;
+                }
+                return TextureDimension.Tex3D;
+            }
+            return TextureDimension.Cube;
+        }
+    }
+
+    public virtual bool isReadable => true;
+
+    public static int masterTextureLimit
+    {
+        get
+        {
+            return QualitySettings.globalTextureMipmapLimit;
+        }
+        set
+        {
+            QualitySettings.globalTextureMipmapLimit = value;
+        }
+    }
+
+    public void IncrementUpdateCount()
+    {
+        updateCount++;
+    }
+
+    internal static void Wrap(Texture t)
+    {
+        GL.TexParam(10242, W(t.wrapModeU));
+        GL.TexParam(10243, W(t.wrapModeV));
+        static int W(TextureWrapMode m)
+        {
+            return m switch
+            {
+                TextureWrapMode.Clamp => 33071, 
+                TextureWrapMode.Mirror => 33648, 
+                _ => 10497, 
+            };
+        }
+    }
+}
 public sealed class Texture2D : Texture { byte[] px; Half[] half; /// Sprites cut from this picture.
-    public SpriteSheet sheet; List<Sprite> cut; public IReadOnlyList<Sprite> sprites { get { if (cut != null) return cut; cut = new(); if (sheet == null) return cut; var l = sheet.mode == SpriteImportMode.Single ? [sheet.sprites.FirstOrDefault() is { } one ? Whole(one) : new SpriteRect { id = "0", name = name, rect = new(0, 0, width, height) }] : sheet.sprites; foreach (var r in l) { var s = Sprite.Make(this, r, sheet.pixelsPerUnit); s.guid = guid + "#Sprite/" + (sheet.mode == SpriteImportMode.Single ? "0" : r.id); s.assetPath = assetPath; cut.Add(s); } return cut; } } SpriteRect Whole(SpriteRect r) { r = r.Clone(); r.name = name; r.rect = new(0, 0, width, height); return r; } public void Recut() { cut = null; tiles = null; } Dictionary<string, Star3D.Tilemaps.Tile> tiles; /// The tile that shows one of this picture's sprites. It needs no file of its own.
+    public SpriteSheet sheet; List<Sprite> cut; public IReadOnlyList<Sprite> sprites
+{
+    get
+    {
+        if (cut != null)
+        {
+            return cut;
+        }
+        cut = new List<Sprite>();
+        if (sheet == null)
+        {
+            return cut;
+        }
+        List<SpriteRect> list;
+        if (sheet.mode != SpriteImportMode.Single)
+        {
+            list = sheet.sprites;
+        }
+        else
+        {
+            int num = 1;
+            list = new List<SpriteRect>(num);
+            CollectionsMarshal.SetCount(list, num);
+            ref SpriteRect reference = ref CollectionsMarshal.AsSpan(list)[0];
+            SpriteRect spriteRect = sheet.sprites.FirstOrDefault();
+            reference = ((spriteRect != null) ? Whole(spriteRect) : new SpriteRect
+            {
+                id = "0",
+                name = name,
+                rect = new Rect(0f, 0f, width, height)
+            });
+        }
+        List<SpriteRect> list2 = list;
+        foreach (SpriteRect item in list2)
+        {
+            SpriteRect spriteRect2 = ((shrunk == 1f || (item == list2[0] && item.rect.width == (float)width)) ? item : item.Scaled(shrunk));
+            Sprite sprite = Sprite.Make(this, spriteRect2, sheet.pixelsPerUnit * shrunk);
+            sprite.guid = guid + "#Sprite/" + ((sheet.mode == SpriteImportMode.Single) ? "0" : spriteRect2.id);
+            sprite.assetPath = assetPath;
+            cut.Add(sprite);
+        }
+        return cut;
+    }
+} SpriteRect Whole(SpriteRect r) { r = r.Clone(); r.name = name; r.rect = new(0, 0, width, height); return r; } public void Recut() { cut = null; tiles = null; } Dictionary<string, Star3D.Tilemaps.Tile> tiles; /// The tile that shows one of this picture's sprites. It needs no file of its own.
     public Star3D.Tilemaps.Tile TileOf(Sprite s) { tiles ??= new(); var k = s.guid[(s.guid.LastIndexOf('/') + 1)..]; if (!tiles.TryGetValue(k, out var t)) tiles[k] = t = new() { name = s.name, sprite = s, guid = guid + "#Tile/" + k, assetPath = assetPath }; return t; } internal Asset Part(string k) { if (k.StartsWith("Tile/")) return sprites.FirstOrDefault(s => s.guid.EndsWith("#Sprite/" + k[5..])) is { } sp ? TileOf(sp) : null; return sprites.FirstOrDefault(s => s.guid.EndsWith("#" + k)); }
     int id, epoch, stamp = 1, sent; internal int Version => HashCode.Combine(GetInstanceID(), stamp); public bool isHdr => half != null; public bool mipmaps = true; readonly bool lin; public static Func<byte[], (int w, int h, byte[] rgba)?> decoder; public Texture2D(int w, int h, bool linear = false) { width = w; height = h; lin = linear; px = new byte[w * h * 4]; } public Texture2D(int w, int h, byte[] rgba, bool linear = false) { width = w; height = h; lin = linear; px = rgba; } static Texture2D Flat(string n, byte v) => new Texture2D(1, 1, [v, v, v, 255], true) { name = n, mipmaps = false }; static Texture2D bk, gy; public static Texture2D blackTexture => bk ??= Flat("Black", 0); public static Texture2D grayTexture => gy ??= Flat("Gray", 128); public static Texture2D whiteTexture { get; } = new(1, 1, [255, 255, 255, 255]); internal static Texture2D flatNormal { get; } = new(1, 1, [128, 128, 255, 255], true);
     /// A copy of the pixels at another size.
     internal byte[] Scaled(int w, int h) { var o = new byte[w * h * 4]; if (px.Length < width * height * 4) { Array.Fill(o, (byte)255); return o; } if (w == width && h == height) { Buffer.BlockCopy(px, 0, o, 0, o.Length); return o; } Parallel.For(0, h, y => { float y0 = (float)y * height / h, y1 = Math.Max(y0 + 1, (float)(y + 1) * height / h); for (int x = 0; x < w; x++) { float x0 = (float)x * width / w, x1 = Math.Max(x0 + 1, (float)(x + 1) * width / w); int r = 0, g = 0, b = 0, a = 0, n = 0; for (int j = (int)y0; j < Math.Min(height, (int)MathF.Ceiling(y1)); j++) for (int i = (int)x0; i < Math.Min(width, (int)MathF.Ceiling(x1)); i++) { int k = (j * width + i) * 4; r += px[k]; g += px[k + 1]; b += px[k + 2]; a += px[k + 3]; n++; } int q = (y * w + x) * 4; n = Math.Max(1, n); o[q] = (byte)(r / n); o[q + 1] = (byte)(g / n); o[q + 2] = (byte)(b / n); o[q + 3] = (byte)(a / n); } }); return o; }
-    public bool LoadImage(byte[] d) { if (HdrFile.Is(d)) { (width, height, half) = HdrFile.Read(d); px = []; stamp++; return true; } if (decoder?.Invoke(d) is not { } r) return false; width = r.w; height = r.h; px = r.rgba; stamp++; return true; } public void SetPixel(int x, int y, Color c) { int i = (y * width + x) * 4; if (x < 0 || y < 0 || x >= width || y >= height) return; px[i] = B(c.r); px[i + 1] = B(c.g); px[i + 2] = B(c.b); px[i + 3] = B(c.a); } static byte B(float f) => (byte)(Mathf.Clamp01(f) * 255 + .5f); public void SetPixels(Color[] c) { for (int i = 0; i < c.Length && i < width * height; i++) SetPixel(i % width, i / width, c[i]); } public Color[] GetPixels() { var c = new Color[width * height]; for (int i = 0; i < c.Length; i++) c[i] = GetPixel(i % width, i / width); return c; } public Color GetPixel(int x, int y) { int i = (Mathf.Clamp(y, 0, height - 1) * width + Mathf.Clamp(x, 0, width - 1)) * 4; if (half != null) return new((float)half[i], (float)half[i + 1], (float)half[i + 2], 1); return new(px[i] / 255f, px[i + 1] / 255f, px[i + 2] / 255f, px[i + 3] / 255f); } public void Apply() => stamp++; public byte[] Raw => px;
-    internal override int Handle() { if (epoch == GL.epoch && sent == stamp) return id; if (epoch != GL.epoch) id = GL.NewTexture(); epoch = GL.epoch; sent = stamp; GL.BindTexture(0, id); if (half != null) GL.TexHalf(width, height, half); else GL.TexImage(0, lin ? GL.RGBA8 : GL.SRGB8A8, width, height, GL.RGBA, GL.UBYTE, px); if (mipmaps) GL.Mipmap(); GL.TexParam(0x2801, !mipmaps ? filterMode == FilterMode.Point ? 0x2600 : 0x2601 : filterMode switch { FilterMode.Point => 0x2700, FilterMode.Bilinear => 0x2701, _ => 0x2703 }); GL.TexParam(0x2800, filterMode == FilterMode.Point ? 0x2600 : 0x2601); int w = wrapMode switch { TextureWrapMode.Clamp => 0x812F, TextureWrapMode.Mirror => 0x8370, _ => 0x2901 }; GL.TexParam(0x2802, w); GL.TexParam(0x2803, w); return id; } }
+    public bool LoadImage(byte[] d)
+{
+    if (HdrFile.Is(d))
+    {
+        (int, int, Half[]) tuple = HdrFile.Read(d);
+        width = tuple.Item1;
+        height = tuple.Item2;
+        half = tuple.Item3;
+        px = Array.Empty<byte>();
+        stamp++;
+        return true;
+    }
+    (int, int, byte[], Half[])? tuple2 = PictureFiles.Read(d);
+    if (tuple2.HasValue)
+    {
+        (int, int, byte[], Half[]) valueOrDefault = tuple2.GetValueOrDefault();
+        (width, height, _, _) = valueOrDefault;
+        if (valueOrDefault.Item4 != null)
+        {
+            half = valueOrDefault.Item4;
+            px = Array.Empty<byte>();
+        }
+        else
+        {
+            px = valueOrDefault.Item3;
+            half = null;
+        }
+        stamp++;
+        return true;
+    }
+    (int, int, byte[])? tuple4 = decoder?.Invoke(d);
+    if (!tuple4.HasValue)
+    {
+        return false;
+    }
+    (width, height, px) = tuple4.GetValueOrDefault();
+    stamp++;
+    return true;
+} public void SetPixel(int x, int y, Color c) { int i = (y * width + x) * 4; if (x < 0 || y < 0 || x >= width || y >= height) return; px[i] = B(c.r); px[i + 1] = B(c.g); px[i + 2] = B(c.b); px[i + 3] = B(c.a); } static byte B(float f) => (byte)(Mathf.Clamp01(f) * 255 + .5f); public void SetPixels(Color[] c) { for (int i = 0; i < c.Length && i < width * height; i++) SetPixel(i % width, i / width, c[i]); } public Color[] GetPixels() { var c = new Color[width * height]; for (int i = 0; i < c.Length; i++) c[i] = GetPixel(i % width, i / width); return c; } public Color GetPixel(int x, int y) { int i = (Mathf.Clamp(y, 0, height - 1) * width + Mathf.Clamp(x, 0, width - 1)) * 4; if (half != null) return new((float)half[i], (float)half[i + 1], (float)half[i + 2], 1); return new(px[i] / 255f, px[i + 1] / 255f, px[i + 2] / 255f, px[i + 3] / 255f); } public void Apply() => stamp++; public byte[] Raw => px;
+    internal override int Handle()
+{
+    if (epoch == GL.epoch && sent == stamp && limited == QualitySettings.globalTextureMipmapLimit)
+    {
+        return id;
+    }
+    if (epoch != GL.epoch)
+    {
+        id = GL.NewTexture();
+    }
+    epoch = GL.epoch;
+    sent = stamp;
+    GL.BindTexture(20, id);
+    if (half != null)
+    {
+        GL.TexHalf(width, height, half);
+        if (mipmaps)
+        {
+            GL.Mipmap();
+        }
+    }
+    else if (!Packed())
+    {
+        if (chain != null && mipmaps)
+        {
+            Chain();
+        }
+        else
+        {
+            GL.TexImage(0, lin ? 32856 : 35907, width, height, 6408, 5121, px);
+            if (mipmaps)
+            {
+                GL.Mipmap();
+            }
+        }
+    }
+    int v;
+    if (mipmaps)
+    {
+        v = filterMode switch
+        {
+            FilterMode.Point => 9984, 
+            FilterMode.Bilinear => 9985, 
+            _ => 9987, 
+        };
+    }
+    else
+    {
+        v = ((filterMode == FilterMode.Point) ? 9728 : 9729);
+    }
+    GL.TexParam(10241, v);
+    GL.TexParam(10240, (filterMode == FilterMode.Point) ? 9728 : 9729);
+    Texture.Wrap(this);
+    if (GL.anisotropic && !lin && filterMode != FilterMode.Point)
+    {
+        GL.TexParam(34046, (int)QualitySettings.Aniso(anisoLevel));
+    }
+    if (mipmaps && QualitySettings.globalTextureMipmapLimit > 0)
+    {
+        GL.TexParam(33084, Math.Min(QualitySettings.globalTextureMipmapLimit, Math.Max(0, (int)MathF.Log2(Math.Max(width, height)) - 4)));
+    }
+    limited = QualitySettings.globalTextureMipmapLimit;
+    updateCount++;
+    return id;
+} 
+    private static float lastSide;
+
+    private int limited;
+
+    private static Texture2D red;
+
+    internal byte[][] chain;
+
+    internal TextureCompression squeeze;
+
+    internal float shrunk = 1f;
+
+    public static string packs;
+
+    internal string key;
+
+    internal bool isLinear => lin;
+
+    public TextureFormat format
+    {
+        get
+        {
+            if (half == null)
+            {
+                return TextureFormat.RGBA32;
+            }
+            return TextureFormat.RGBAHalf;
+        }
+    }
+
+    public int mipmapCount
+    {
+        get
+        {
+            if (!mipmaps)
+            {
+                return 1;
+            }
+            return 1 + (int)MathF.Log2(Math.Max(1, Math.Max(width, height)));
+        }
+    }
+
+    public bool alphaIsTransparency { get; set; }
+
+    public static Texture2D normalTexture => flatNormal;
+
+    public static Texture2D redTexture => red ?? (red = new Texture2D(1, 1, new byte[4] { 255, 0, 0, 255 })
+    {
+        name = "red"
+    });
+
+    public static Texture2D linearGrayTexture => grayTexture;
+
+    public float importScale => shrunk;
+
+    public long GpuBytes
+    {
+        get
+        {
+            long num = (long)width * (long)height * ((half != null) ? 8 : 4);
+            if (squeeze != TextureCompression.None && half == null)
+            {
+                num = (long)((width + 3) / 4) * (long)((height + 3) / 4) * (Opaque() ? 8 : 16);
+            }
+            if (!mipmaps)
+            {
+                return num;
+            }
+            return num * 4 / 3;
+        }
+    }
+
+    public Texture2D(int w, int h, TextureFormat f, bool mipChain, bool linear = false)
+        : this(w, h, linear || f == TextureFormat.RGBAHalf || f == TextureFormat.RGBAFloat)
+    {
+        mipmaps = mipChain;
+        bool flag;
+        switch (f)
+        {
+        case TextureFormat.RHalf:
+        case TextureFormat.RGBAHalf:
+        case TextureFormat.RFloat:
+        case TextureFormat.RGBAFloat:
+            flag = true;
+            break;
+        default:
+            flag = false;
+            break;
+        }
+        if (flag)
+        {
+            half = new Half[w * h * 4];
+        }
+    }
+
+    public void Apply(bool mips, bool noLongerReadable = false)
+    {
+        stamp++;
+    }
+
+    public void ReadPixels(Rect r, int x, int y, bool mips = true)
+    {
+        int num = (int)r.width;
+        int num2 = (int)r.height;
+        byte[] src = RenderPipeline.Read((int)r.x, (int)r.y, num, num2);
+        for (int i = 0; i < num2 && y + i < height; i++)
+        {
+            if (y + i >= 0 && x >= 0 && x < width)
+            {
+                Buffer.BlockCopy(src, i * num * 4, px, ((y + i) * width + x) * 4, Math.Min(num, width - x) * 4);
+            }
+        }
+    }
+
+    public Color32[] GetPixels32()
+    {
+        return MemoryMarshal.Cast<byte, Color32>((Span<byte>)px).ToArray();
+    }
+
+    public void SetPixels32(Color32[] c)
+    {
+        MemoryMarshal.AsBytes((Span<Color32>)c).CopyTo(px);
+    }
+
+    public Color[] GetPixels(int x, int y, int w, int h)
+    {
+        Color[] array = new Color[w * h];
+        for (int i = 0; i < h; i++)
+        {
+            for (int j = 0; j < w; j++)
+            {
+                array[i * w + j] = GetPixel(x + j, y + i);
+            }
+        }
+        return array;
+    }
+
+    public void SetPixels(int x, int y, int w, int h, Color[] c)
+    {
+        for (int i = 0; i < w * h && i < c.Length; i++)
+        {
+            SetPixel(x + i % w, y + i / w, c[i]);
+        }
+    }
+
+    public byte[] GetRawTextureData()
+    {
+        return (byte[])px.Clone();
+    }
+
+    public void LoadRawTextureData(byte[] d)
+    {
+        Buffer.BlockCopy(d, 0, px, 0, Math.Min(d.Length, px.Length));
+    }
+
+    public bool Reinitialize(int w, int h)
+    {
+        width = w;
+        height = h;
+        px = new byte[w * h * 4];
+        half = null;
+        stamp++;
+        return true;
+    }
+
+    public bool Resize(int w, int h)
+    {
+        return Reinitialize(w, h);
+    }
+
+    public Color GetPixelBilinear(float u, float v)
+    {
+        float num = u * (float)width - 0.5f;
+        float num2 = v * (float)height - 0.5f;
+        int num3 = Mathf.FloorToInt(num);
+        int num4 = Mathf.FloorToInt(num2);
+        float t = num - (float)num3;
+        float t2 = num2 - (float)num4;
+        return Color.Lerp(Color.Lerp(P(num3, num4), P(num3 + 1, num4), t), Color.Lerp(P(num3, num4 + 1), P(num3 + 1, num4 + 1), t), t2);
+        Color P(int p, int q)
+        {
+            if (wrapMode != TextureWrapMode.Repeat)
+            {
+                return GetPixel(p, q);
+            }
+            return GetPixel((p % width + width) % width, (q % height + height) % height);
+        }
+    }
+
+    public Rect[] PackTextures(Texture2D[] t, int padding, int max = 2048)
+    {
+        int num = 64;
+        Rect[] array = null;
+        while (num <= max && array == null)
+        {
+            array = Lay(t, 1f, num, padding);
+            num *= 2;
+        }
+        float num2 = 1f;
+        while (array == null && num2 > 0.05f)
+        {
+            num2 *= 0.8f;
+            array = Lay(t, num2, num = max, padding);
+        }
+        if (array == null)
+        {
+            return Array.Empty<Rect>();
+        }
+        num = ((array[^1].width > 0f) ? num : num);
+        int num3 = (int)lastSide;
+        Reinitialize(num3, num3);
+        for (int i = 0; i < t.Length; i++)
+        {
+            int num4 = (int)array[i].width;
+            int num5 = (int)array[i].height;
+            byte[] src = t[i].Scaled(num4, num5);
+            for (int j = 0; j < num5; j++)
+            {
+                Buffer.BlockCopy(src, j * num4 * 4, px, (((int)array[i].y + j) * num3 + (int)array[i].x) * 4, num4 * 4);
+            }
+            array[i] = new Rect(array[i].x / (float)num3, array[i].y / (float)num3, array[i].width / (float)num3, array[i].height / (float)num3);
+        }
+        stamp++;
+        return array;
+    }
+
+    private static Rect[] Lay(Texture2D[] t, float k, int side, int pad)
+    {
+        lastSide = side;
+        Rect[] array = new Rect[t.Length];
+        int num = 0;
+        int num2 = 0;
+        int num3 = 0;
+        foreach (int item in from i in Enumerable.Range(0, t.Length)
+            orderby t[i].height descending
+            select i)
+        {
+            int num4 = Math.Max(1, (int)((float)t[item].width * k));
+            int num5 = Math.Max(1, (int)((float)t[item].height * k));
+            if (num + num4 > side)
+            {
+                num = 0;
+                num2 += num3 + pad;
+                num3 = 0;
+            }
+            if (num4 > side || num2 + num5 > side)
+            {
+                return null;
+            }
+            array[item] = new Rect(num, num2, num4, num5);
+            num += num4 + pad;
+            num3 = Math.Max(num3, num5);
+        }
+        return array;
+    }
+
+    public void CopyPixels(Texture2D o)
+    {
+        if (o.width != width || o.height != height)
+        {
+            throw new ArgumentException("The pictures need the same size");
+        }
+        if (o.half != null)
+        {
+            half = (Half[])o.half.Clone();
+        }
+        else
+        {
+            half = null;
+            px = (byte[])o.px.Clone();
+        }
+        stamp++;
+    }
+
+    public Color32[] GetPixelData32()
+    {
+        return GetPixels32();
+    }
+
+    public NativeArray<T> GetPixelData<T>(int mip) where T : unmanaged
+    {
+        if (mip != 0)
+        {
+            throw new ArgumentException("Only the full picture can be read");
+        }
+        return new NativeArray<T>(MemoryMarshal.Cast<byte, T>((Span<byte>)px).ToArray(), Allocator.Temp);
+    }
+
+    public void SetPixelData<T>(T[] d, int mip, int start = 0) where T : unmanaged
+    {
+        if (mip != 0)
+        {
+            throw new ArgumentException("Only the full picture can be written");
+        }
+        Span<byte> span = MemoryMarshal.AsBytes(d.AsSpan(start));
+        span.Slice(0, Math.Min(span.Length, px.Length)).CopyTo(px);
+    }
+
+    public static Texture2D CreateExternalTexture(int w, int h, TextureFormat f, bool mip, bool linear, nint native)
+    {
+        throw new NotSupportedException("Pictures made outside the engine cannot be used here");
+    }
+
+    internal void Take(int w, int h, byte[] p)
+    {
+        width = w;
+        height = h;
+        px = p;
+        half = null;
+        stamp++;
+    }
+
+    internal void Touched()
+    {
+        stamp++;
+    }
+
+    internal void Shrink(int w, int h)
+    {
+        Half[] array = new Half[w * h * 4];
+        for (int i = 0; i < h; i++)
+        {
+            for (int j = 0; j < w; j++)
+            {
+                int num = j * width / w;
+                int num2 = Math.Max(num + 1, (j + 1) * width / w);
+                int num3 = i * height / h;
+                int num4 = Math.Max(num3 + 1, (i + 1) * height / h);
+                for (int k = 0; k < 4; k++)
+                {
+                    float num5 = 0f;
+                    for (int l = num3; l < num4; l++)
+                    {
+                        for (int m = num; m < num2; m++)
+                        {
+                            num5 += (float)half[(l * width + m) * 4 + k];
+                        }
+                    }
+                    array[(i * w + j) * 4 + k] = (Half)(num5 / (float)((num2 - num) * (num4 - num3)));
+                }
+            }
+        }
+        width = w;
+        height = h;
+        half = array;
+        stamp++;
+    }
+
+    private bool Opaque()
+    {
+        for (int i = 3; i < px.Length; i += 4)
+        {
+            if (px[i] != byte.MaxValue)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public void Compress(bool highQuality)
+    {
+        squeeze = ((!highQuality) ? TextureCompression.Normal : TextureCompression.High);
+        stamp++;
+    }
+
+    private byte[] PackAll()
+    {
+        bool flag = Opaque();
+        byte[][] array = (mipmaps ? (chain ?? TextureImport.Mips(px, width, height, !lin)) : new byte[1][] { px });
+        MemoryStream memoryStream = new MemoryStream();
+        memoryStream.WriteByte(flag ? ((byte)1) : ((byte)0));
+        int num = width;
+        int num2 = height;
+        byte[][] array2 = array;
+        foreach (byte[] p in array2)
+        {
+            memoryStream.Write(Etc2.Encode(p, num, num2, !flag, squeeze == TextureCompression.High));
+            num = Math.Max(1, num / 2);
+            num2 = Math.Max(1, num2 / 2);
+        }
+        return memoryStream.ToArray();
+    }
+
+    public (string name, byte[] data)? Packs()
+    {
+        if (squeeze == TextureCompression.None || half != null || key == null)
+        {
+            return null;
+        }
+        string text = ((packs != null) ? Path.Combine(packs, key + ".etc") : null);
+        if (text != null && File.Exists(text))
+        {
+            return (key, File.ReadAllBytes(text));
+        }
+        return (key, PackAll());
+    }
+
+    private bool Packed()
+    {
+        if (squeeze == TextureCompression.None || !GL.es || px.Length < width * height * 4)
+        {
+            return false;
+        }
+        byte[] array = null;
+        string text = ((key != null && packs != null) ? Path.Combine(packs, key + ".etc") : null);
+        try
+        {
+            if (key != null && GameFiles.Current is GamePack gamePack && gamePack.Has("//pack/" + key))
+            {
+                array = gamePack.Read("//pack/" + key);
+            }
+            else if (text != null && File.Exists(text))
+            {
+                array = File.ReadAllBytes(text);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        if (array == null)
+        {
+            array = PackAll();
+            if (text != null)
+            {
+                try
+                {
+                    Directory.CreateDirectory(packs);
+                    File.WriteAllBytes(text, array);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+        bool flag = array[0] == 1;
+        int num = width;
+        int num2 = height;
+        int num3 = 1;
+        int num4 = ((!mipmaps) ? 1 : (1 + (int)MathF.Log2(Math.Max(num, num2))));
+        for (int i = 0; i < num4; i++)
+        {
+            int num5 = (num + 3) / 4 * ((num2 + 3) / 4) * (flag ? 8 : 16);
+            if (num3 + num5 > array.Length)
+            {
+                return false;
+            }
+            int level = i;
+            int fmt;
+            if (flag)
+            {
+                fmt = (lin ? 37492 : 37493);
+            }
+            else
+            {
+                fmt = (lin ? 37496 : 37497);
+            }
+            GL.TexPacked(level, fmt, num, num2, array.AsSpan(num3, num5));
+            num3 += num5;
+            num = Math.Max(1, num / 2);
+            num2 = Math.Max(1, num2 / 2);
+        }
+        return true;
+    }
+
+    private void Chain()
+    {
+        int num = width;
+        int num2 = height;
+        for (int i = 0; i < chain.Length; i++)
+        {
+            GL.TexImage(i, lin ? 32856 : 35907, num, num2, 6408, 5121, (i == 0) ? px : chain[i]);
+            num = Math.Max(1, num / 2);
+            num2 = Math.Max(1, num2 / 2);
+        }
+    }
+}
 /// A picture that cameras and videos draw into.
-public sealed class RenderTexture : Texture { [Show] public Vector2Int size { get => new(width, height); set { width = Mathf.Clamp(value.x, 1, 4096); height = Mathf.Clamp(value.y, 1, 4096); } } public RenderTexture() : this(512, 512) { } public void Release() { if (fbo != 0 && epoch == GL.epoch) { GL.DelFbo(fbo); GL.DelTexture(color); GL.DelRbo(depth); } fbo = color = depth = 0; epoch = -1; } public bool Create() => true; public bool IsCreated() => fbo != 0; int fbo, color, depth, epoch, w0, h0; public RenderTexture(int w, int h, int depthBits = 24) { width = w; height = h; } internal int Fbo() { if (epoch == GL.epoch && w0 == width && h0 == height) return fbo; Release(); epoch = GL.epoch; w0 = width; h0 = height; fbo = GL.NewFbo(); color = GL.NewTexture(); depth = GL.NewRbo(); GL.BindTexture(0, color); GL.TexImage(0, GL.RGBA8, width, height, GL.RGBA, GL.UBYTE, default); GL.TexParam(0x2801, 0x2601); GL.TexParam(0x2800, 0x2601); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); GL.BindFbo(fbo); GL.FboTexture(GL.COLOR0, color); GL.Rbo(GL.DS_ATT, depth, GL.DS, width, height, 1); return fbo; } internal override int Handle() { Fbo(); return color; } }
-public enum SurfaceType { Opaque, Cutout, Transparent, Additive } public enum MaterialShader { Lit, Unlit }
+public class RenderTexture : Texture { [Show] public Vector2Int size { get => new(width, height); set { width = Mathf.Clamp(value.x, 1, 4096); height = Mathf.Clamp(value.y, 1, 4096); } } public RenderTexture() : this(512, 512) { } public void Release()
+{
+    if (fbo != 0 && epoch == GL.epoch)
+    {
+        GL.DelFbo(fbo);
+        GL.DelTexture(color);
+        GL.DelRbo(zb);
+    }
+    fbo = (color = (zb = 0));
+    epoch = -1;
+} public bool Create() => true; public bool IsCreated() => fbo != 0; int fbo, color, epoch, w0, h0; public RenderTexture(int w, int h, int depthBits = 24) { width = w; height = h; } internal int Fbo()
+{
+    if (epoch == GL.epoch && w0 == width && h0 == height)
+    {
+        return fbo;
+    }
+    Release();
+    epoch = GL.epoch;
+    w0 = width;
+    h0 = height;
+    fbo = GL.NewFbo();
+    color = GL.NewTexture();
+    zb = GL.NewRbo();
+    GL.BindTexture(20, color);
+    if (enableRandomWrite && GL.CanCompute)
+    {
+        GL.TexStorage(Deep ? 34842 : 32856, width, height);
+    }
+    else if (Deep)
+    {
+        GL.TexRaw(3553, 0, 34842, width, height, 6408, 5131);
+    }
+    else
+    {
+        GL.TexImage(0, 32856, width, height, 6408, 5121, default);
+    }
+    GL.TexParam(10241, 9729);
+    GL.TexParam(10240, 9729);
+    GL.TexParam(10242, 33071);
+    GL.TexParam(10243, 33071);
+    GL.BindFbo(fbo);
+    GL.FboTexture(36064, color);
+    GL.Rbo(33306, zb, 35056, width, height, 1);
+    return fbo;
+} internal override int Handle() { Fbo(); return color; } 
+    private static readonly List<(RenderTexture t, int at)> idle = new List<(RenderTexture, int)>();
+
+    private int zb;
+
+    public static RenderTexture active { get; set; }
+
+    public RenderTextureFormat format { get; set; }
+
+    public int depth { get; set; } = 24;
+
+    public int antiAliasing { get; set; } = 1;
+
+    public bool useMipMap { get; set; }
+
+    public bool autoGenerateMips { get; set; } = true;
+
+    public bool enableRandomWrite { get; set; }
+
+    internal bool Deep
+    {
+        get
+        {
+            RenderTextureFormat renderTextureFormat = format;
+            if ((renderTextureFormat == RenderTextureFormat.ARGBHalf || renderTextureFormat == RenderTextureFormat.DefaultHDR || (uint)(renderTextureFormat - 11) <= 4u) ? true : false)
+            {
+                return GL.HalfTargets;
+            }
+            return false;
+        }
+    }
+
+    public void DiscardContents()
+    {
+    }
+
+    public RenderTexture(int w, int h, int depthBits, RenderTextureFormat f, RenderTextureReadWrite rw = RenderTextureReadWrite.Default)
+        : this(w, h, depthBits)
+    {
+        format = f;
+        depth = depthBits;
+    }
+
+    public RenderTexture(RenderTexture o)
+        : this(o.width, o.height, o.depth, o.format)
+    {
+    }
+
+    public static RenderTexture GetTemporary(int w, int h, int depthBits = 0, RenderTextureFormat f = RenderTextureFormat.ARGB32, RenderTextureReadWrite rw = RenderTextureReadWrite.Default, int aa = 1)
+    {
+        w = Math.Max(1, w);
+        h = Math.Max(1, h);
+        for (int i = 0; i < idle.Count; i++)
+        {
+            RenderTexture item = idle[i].t;
+            if (item.width == w && item.height == h && item.format == f)
+            {
+                idle.RemoveAt(i);
+                return item;
+            }
+        }
+        return new RenderTexture(w, h, depthBits, f)
+        {
+            name = "TempBuffer"
+        };
+    }
+
+    public static void ReleaseTemporary(RenderTexture t)
+    {
+        if ((object)t != null && !idle.Exists(((RenderTexture t, int at) x) => (object)x.t == t))
+        {
+            idle.Add((t, Time.frameCount));
+        }
+    }
+
+    internal static void Tidy()
+    {
+        for (int num = idle.Count - 1; num >= 0; num--)
+        {
+            int num2 = Time.frameCount - idle[num].at;
+            if (num2 > 15 || num2 < 0)
+            {
+                idle[num].t.Release();
+                idle.RemoveAt(num);
+            }
+        }
+    }
+}
+public enum SurfaceType
+{
+    Opaque,
+    Cutout,
+    Transparent,
+    Additive,
+    Premultiplied,
+    Multiply
+} public enum MaterialShader { Lit, Unlit }
 public sealed class Material : Asset {
     public MaterialShader shader; public SurfaceType surface; public bool doubleSided; public Color color = Color.white; public Texture mainTexture; [Range(0, 1)] public float metallic; [Range(0, 1)] public float smoothness = .5f; public Texture2D normalMap; [Range(0, 2)] public float normalScale = 1; public Texture2D occlusionMap; [Tooltip("Green: roughness, blue: metallic")] public Texture2D maskMap; public Color emission = Color.black; [Min(0)] public float emissionIntensity = 1; public Texture emissionMap; public Vector2 tiling = Vector2.one; public Vector2 offset; [Range(0, 1)] public float cutoff = .5f;
     public Material() { } public Material(Material m) { foreach (var f in Field.Of(typeof(Material))) f.Write(this, f.Read(m)); name = m.name; } static Material def; public static Material Default => def ??= new() { color = new(.8f, .8f, .8f), name = "Default-Material", guid = "builtin/Default-Material" }; public Vector2 mainTextureOffset { get => offset; set => offset = value; } public Vector2 mainTextureScale { get => tiling; set => tiling = value; }
@@ -56,6 +1457,511 @@ public sealed class Material : Asset {
     public void SetFloat(string n, float v) { if (Mine(n)) { Own(n).value = new(v, v, v, v); return; } switch (n) { case "_Metallic": metallic = v; break; case "_Smoothness" or "_Glossiness": smoothness = v; break; case "_Cutoff": cutoff = v; break; case "_BumpScale": normalScale = v; break; } } public float GetFloat(string n) => Mine(n) ? (Value(n)?.value ?? customShader.Property(n).value).x : n switch { "_Metallic" => metallic, "_Smoothness" or "_Glossiness" => smoothness, "_Cutoff" => cutoff, "_BumpScale" => normalScale, _ => 0 }; public void SetInt(string n, int v) => SetFloat(n, v); public int GetInt(string n) => (int)GetFloat(n); public void SetInteger(string n, int v) => SetFloat(n, v); public int GetInteger(string n) => (int)GetFloat(n); public void SetVector(string n, Vector4 v) { if (Mine(n)) Own(n).value = v; else SetColor(n, new(v.x, v.y, v.z, v.w)); } public Vector4 GetVector(string n) => Mine(n) ? Value(n)?.value ?? customShader.Property(n).value : (Vector4)GetColor(n);
     public void SetTexture(string n, Texture t) { if (Mine(n)) { Own(n).texture = t; return; } if (n is "_BaseMap" or "_MainTex") mainTexture = t; else if (n == "_BumpMap") normalMap = t as Texture2D; else if (n == "_EmissionMap") emissionMap = t; } public Texture GetTexture(string n) => Mine(n) ? Value(n)?.texture : n switch { "_BaseMap" or "_MainTex" => mainTexture, "_BumpMap" => normalMap, "_EmissionMap" => emissionMap, _ => null }; public void SetTextureOffset(string n, Vector2 v) { if (Mine(n)) { var o = Own(n); o.st = new(o.st.x, o.st.y, v.x, v.y); } else offset = v; } public void SetTextureScale(string n, Vector2 v) { if (Mine(n)) { var o = Own(n); o.st = new(v.x, v.y, o.st.z, o.st.w); } else tiling = v; }
     public void SetFloat(int id, float v) => SetFloat(Shader.NameOf(id), v); public void SetColor(int id, Color v) => SetColor(Shader.NameOf(id), v); public void SetVector(int id, Vector4 v) => SetVector(Shader.NameOf(id), v); public void SetTexture(int id, Texture v) => SetTexture(Shader.NameOf(id), v); public float GetFloat(int id) => GetFloat(Shader.NameOf(id)); public Color GetColor(int id) => GetColor(Shader.NameOf(id));
+
+    [Header("Surface details")]
+    [Tooltip("Shows only the sides that face away")]
+    public bool backFacesOnly;
+
+    public bool receiveShadows = true;
+
+    public Texture2D heightMap;
+
+    [Range(0f, 0.1f)]
+    public float heightScale = 0.02f;
+
+    [Header("Fine pattern")]
+    [Tooltip("Fine pattern over the main picture. Middle gray changes nothing")]
+    public Texture2D detailAlbedoMap;
+
+    public Texture2D detailNormalMap;
+
+    [Range(0f, 2f)]
+    public float detailNormalScale = 1f;
+
+    public Vector2 detailTiling = new Vector2(4f, 4f);
+
+    [Header("Special surfaces")]
+    [Range(0f, 1f)]
+    [Tooltip("A clear varnish over the surface, as on a car")]
+    public float clearCoat;
+
+    [Range(0f, 1f)]
+    public float clearCoatSmoothness = 0.95f;
+
+    [Range(-1f, 1f)]
+    [Tooltip("Stretches highlights along the surface, as on brushed metal or hair")]
+    public float anisotropy;
+
+    [Range(0f, 1f)]
+    [Tooltip("Light that passes through, as in skin, wax and leaves")]
+    public float subsurface;
+
+    public Color subsurfaceColor = new Color(1f, 0.35f, 0.2f);
+
+    [Header("Order")]
+    [Tooltip("What is drawn first. -1 follows the surface type: 2000 solid, 2450 cutout, 3000 see-through")]
+    public int renderQueue = -1;
+
+    private HashSet<string> words;
+
+    private Dictionary<string, string> tags;
+
+    public int passCount => 1;
+
+    public string[] shaderKeywords
+    {
+        get
+        {
+            return words?.ToArray() ?? Array.Empty<string>();
+        }
+        set
+        {
+            string[] array = shaderKeywords;
+            foreach (string k in array)
+            {
+                DisableKeyword(k);
+            }
+            array = value;
+            foreach (string k2 in array)
+            {
+                EnableKeyword(k2);
+            }
+        }
+    }
+
+    public bool enableInstancing { get; set; } = true;
+
+    internal Material Twin(Material into)
+    {
+        if ((object)into == null)
+        {
+            into = new Material();
+        }
+        into.shader = shader;
+        into.surface = surface;
+        into.doubleSided = doubleSided;
+        into.color = color;
+        into.mainTexture = mainTexture;
+        into.metallic = metallic;
+        into.smoothness = smoothness;
+        into.normalMap = normalMap;
+        into.normalScale = normalScale;
+        into.occlusionMap = occlusionMap;
+        into.maskMap = maskMap;
+        into.emission = emission;
+        into.emissionIntensity = emissionIntensity;
+        into.emissionMap = emissionMap;
+        into.tiling = tiling;
+        into.offset = offset;
+        into.cutoff = cutoff;
+        into.backFacesOnly = backFacesOnly;
+        into.receiveShadows = receiveShadows;
+        into.heightMap = heightMap;
+        into.heightScale = heightScale;
+        into.detailAlbedoMap = detailAlbedoMap;
+        into.detailNormalMap = detailNormalMap;
+        into.detailNormalScale = detailNormalScale;
+        into.detailTiling = detailTiling;
+        into.clearCoat = clearCoat;
+        into.clearCoatSmoothness = clearCoatSmoothness;
+        into.anisotropy = anisotropy;
+        into.subsurface = subsurface;
+        into.subsurfaceColor = subsurfaceColor;
+        into.renderQueue = renderQueue;
+        into.customShader = customShader;
+        into.name = name;
+        into.values.Clear();
+        foreach (MaterialValue value in values)
+        {
+            into.values.Add(new MaterialValue
+            {
+                name = value.name,
+                value = value.value,
+                texture = value.texture,
+                st = value.st
+            });
+        }
+        return into;
+    }
+
+    public bool SetPass(int p)
+    {
+        Graphics.now = this;
+        return true;
+    }
+
+    public void CopyPropertiesFromMaterial(Material m)
+    {
+        m.Twin(this);
+    }
+
+    public void EnableKeyword(string k)
+    {
+        Word(k, on: true);
+    }
+
+    public void DisableKeyword(string k)
+    {
+        Word(k, on: false);
+    }
+
+    public bool IsKeywordEnabled(string k)
+    {
+        return words?.Contains(k) ?? false;
+    }
+
+    private void Word(string k, bool on)
+    {
+        if (words == null)
+        {
+            words = new HashSet<string>();
+        }
+        if (on ? (!words.Add(k)) : (!words.Remove(k)))
+        {
+            return;
+        }
+        if (Mine(k))
+        {
+            SetFloat(k, on ? 1 : 0);
+        }
+        else
+        {
+            if (k == null)
+            {
+                return;
+            }
+            switch (k.Length)
+            {
+            case 20:
+                switch (k[1])
+                {
+                case 'A':
+                    if (k == "_ALPHAPREMULTIPLY_ON")
+                    {
+                        surface = (on ? SurfaceType.Premultiplied : SurfaceType.Opaque);
+                    }
+                    break;
+                case 'R':
+                    if (k == "_RECEIVE_SHADOWS_OFF")
+                    {
+                        receiveShadows = !on;
+                    }
+                    break;
+                }
+                break;
+            case 9:
+                if (k == "_EMISSION")
+                {
+                    if (!on)
+                    {
+                        emissionIntensity = 0f;
+                    }
+                    else if (emissionIntensity == 0f)
+                    {
+                        emissionIntensity = 1f;
+                    }
+                }
+                break;
+            case 13:
+                if (k == "_ALPHATEST_ON")
+                {
+                    surface = (on ? SurfaceType.Cutout : SurfaceType.Opaque);
+                }
+                break;
+            case 14:
+                if (!(k == "_ALPHABLEND_ON"))
+                {
+                    break;
+                }
+                goto IL_013a;
+            case 25:
+                if (!(k == "_SURFACE_TYPE_TRANSPARENT"))
+                {
+                    break;
+                }
+                goto IL_013a;
+            case 17:
+                {
+                    if (k == "_ALPHAMODULATE_ON")
+                    {
+                        surface = (on ? SurfaceType.Multiply : SurfaceType.Opaque);
+                    }
+                    break;
+                }
+                IL_013a:
+                surface = (on ? SurfaceType.Transparent : SurfaceType.Opaque);
+                break;
+            }
+        }
+    }
+
+    public string GetTag(string n, bool searchFallbacks = false, string def = "")
+    {
+        string text = tags?.GetValueOrDefault(n);
+        if (text == null)
+        {
+            if (!(n == "RenderType"))
+            {
+                return def;
+            }
+            if (surface != SurfaceType.Opaque)
+            {
+                if (surface != SurfaceType.Cutout)
+                {
+                    return "Transparent";
+                }
+                return "TransparentCutout";
+            }
+            text = "Opaque";
+        }
+        return text;
+    }
+
+    public void SetOverrideTag(string n, string v)
+    {
+        (tags ?? (tags = new Dictionary<string, string>()))[n] = v;
+    }
+
+    public int FindPass(string n)
+    {
+        switch (n)
+        {
+        default:
+            return -1;
+        case "ForwardLit":
+        case "FORWARD":
+        case "Forward":
+            return 0;
+        }
+    }
+
+    public string GetPassName(int i)
+    {
+        if (i != 0)
+        {
+            return "";
+        }
+        return "ForwardLit";
+    }
+
+    public Vector2 GetTextureOffset(string n)
+    {
+        if (Mine(n))
+        {
+            MaterialValue materialValue = Value(n);
+            if (materialValue != null)
+            {
+                return new Vector2(materialValue.st.z, materialValue.st.w);
+            }
+        }
+        if (!Mine(n))
+        {
+            return offset;
+        }
+        return default;
+    }
+
+    public Vector2 GetTextureScale(string n)
+    {
+        if (!Mine(n))
+        {
+            return tiling;
+        }
+        MaterialValue materialValue = Value(n);
+        if (materialValue == null)
+        {
+            return Vector2.one;
+        }
+        return new Vector2(materialValue.st.x, materialValue.st.y);
+    }
+
+    private bool Kind(string n, params ShaderPropertyType[] t)
+    {
+        ShaderProperty shaderProperty = customShader?.Property(n);
+        if (shaderProperty != null)
+        {
+            return t.Contains(shaderProperty.type, null);
+        }
+        return false;
+    }
+
+    public bool HasColor(string n)
+    {
+        if (!(customShader != null))
+        {
+            if (!(n == "_BaseColor") && !(n == "_Color"))
+            {
+                return n == "_EmissionColor";
+            }
+            return true;
+        }
+        return Kind(n, new ShaderPropertyType[1]);
+    }
+
+    public bool HasFloat(string n)
+    {
+        if (!(customShader != null))
+        {
+            if (HasProperty(n) && !HasColor(n))
+            {
+                return !HasTexture(n);
+            }
+            return false;
+        }
+        return Kind(n, ShaderPropertyType.Float, ShaderPropertyType.Range, ShaderPropertyType.Toggle, ShaderPropertyType.Int);
+    }
+
+    public bool HasInt(string n)
+    {
+        return HasFloat(n);
+    }
+
+    public bool HasInteger(string n)
+    {
+        return HasFloat(n);
+    }
+
+    public bool HasVector(string n)
+    {
+        if (!(customShader != null))
+        {
+            return HasColor(n);
+        }
+        return Kind(n, ShaderPropertyType.Vector, ShaderPropertyType.Color);
+    }
+
+    public bool HasTexture(string n)
+    {
+        if (customShader != null)
+        {
+            return Kind(n, ShaderPropertyType.Texture);
+        }
+        bool result;
+        switch (n)
+        {
+        case "_MainTex":
+        case "_BumpMap":
+        case "_BaseMap":
+        case "_EmissionMap":
+        case "_ParallaxMap":
+        case "_DetailAlbedoMap":
+        case "_DetailNormalMap":
+        case "_OcclusionMap":
+        case "_MetallicGlossMap":
+            result = true;
+            break;
+        default:
+            result = false;
+            break;
+        }
+        return result;
+    }
+
+    public void Lerp(Material a, Material b, float t)
+    {
+        t = Mathf.Clamp01(t);
+        Field[] array = Field.Of(typeof(Material));
+        int num = 0;
+        while (num < array.Length)
+        {
+            Field field = array[num];
+            object obj = field.Read(a);
+            object obj2 = field.Read(b);
+            object obj3;
+            if (obj is float num2)
+            {
+                if (!(obj2 is float num3))
+                {
+                    goto IL_00dc;
+                }
+                obj3 = num2 + (num3 - num2) * t;
+            }
+            else if (obj is Color a2)
+            {
+                if (!(obj2 is Color b2))
+                {
+                    goto IL_00dc;
+                }
+                obj3 = Color.LerpUnclamped(a2, b2, t);
+            }
+            else
+            {
+                if (!(obj is Vector2 a3) || !(obj2 is Vector2 b3))
+                {
+                    goto IL_00dc;
+                }
+                obj3 = Vector2.LerpUnclamped(a3, b3, t);
+            }
+            goto IL_00df;
+            IL_00df:
+            object obj4 = obj3;
+            if (obj4 != null)
+            {
+                field.Write(this, obj4);
+            }
+            num++;
+            continue;
+            IL_00dc:
+            obj3 = null;
+            goto IL_00df;
+        }
+        foreach (MaterialValue value in a.values)
+        {
+            MaterialValue materialValue = b.Value(value.name);
+            if (materialValue != null)
+            {
+                MaterialValue materialValue2 = Own(value.name);
+                materialValue2.value = Vector4.LerpUnclamped(value.value, materialValue.value, t);
+                materialValue2.st = Vector4.LerpUnclamped(value.st, materialValue.st, t);
+            }
+        }
+    }
+
+    public int ComputeCRC()
+    {
+        HashCode hashCode = default;
+        Field[] array = Field.Of(typeof(Material));
+        for (int i = 0; i < array.Length; i++)
+        {
+            object obj = array[i].Read(this);
+            if (obj != null && !(obj is IList))
+            {
+                hashCode.Add(obj);
+            }
+        }
+        foreach (MaterialValue value in values)
+        {
+            hashCode.Add(value.name);
+            hashCode.Add(value.value);
+            hashCode.Add(value.texture);
+        }
+        return hashCode.ToHashCode();
+    }
+
+    public bool HasProperty(int id)
+    {
+        return HasProperty(Shader.NameOf(id));
+    }
+
+    public Texture GetTexture(int id)
+    {
+        return GetTexture(Shader.NameOf(id));
+    }
+
+    public Vector4 GetVector(int id)
+    {
+        return GetVector(Shader.NameOf(id));
+    }
+
+    public void SetInt(int id, int v)
+    {
+        SetFloat(id, v);
+    }
+
+    public void SetInteger(int id, int v)
+    {
+        SetFloat(id, v);
+    }
 }
 [DisallowMultipleComponent] public sealed class MeshFilter : Component { Mesh m; [Show] public Mesh sharedMesh { get => m; set => m = value; } public Mesh mesh { get => m; set => m = value; } }
 public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
@@ -64,25 +1970,892 @@ public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
 /// Shows a simpler model when the object is far away.
 public sealed class LODGroup : Behaviour { [Show, Min(.01f)] public float size { get; set; } = 1; [Show] public Vector3 localReferencePoint { get; set; } [Show] public List<LOD> lods { get; set; } = new(); public int lodCount => lods.Count; public LOD[] GetLODs() => lods.ToArray(); public void SetLODs(LOD[] l) => lods = l.ToList(); int forced = -1; public void ForceLOD(int i) => forced = i; public void RecalculateBounds() { Bounds b = default; bool any = false; foreach (var r in lods.SelectMany(l => l.renderers)) if (r != null) { if (any) b.Encapsulate(r.bounds); else { b = r.bounds; any = true; } } if (!any) return; localReferencePoint = transform.InverseTransformPoint(b.center); size = Mathf.Max(b.size.x, b.size.y, b.size.z) / Mathf.Max(1e-4f, transform.lossyScale.y); }
     internal static readonly List<LODGroup> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() { all.Remove(this); foreach (var r in lods.SelectMany(l => l.renderers)) if (r is not null) r.tooFar = false; }
-    internal void Choose(in RenderPipeline.View v) { float d = v.ortho ? 1 : Mathf.Max((transform.TransformPoint(localReferencePoint) - v.eye).magnitude, .01f), h = size * MathF.Abs(transform.lossyScale.y) * v.proj.m11 * .5f / d; int k = forced >= 0 ? forced : lods.FindIndex(l => h >= l.screenRelativeTransitionHeight); if (k < 0) k = lods.Count; for (int i = 0; i < lods.Count; i++) foreach (var r in lods[i].renderers) if (r is not null) r.tooFar = true; if (k < lods.Count) foreach (var r in lods[k].renderers) if (r is not null) r.tooFar = false; } }
+    internal void Choose(in RenderPipeline.View v)
+{
+    float num = (v.ortho ? 1f : Mathf.Max((transform.TransformPoint(localReferencePoint) - v.eye).magnitude, 0.01f));
+    float h = size * MathF.Abs(transform.lossyScale.y) * v.proj.m11 * 0.5f / num * QualitySettings.lodBias;
+    int num2 = ((forced >= 0) ? forced : lods.FindIndex((LOD l) => h >= l.screenRelativeTransitionHeight));
+    if (num2 < 0)
+    {
+        num2 = lods.Count;
+    }
+    else if (num2 < lods.Count)
+    {
+        num2 = Math.Min(Math.Max(num2, QualitySettings.maximumLODLevel), lods.Count - 1);
+    }
+    for (int num3 = 0; num3 < lods.Count; num3++)
+    {
+        foreach (Renderer renderer in lods[num3].renderers)
+        {
+            if ((object)renderer != null)
+            {
+                renderer.tooFar = true;
+            }
+        }
+    }
+    if (num2 >= lods.Count)
+    {
+        return;
+    }
+    foreach (Renderer renderer2 in lods[num2].renderers)
+    {
+        if ((object)renderer2 != null)
+        {
+            renderer2.tooFar = false;
+        }
+    }
+} }
 public abstract class Renderer : Component { internal bool tooFar; /// Drawn instead of its own mesh while cloth moves it.
     internal Mesh over; internal LightingData.Entry lit; internal LightingData litBy; internal int litOf = -1; internal Vector4[] sh; internal Vector3 shAt; public bool enabled { get; set; } = true; [SerializeField] List<Material> materialsList = new() { null }; [Show] public ShadowCastingMode shadowCastingMode { get; set; } = ShadowCastingMode.On; [Show] public bool receiveShadows { get; set; } = true; [Show] public int sortingLayerID { get; set; } [Show] public int sortingOrder { get; set; } public string sortingLayerName { get => SortingLayer.IDToName(sortingLayerID); set => sortingLayerID = SortingLayer.NameToID(value); } internal static readonly List<Renderer> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); bool own; public abstract Bounds bounds { get; } internal abstract Mesh DrawMesh { get; }
-    public Material sharedMaterial { get => materialsList.Count > 0 ? materialsList[0] : null; set { if (materialsList.Count == 0) materialsList.Add(value); else materialsList[0] = value; own = false; } } public Material[] sharedMaterials { get => materialsList.ToArray(); set { materialsList = value.ToList(); own = false; } } public Material material { get { if (!own) { for (int i = 0; i < materialsList.Count; i++) if (materialsList[i] != null) materialsList[i] = new Material(materialsList[i]) { name = materialsList[i].name + " (Instance)" }; own = true; } return sharedMaterial; } set { sharedMaterial = value; own = true; } } public Material[] materials { get { _ = material; return materialsList.ToArray(); } set { materialsList = value.ToList(); own = true; } } internal Material MaterialAt(int i) { var m = materialsList.Count == 0 ? null : materialsList[Math.Min(i, materialsList.Count - 1)]; return m == null ? Material.Default : m; } public bool isVisible { get; internal set; } }
-[DisallowMultipleComponent] public sealed class MeshRenderer : Renderer { MeshFilter f; internal override Mesh DrawMesh { get { if (f is null || f.destroyed) f = GetComponent<MeshFilter>(); return f?.sharedMesh; } } public override Bounds bounds => DrawMesh is { } m && m != null ? m.bounds.Transformed(transform.localToWorldMatrix) : new Bounds(transform.position, Vector3.zero); }
+    public Material sharedMaterial { get => materialsList.Count > 0 ? materialsList[0] : null; set { if (materialsList.Count == 0) materialsList.Add(value); else materialsList[0] = value; own = false; } } public Material[] sharedMaterials { get => materialsList.ToArray(); set { materialsList = value.ToList(); own = false; } } public Material material { get { if (!own) { for (int i = 0; i < materialsList.Count; i++) if (materialsList[i] != null) materialsList[i] = new Material(materialsList[i]) { name = materialsList[i].name + " (Instance)" }; own = true; } return sharedMaterial; } set { sharedMaterial = value; own = true; } } public Material[] materials { get { _ = material; return materialsList.ToArray(); } set { materialsList = value.ToList(); own = true; } } internal Material MaterialAt(int i)
+{
+    Material material = ((materialsList.Count == 0) ? null : materialsList[Math.Min(i, materialsList.Count - 1)]);
+    return Dressed(i, (material == null) ? Material.Default : material);
+} public bool isVisible { get; internal set; } 
+    private MaterialPropertyBlock block;
+
+    private readonly Dictionary<int, MaterialPropertyBlock> blocks = new Dictionary<int, MaterialPropertyBlock>();
+
+    private Material[] twins;
+
+    internal Bounds? box;
+
+    [Show]
+    public uint renderingLayerMask { get; set; } = 1u;
+
+    public bool forceRenderingOff { get; set; }
+
+    [Show]
+    [Tooltip("Hidden behind big static things")]
+    public bool allowOcclusionWhenDynamic { get; set; } = true;
+
+    [Show]
+    public LightProbeUsage lightProbeUsage { get; set; } = LightProbeUsage.BlendProbes;
+
+    [Show]
+    public ReflectionProbeUsage reflectionProbeUsage { get; set; } = ReflectionProbeUsage.BlendProbes;
+
+    [Show]
+    [Tooltip("Takes the light and reflections of this place")]
+    public Transform probeAnchor { get; set; }
+
+    public Matrix4x4 localToWorldMatrix => transform.localToWorldMatrix;
+
+    public Matrix4x4 worldToLocalMatrix => transform.worldToLocalMatrix;
+
+    public bool isPartOfStaticBatch => gameObject.isStatic;
+
+    public int lightmapIndex
+    {
+        get
+        {
+            if (lit != null)
+            {
+                return lit.map;
+            }
+            return -1;
+        }
+    }
+
+    public virtual Bounds localBounds
+    {
+        get
+        {
+            Bounds? bounds = box;
+            if (!bounds.HasValue)
+            {
+                Mesh drawMesh = DrawMesh;
+                if ((object)drawMesh == null || !(drawMesh != null))
+                {
+                    return this.bounds.Transformed(transform.worldToLocalMatrix);
+                }
+                return drawMesh.bounds;
+            }
+            return bounds.GetValueOrDefault();
+        }
+        set
+        {
+            box = value;
+        }
+    }
+
+    public bool HasPropertyBlock()
+    {
+        if (block == null)
+        {
+            return blocks.Count > 0;
+        }
+        return true;
+    }
+
+    public void SetPropertyBlock(MaterialPropertyBlock b)
+    {
+        block = ((b == null || b.isEmpty) ? null : b.Copy());
+    }
+
+    public void SetPropertyBlock(MaterialPropertyBlock b, int index)
+    {
+        if (b == null || b.isEmpty)
+        {
+            blocks.Remove(index);
+        }
+        else
+        {
+            blocks[index] = b.Copy();
+        }
+    }
+
+    public void GetPropertyBlock(MaterialPropertyBlock b)
+    {
+        Give(block, b);
+    }
+
+    public void GetPropertyBlock(MaterialPropertyBlock b, int index)
+    {
+        Give(blocks.GetValueOrDefault(index), b);
+    }
+
+    private static void Give(MaterialPropertyBlock f, MaterialPropertyBlock t)
+    {
+        t.Clear();
+        if (f == null)
+        {
+            return;
+        }
+        foreach (var (key, value) in f.v)
+        {
+            t.v[key] = value;
+        }
+    }
+
+    internal Material Dressed(int i, Material m)
+    {
+        if (block == null && blocks.Count == 0)
+        {
+            return m;
+        }
+        if (twins == null || twins.Length <= i)
+        {
+            Array.Resize(ref twins, i + 1);
+        }
+        Material material = (twins[i] = m.Twin(twins[i]));
+        block?.On(material);
+        blocks.GetValueOrDefault(i)?.On(material);
+        return material;
+    }
+
+    public void ResetLocalBounds()
+    {
+        box = null;
+    }
+
+    public void ResetBounds()
+    {
+        box = null;
+    }
+
+    public void GetMaterials(List<Material> l)
+    {
+        l.Clear();
+        l.AddRange(materials);
+    }
+
+    public void GetSharedMaterials(List<Material> l)
+    {
+        l.Clear();
+        l.AddRange(sharedMaterials);
+    }
+
+    public void SetMaterials(List<Material> l)
+    {
+        materials = l.ToArray();
+    }
+
+    public void SetSharedMaterials(List<Material> l)
+    {
+        sharedMaterials = l.ToArray();
+    }
+
+    internal Vector3 Anchor(Vector3 c)
+    {
+        Transform transform = probeAnchor;
+        if ((object)transform == null || transform.destroyed)
+        {
+            return c;
+        }
+        return transform.position;
+    }
+}
+[DisallowMultipleComponent] public sealed class MeshRenderer : Renderer { MeshFilter f; internal override Mesh DrawMesh { get { if (f is null || f.destroyed) f = GetComponent<MeshFilter>(); return f?.sharedMesh; } } public override Bounds bounds
+{
+    get
+    {
+        Mesh drawMesh = DrawMesh;
+        if ((object)drawMesh == null || !(drawMesh != null))
+        {
+            return new Bounds(transform.position, Vector3.zero);
+        }
+        return (box ?? drawMesh.bounds).Transformed(transform.localToWorldMatrix);
+    }
+} }
 [StructLayout(LayoutKind.Sequential)] public struct BoneWeight { internal float b0, b1, b2, b3; public float weight0, weight1, weight2, weight3; public int boneIndex0 { readonly get => (int)b0; set => b0 = value; } public int boneIndex1 { readonly get => (int)b1; set => b1 = value; } public int boneIndex2 { readonly get => (int)b2; set => b2 = value; } public int boneIndex3 { readonly get => (int)b3; set => b3 = value; } }
 /// Draws a mesh that bends with bones and changes with blend shapes.
 [DisallowMultipleComponent] public sealed class SkinnedMeshRenderer : Renderer {
     Mesh m, morph; bool stale = true; List<float> ws = new(); int morphOf; [Show] public Mesh sharedMesh { get => m; set { m = value; morph = null; stale = true; } } [Show] public Transform rootBone { get; set; } [Show] public Transform[] bones { get; set; } = []; [Show] public float[] blendShapeWeights { get => ws.ToArray(); set { ws = value?.ToList() ?? new(); stale = true; } } public float GetBlendShapeWeight(int i) => i < ws.Count ? ws[i] : 0; public void SetBlendShapeWeight(int i, float v) { while (ws.Count <= i) ws.Add(0); if (ws[i] == v) return; ws[i] = v; stale = true; } public bool updateWhenOffscreen { get; set; }
     internal override Mesh DrawMesh { get { if (m == null || m.blendShapeCount == 0) return m; if (!stale && morphOf == m.Stamp) return morph ?? m; stale = false; morphOf = m.Stamp; if (morph == null) { if (ws.All(w => w == 0)) return m; morph = m.ForMorph(); } m.Morph(morph, ws); return morph; } }
-    internal int BoneCount => m != null && m.isSkinned ? m.bindposes.Length : 0; internal void Matrices(List<Vector4> to) { var bp = m.bindposes; var self = transform.localToWorldMatrix; for (int i = 0; i < bp.Length; i++) { var b = i < bones.Length ? bones[i] : null; var x = b is null || b.destroyed ? self : b.localToWorldMatrix * bp[i]; to.Add(new(x.m00, x.m01, x.m02, x.m03)); to.Add(new(x.m10, x.m11, x.m12, x.m13)); to.Add(new(x.m20, x.m21, x.m22, x.m23)); } }
-    public Bounds localBounds => m != null ? m.bounds : default; public override Bounds bounds { get { if (m == null) return new(transform.position, Vector3.zero); if (!m.isSkinned) return m.bounds.Transformed(transform.localToWorldMatrix); var bb = m.BoneBounds; Vector3 lo = Vector3.one * float.MaxValue, hi = -lo; bool any = false; for (int i = 0; i < bb.Length && i < bones.Length; i++) { if (bb[i].extents.x < 0 || bones[i] is not { destroyed: false } b) continue; var w = bb[i].Transformed(b.localToWorldMatrix); lo = Vector3.Min(lo, w.min); hi = Vector3.Max(hi, w.max); any = true; } if (!any) return m.bounds.Transformed(transform.localToWorldMatrix); var r = new Bounds(); r.SetMinMax(lo, hi); return r; } }
+    internal int BoneCount => m != null && m.isSkinned ? m.bindposes.Length : 0; internal void Matrices(List<Vector4> to)
+{
+    Matrix4x4[] bindposes = m.bindposes;
+    Matrix4x4 matrix4x = base.transform.localToWorldMatrix;
+    for (int i = 0; i < bindposes.Length; i++)
+    {
+        Transform transform = ((i < bones.Length) ? bones[i] : null);
+        Matrix4x4 matrix4x2 = (((object)transform == null || transform.destroyed) ? matrix4x : (transform.localToWorldMatrix * bindposes[i]));
+        to.Add(new Vector4(matrix4x2.m00, matrix4x2.m01, matrix4x2.m02, matrix4x2.m03));
+        to.Add(new Vector4(matrix4x2.m10, matrix4x2.m11, matrix4x2.m12, matrix4x2.m13));
+        to.Add(new Vector4(matrix4x2.m20, matrix4x2.m21, matrix4x2.m22, matrix4x2.m23));
+    }
+}
+    public override Bounds localBounds
+{
+    get
+    {
+        Bounds? bounds = box;
+        if (!bounds.HasValue)
+        {
+            if (!(m != null))
+            {
+                return default;
+            }
+            return m.bounds;
+        }
+        return bounds.GetValueOrDefault();
+    }
+    set
+    {
+        box = value;
+    }
+} public override Bounds bounds
+{
+    get
+    {
+        if (m == null)
+        {
+            return new Bounds(base.transform.position, Vector3.zero);
+        }
+        if (!m.isSkinned)
+        {
+            return m.bounds.Transformed(base.transform.localToWorldMatrix);
+        }
+        Bounds? bounds = box;
+        if (bounds.HasValue)
+        {
+            return bounds.GetValueOrDefault().Transformed((rootBone != null) ? rootBone.localToWorldMatrix : base.transform.localToWorldMatrix);
+        }
+        Bounds[] boneBounds = m.BoneBounds;
+        Vector3 vector = Vector3.one * float.MaxValue;
+        Vector3 vector2 = -vector;
+        bool flag = false;
+        for (int i = 0; i < boneBounds.Length && i < bones.Length; i++)
+        {
+            if (!(boneBounds[i].extents.x < 0f))
+            {
+                Transform transform = bones[i];
+                if ((object)transform != null && !transform.destroyed)
+                {
+                    Bounds bounds2 = boneBounds[i].Transformed(transform.localToWorldMatrix);
+                    vector = Vector3.Min(vector, bounds2.min);
+                    vector2 = Vector3.Max(vector2, bounds2.max);
+                    flag = true;
+                }
+            }
+        }
+        if (!flag)
+        {
+            return m.bounds.Transformed(base.transform.localToWorldMatrix);
+        }
+        Bounds result = default;
+        result.SetMinMax(vector, vector2);
+        return result;
+    }
+}
     /// Copies the mesh as it looks now into another mesh, in this object's space.
     public void BakeMesh(Mesh to) { var s = DrawMesh; if (s == null) return; var v = s.vertices; var n = s.normals; var o = new Vector3[v.Length]; var q = new Vector3[n.Length]; if (!s.isSkinned) { o = (Vector3[])v.Clone(); q = (Vector3[])n.Clone(); } else { var inv = transform.worldToLocalMatrix; var mt = s.bindposes.Select((b, i) => i < bones.Length && bones[i] is { destroyed: false } t ? inv * t.localToWorldMatrix * b : Matrix4x4.identity).ToArray(); var w = s.boneWeights; for (int i = 0; i < v.Length; i++) { var k = w[i]; o[i] = mt[k.boneIndex0].MultiplyPoint3x4(v[i]) * k.weight0 + mt[k.boneIndex1].MultiplyPoint3x4(v[i]) * k.weight1 + mt[k.boneIndex2].MultiplyPoint3x4(v[i]) * k.weight2 + mt[k.boneIndex3].MultiplyPoint3x4(v[i]) * k.weight3; if (i < q.Length) q[i] = (mt[k.boneIndex0].MultiplyVector(n[i]) * k.weight0 + mt[k.boneIndex1].MultiplyVector(n[i]) * k.weight1 + mt[k.boneIndex2].MultiplyVector(n[i]) * k.weight2 + mt[k.boneIndex3].MultiplyVector(n[i]) * k.weight3).normalized; } } to.Clear(); to.vertices = o; to.normals = q; to.uv = s.uv; to.subMeshCount = s.subMeshCount; for (int i = 0; i < s.subMeshCount; i++) to.SetTriangles(s.GetTriangles(i), i); }
 }
-public enum AntialiasingMode { None, FXAA } public enum LightType { Spot, Directional, Point } public enum LightShadows { None, Hard, Soft }
-public sealed class Light : Behaviour { [Show] public LightType type { get; set; } = LightType.Point; [Show] public Color color { get; set; } = Color.white; [Show, Min(0)] public float intensity { get; set; } = 1; [Show, Min(0)] public float range { get; set; } = 10; [Show, Range(1, 179)] public float spotAngle { get; set; } = 30; [Show, Range(0, 179)] public float innerSpotAngle { get; set; } = 21; [Show] public LightShadows shadows { get; set; } [Show, Range(0, 1)] public float shadowStrength { get; set; } = 1; [Show] public LightmapBakeType lightmapBakeType { get; set; } = LightmapBakeType.Mixed; [Show, Min(0), Tooltip("Size of the lamp when baking, or degrees for a sun: bigger is softer")] public float bakedShadowRadius { get; set; } [Show, Tooltip("A picture the light shines through")] public Texture2D cookie { get; set; } [Show, Min(.01f), Tooltip("Metres one picture covers, for a sun")] public float cookieSize { get; set; } = 10; [Show] public bool drawHalo { get; set; } [Show, Min(0)] public float haloSize { get; set; } = .5f; internal bool Live => lightmapBakeType != LightmapBakeType.Baked || !RenderPipeline.baked; public static IReadOnlyList<Light> Lamps => all; internal static readonly List<Light> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); }
+public enum AntialiasingMode
+{
+    None,
+    FXAA,
+    SMAA,
+    TAA
+} public enum LightType
+{
+    Spot,
+    Directional,
+    Point,
+    Rectangle,
+    Disc
+} public enum LightShadows { None, Hard, Soft }
+public sealed class Light : Behaviour { [Show] public LightType type { get; set; } = LightType.Point; [Show] public Color color { get; set; } = Color.white; [Show, Min(0)] public float intensity { get; set; } = 1; [Show, Min(0)] public float range { get; set; } = 10; [Show, Range(1, 179)] public float spotAngle { get; set; } = 30; [Show, Range(0, 179)] public float innerSpotAngle { get; set; } = 21; [Show] public LightShadows shadows { get; set; } [Show, Range(0, 1)] public float shadowStrength { get; set; } = 1; [Show] public LightmapBakeType lightmapBakeType { get; set; } = LightmapBakeType.Mixed; [Show, Min(0), Tooltip("Size of the lamp when baking, or degrees for a sun: bigger is softer")] public float bakedShadowRadius { get; set; } [Show, Tooltip("A picture the light shines through")] public Texture2D cookie { get; set; } [Show, Min(.01f), Tooltip("Metres one picture covers, for a sun")] public float cookieSize { get; set; } = 10; [Show] public bool drawHalo { get; set; } [Show, Min(0)] public float haloSize { get; set; } = .5f; internal bool Live
+{
+    get
+    {
+        if (type >= LightType.Rectangle || lightmapBakeType == LightmapBakeType.Baked)
+        {
+            return !RenderPipeline.baked;
+        }
+        return true;
+    }
+} public static IReadOnlyList<Light> Lamps => all; internal static readonly List<Light> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); 
+    [Show]
+    [Min(0.01f)]
+    [Tooltip("Width and height of an area light, which only shows when baked")]
+    public Vector2 areaSize { get; set; } = new Vector2(1f, 1f);
+
+    [Show]
+    [Range(0f, 2f)]
+    public float shadowBias { get; set; } = 0.05f;
+
+    [Show]
+    [Range(0f, 3f)]
+    public float shadowNormalBias { get; set; } = 0.4f;
+
+    [Show]
+    [Range(0.1f, 10f)]
+    public float shadowNearPlane { get; set; } = 0.2f;
+
+    [Show]
+    public LayerMask cullingMask { get; set; } = -1;
+
+    [Show]
+    [Tooltip("Lights only renderers that share a layer with it")]
+    public uint renderingLayerMask { get; set; } = uint.MaxValue;
+
+    [Show]
+    [Tooltip("Colours the light by its warmth")]
+    public bool useColorTemperature { get; set; }
+
+    [Show]
+    [Range(1500f, 20000f)]
+    [Tooltip("Candle 1900, bulb 2700, noon 5500, shade 7500")]
+    public float colorTemperature { get; set; } = 6570f;
+
+    [Show]
+    [Range(0f, 8f)]
+    [Tooltip("How strong the light it throws back from surfaces is, when baking")]
+    public float bounceIntensity { get; set; } = 1f;
+
+    [Show]
+    [Tooltip("Force Pixel keeps this lamp when there are more lamps than can be drawn")]
+    public LightRenderMode renderMode { get; set; }
+
+    public float shadowRadius
+    {
+        get
+        {
+            if (type != LightType.Directional)
+            {
+                return bakedShadowRadius;
+            }
+            return 0f;
+        }
+        set
+        {
+            bakedShadowRadius = value;
+        }
+    }
+
+    public float shadowAngle
+    {
+        get
+        {
+            if (type != LightType.Directional)
+            {
+                return 0f;
+            }
+            return bakedShadowRadius;
+        }
+        set
+        {
+            bakedShadowRadius = value;
+        }
+    }
+
+    internal Color Shine
+    {
+        get
+        {
+            if (!useColorTemperature)
+            {
+                return color.linear;
+            }
+            return color.linear * Mathf.CorrelatedColorTemperatureToRGB(colorTemperature);
+        }
+    }
+
+    public static Light[] GetLights(LightType t, int layer)
+    {
+        return all.Where((Light l) => l.type == t && ((int)l.cullingMask & (1 << layer)) != 0).ToArray();
+    }
+}
 public enum CameraClearFlags { Skybox = 1, SolidColor = 2, Depth = 3, Nothing = 4 }
 public sealed class Camera : Behaviour { [Show] public CameraClearFlags clearFlags { get; set; } = CameraClearFlags.Skybox; [Show] public Color backgroundColor { get; set; } = new(.19f, .3f, .47f, 0); [Show] public LayerMask cullingMask { get; set; } = -1; [Show] public bool orthographic { get; set; } [Show, Min(.01f)] public float orthographicSize { get; set; } = 5; [Show, Range(1, 179)] public float fieldOfView { get; set; } = 60; [Show, Min(.01f)] public float nearClipPlane { get; set; } = .3f; [Show, Min(.02f)] public float farClipPlane { get; set; } = 1000; [Show] public Rect rect { get; set; } = new(0, 0, 1, 1); [Show] public float depth { get; set; } = -1; [Show] public bool renderPostProcessing { get; set; } = true; [Show, Tooltip("Leaves out what is hidden behind big static things")] public bool useOcclusionCulling { get; set; } = true; [Show] public AntialiasingMode antialiasing { get; set; } public RenderTexture targetTexture;
     internal static readonly List<Camera> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); public static Camera main => all.Find(c => c.tag == "MainCamera"); public static Camera[] allCameras => all.ToArray(); float forced; public float aspect { get => forced > 0 ? forced : pixelRect.width / Mathf.Max(1, pixelRect.height); set => forced = value; } public void ResetAspect() => forced = 0; public Rect pixelRect { get { float w = targetTexture?.width ?? Screen.width, h = targetTexture?.height ?? Screen.height; return new(rect.x * w, rect.y * h, rect.width * w, rect.height * h); } } public int pixelWidth => (int)pixelRect.width; public int pixelHeight => (int)pixelRect.height;
-    public Matrix4x4 worldToCameraMatrix => View(transform); internal static Matrix4x4 View(Transform t) => Matrix4x4.Scale(new(1, 1, -1)) * Matrix4x4.TRS(t.position, t.rotation, Vector3.one).inverse; public Matrix4x4 projectionMatrix => orthographic ? Matrix4x4.Ortho(-orthographicSize * aspect, orthographicSize * aspect, -orthographicSize, orthographicSize, nearClipPlane, farClipPlane) : Matrix4x4.Perspective(fieldOfView, aspect, nearClipPlane, farClipPlane);
-    public Vector3 WorldToViewportPoint(Vector3 p) { var c = projectionMatrix * worldToCameraMatrix * new Vector4(p.x, p.y, p.z, 1); float z = -worldToCameraMatrix.MultiplyPoint3x4(p).z; return new(c.x / c.w * .5f + .5f, c.y / c.w * .5f + .5f, z); } public Vector3 WorldToScreenPoint(Vector3 p) { var v = WorldToViewportPoint(p); var r = pixelRect; return new(r.x + v.x * r.width, r.y + v.y * r.height, v.z); } public Ray ViewportPointToRay(Vector3 v) { var i = (projectionMatrix * worldToCameraMatrix).inverse; Vector3 a = i.MultiplyPoint(new(v.x * 2 - 1, v.y * 2 - 1, -1)), b = i.MultiplyPoint(new(v.x * 2 - 1, v.y * 2 - 1, 1)); return new(a, b - a); } public Ray ScreenPointToRay(Vector3 s) { var r = pixelRect; return ViewportPointToRay(new((s.x - r.x) / r.width, (s.y - r.y) / r.height, 0)); } public Vector3 ViewportToWorldPoint(Vector3 v) { var r = ViewportPointToRay(v); return r.GetPoint((v.z - nearClipPlane) / Mathf.Max(1E-5f, Vector3.Dot(r.direction, transform.forward))); } public Vector3 ScreenToWorldPoint(Vector3 s) { var r = pixelRect; return ViewportToWorldPoint(new((s.x - r.x) / r.width, (s.y - r.y) / r.height, s.z)); } public Vector3 ScreenToViewportPoint(Vector3 s) => new((s.x - pixelRect.x) / pixelRect.width, (s.y - pixelRect.y) / pixelRect.height, s.z); }
+    public Matrix4x4 worldToCameraMatrix
+{
+    get
+    {
+        return ownView ?? View(transform);
+    }
+    set
+    {
+        ownView = value;
+    }
+} internal static Matrix4x4 View(Transform t) => Matrix4x4.Scale(new(1, 1, -1)) * Matrix4x4.TRS(t.position, t.rotation, Vector3.one).inverse; public Matrix4x4 projectionMatrix
+{
+    get
+    {
+        return ownProj ?? Lens;
+    }
+    set
+    {
+        ownProj = value;
+    }
+}
+    public Vector3 WorldToViewportPoint(Vector3 p) { var c = projectionMatrix * worldToCameraMatrix * new Vector4(p.x, p.y, p.z, 1); float z = -worldToCameraMatrix.MultiplyPoint3x4(p).z; return new(c.x / c.w * .5f + .5f, c.y / c.w * .5f + .5f, z); } public Vector3 WorldToScreenPoint(Vector3 p) { var v = WorldToViewportPoint(p); var r = pixelRect; return new(r.x + v.x * r.width, r.y + v.y * r.height, v.z); } public Ray ViewportPointToRay(Vector3 v) { var i = (projectionMatrix * worldToCameraMatrix).inverse; Vector3 a = i.MultiplyPoint(new(v.x * 2 - 1, v.y * 2 - 1, -1)), b = i.MultiplyPoint(new(v.x * 2 - 1, v.y * 2 - 1, 1)); return new(a, b - a); } public Ray ScreenPointToRay(Vector3 s) { var r = pixelRect; return ViewportPointToRay(new((s.x - r.x) / r.width, (s.y - r.y) / r.height, 0)); } public Vector3 ViewportToWorldPoint(Vector3 v) { var r = ViewportPointToRay(v); return r.GetPoint((v.z - nearClipPlane) / Mathf.Max(1E-5f, Vector3.Dot(r.direction, transform.forward))); } public Vector3 ScreenToWorldPoint(Vector3 s) { var r = pixelRect; return ViewportToWorldPoint(new((s.x - r.x) / r.width, (s.y - r.y) / r.height, s.z)); } public Vector3 ScreenToViewportPoint(Vector3 s) => new((s.x - pixelRect.x) / pixelRect.width, (s.y - pixelRect.y) / pixelRect.height, s.z); 
+    internal List<(CameraEvent at, CommandBuffer b)> buffers;
+
+    private Matrix4x4? ownProj;
+
+    private Matrix4x4? ownView;
+
+    internal Matrix4x4? ownCull;
+
+    private float[] layerFar;
+
+    private Vector3 was;
+
+    private Vector3 speed;
+
+    private int wasAt = -1;
+
+    public static CameraCallback onPreCull;
+
+    public static CameraCallback onPreRender;
+
+    public static CameraCallback onPostRender;
+
+    private Shader instead;
+
+    private Dictionary<Material, Material> twins;
+
+    public int commandBufferCount => buffers?.Count ?? 0;
+
+    public Matrix4x4 cameraToWorldMatrix => worldToCameraMatrix.inverse;
+
+    public Matrix4x4 nonJitteredProjectionMatrix => projectionMatrix;
+
+    private Matrix4x4 Lens
+    {
+        get
+        {
+            if (orthographic || !usePhysicalProperties)
+            {
+                if (!orthographic)
+                {
+                    return Matrix4x4.Perspective(fieldOfView, aspect, nearClipPlane, farClipPlane);
+                }
+                return Matrix4x4.Ortho((0f - orthographicSize) * aspect, orthographicSize * aspect, 0f - orthographicSize, orthographicSize, nearClipPlane, farClipPlane);
+            }
+            return Film();
+        }
+    }
+
+    [Show]
+    [Tooltip("Sets the view by a lens and a film size, as on a real camera")]
+    public bool usePhysicalProperties { get; set; }
+
+    [Show]
+    [Min(1f)]
+    [Tooltip("Millimetres")]
+    public float focalLength { get; set; } = 50f;
+
+    [Show]
+    [Tooltip("Millimetres")]
+    public Vector2 sensorSize { get; set; } = new Vector2(36f, 24f);
+
+    [Show]
+    [Tooltip("Moves the picture sideways without turning the camera")]
+    public Vector2 lensShift { get; set; }
+
+    [Show]
+    [Tooltip("Which side of the film fills the screen")]
+    public GateFitMode gateFit { get; set; } = GateFitMode.Horizontal;
+
+    [Show]
+    [Tooltip("Smooth edges for this camera")]
+    public bool allowMSAA { get; set; } = true;
+
+    [Show]
+    [Tooltip("What decides which see-through thing is in front. A custom axis of (0, 1, 0) sorts a 2D game seen from above by height on the screen")]
+    public TransparencySortMode transparencySortMode { get; set; }
+
+    [Show]
+    public Vector3 transparencySortAxis { get; set; } = Vector3.forward;
+
+    public LayerMask eventMask { get; set; } = -1;
+
+    public DepthTextureMode depthTextureMode { get; set; }
+
+    public Matrix4x4 cullingMatrix
+    {
+        get
+        {
+            return ownCull ?? (projectionMatrix * worldToCameraMatrix);
+        }
+        set
+        {
+            ownCull = value;
+        }
+    }
+
+    public float[] layerCullDistances
+    {
+        get
+        {
+            if (layerFar == null)
+            {
+                return new float[32];
+            }
+            return (float[])layerFar.Clone();
+        }
+        set
+        {
+            if (value.Length != 32)
+            {
+                throw new ArgumentException("There must be 32 distances");
+            }
+            layerFar = (value.Any((float x) => x > 0f) ? ((float[])value.Clone()) : null);
+        }
+    }
+
+    public bool layerCullSpherical { get; set; }
+
+    public int scaledPixelWidth => (int)((float)pixelWidth * ((targetTexture == null) ? QualitySettings.renderScale : 1f));
+
+    public int scaledPixelHeight => (int)((float)pixelHeight * ((targetTexture == null) ? QualitySettings.renderScale : 1f));
+
+    public Scene scene { get; set; }
+
+    public CameraType cameraType { get; set; } = CameraType.Game;
+
+    public Vector3 velocity => speed;
+
+    public static int allCamerasCount => all.Count;
+
+    public static Camera current { get; internal set; }
+
+    internal bool Replaces => instead != null;
+
+    public void AddCommandBuffer(CameraEvent e, CommandBuffer b)
+    {
+        (buffers ?? (buffers = new List<(CameraEvent, CommandBuffer)>())).Add((e, b));
+    }
+
+    public void RemoveCommandBuffer(CameraEvent e, CommandBuffer b)
+    {
+        buffers?.RemoveAll(((CameraEvent at, CommandBuffer b) x) => x.at == e && x.b == b);
+    }
+
+    public void RemoveCommandBuffers(CameraEvent e)
+    {
+        buffers?.RemoveAll(((CameraEvent at, CommandBuffer b) x) => x.at == e);
+    }
+
+    public void RemoveAllCommandBuffers()
+    {
+        buffers = null;
+    }
+
+    public CommandBuffer[] GetCommandBuffers(CameraEvent e)
+    {
+        return buffers?.Where(((CameraEvent at, CommandBuffer b) x) => x.at == e).Select(((CameraEvent at, CommandBuffer b) x) => x.b).ToArray() ?? Array.Empty<CommandBuffer>();
+    }
+
+    public void CopyFrom(Camera c)
+    {
+        clearFlags = c.clearFlags;
+        backgroundColor = c.backgroundColor;
+        cullingMask = c.cullingMask;
+        orthographic = c.orthographic;
+        orthographicSize = c.orthographicSize;
+        fieldOfView = c.fieldOfView;
+        nearClipPlane = c.nearClipPlane;
+        farClipPlane = c.farClipPlane;
+        rect = c.rect;
+        depth = c.depth;
+        renderPostProcessing = c.renderPostProcessing;
+        useOcclusionCulling = c.useOcclusionCulling;
+        antialiasing = c.antialiasing;
+        targetTexture = c.targetTexture;
+        forced = c.forced;
+        ownProj = c.ownProj;
+        ownView = c.ownView;
+        transform.SetPositionAndRotation(c.transform.position, c.transform.rotation);
+    }
+
+    public bool RenderToCubemap(Cubemap c, int faceMask = 63)
+    {
+        if (GL.epoch == 0 || c == null)
+        {
+            return false;
+        }
+        (Vector3, Vector3)[] array = new (Vector3, Vector3)[6]
+        {
+            (Vector3.right, Vector3.up),
+            (Vector3.left, Vector3.up),
+            (Vector3.up, Vector3.back),
+            (Vector3.down, Vector3.forward),
+            (Vector3.forward, Vector3.up),
+            (Vector3.back, Vector3.up)
+        };
+        for (int i = 0; i < 6; i++)
+        {
+            if ((faceMask & (1 << i)) != 0)
+            {
+                Quaternion quaternion = Quaternion.LookRotation(array[i].Item1, array[i].Item2);
+                RenderPipeline.View v = RenderPipeline.From(this);
+                v.view = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) * Matrix4x4.TRS(transform.position, quaternion, Vector3.one).inverse;
+                v.proj = Matrix4x4.Perspective(90f, 1f, nearClipPlane, farClipPlane);
+                v.forward = quaternion * Vector3.forward;
+                v.ortho = false;
+                v.noPost = true;
+                v.cam = null;
+                c.face[i] = new Texture2D(c.width, c.width, RenderPipeline.Snap(in v, c.width, c.width))
+                {
+                    wrapMode = TextureWrapMode.Clamp
+                };
+            }
+        }
+        c.Apply();
+        return true;
+    }
+
+    public void ResetProjectionMatrix()
+    {
+        ownProj = null;
+    }
+
+    public void ResetWorldToCameraMatrix()
+    {
+        ownView = null;
+    }
+
+    public void ResetCullingMatrix()
+    {
+        ownCull = null;
+    }
+
+    internal bool Beyond(int layer, in Bounds b)
+    {
+        if (layerFar == null || layerFar[layer] <= 0f)
+        {
+            return false;
+        }
+        float num = layerFar[layer];
+        if (layerCullSpherical)
+        {
+            return b.SqrDistance(transform.position) > num * num;
+        }
+        return Vector3.Dot(b.center - transform.position, transform.forward) - b.extents.magnitude > num;
+    }
+
+    internal Matrix4x4 Film()
+    {
+        float num = aspect;
+        float num2 = sensorSize.x / Mathf.Max(0.01f, sensorSize.y);
+        float num3 = sensorSize.y / (2f * Mathf.Max(0.1f, focalLength));
+        float num4 = num3 * num2;
+        bool flag = gateFit switch
+        {
+            GateFitMode.Horizontal => true, 
+            GateFitMode.Vertical => false, 
+            GateFitMode.Fill => num > num2, 
+            GateFitMode.Overscan => num < num2, 
+            _ => false, 
+        };
+        float num5;
+        float num6;
+        if (gateFit == GateFitMode.None)
+        {
+            num5 = num3;
+            num6 = num4;
+        }
+        else if (flag)
+        {
+            num6 = num4;
+            num5 = num4 / num;
+        }
+        else
+        {
+            num5 = num3;
+            num6 = num3 * num;
+        }
+        float num7 = nearClipPlane;
+        Vector2 vector = new Vector2(lensShift.x * 2f * num6, lensShift.y * 2f * num5);
+        return Matrix4x4.Frustum((0f - num6 + vector.x) * num7, (num6 + vector.x) * num7, (0f - num5 + vector.y) * num7, (num5 + vector.y) * num7, num7, farClipPlane);
+    }
+
+    public float GetGateFittedFieldOfView()
+    {
+        if (!usePhysicalProperties)
+        {
+            return fieldOfView;
+        }
+        return 2f * MathF.Atan(1f / Film().m11) * (180f / (float)Math.PI);
+    }
+
+    public static float FocalLengthToFieldOfView(float f, float sensor)
+    {
+        return 2f * MathF.Atan(sensor / (2f * f)) * (180f / (float)Math.PI);
+    }
+
+    public static float FieldOfViewToFocalLength(float fov, float sensor)
+    {
+        return sensor / (2f * MathF.Tan(fov * 0.5f * ((float)Math.PI / 180f)));
+    }
+
+    public static float HorizontalToVerticalFieldOfView(float h, float a)
+    {
+        return 2f * MathF.Atan(MathF.Tan(h * 0.5f * ((float)Math.PI / 180f)) / a) * (180f / (float)Math.PI);
+    }
+
+    public static float VerticalToHorizontalFieldOfView(float v, float a)
+    {
+        return 2f * MathF.Atan(MathF.Tan(v * 0.5f * ((float)Math.PI / 180f)) * a) * (180f / (float)Math.PI);
+    }
+
+    public void CalculateFrustumCorners(Rect vp, float z, MonoOrStereoscopicEye eye, Vector3[] o)
+    {
+        Matrix4x4 i = projectionMatrix.inverse;
+        o[0] = P(vp.xMin, vp.yMin);
+        o[1] = P(vp.xMin, vp.yMax);
+        o[2] = P(vp.xMax, vp.yMax);
+        o[3] = P(vp.xMax, vp.yMin);
+        Vector3 P(float x, float y)
+        {
+            Vector3 vector = i.MultiplyPoint(new Vector3(x * 2f - 1f, y * 2f - 1f, 0.5f));
+            vector.z = 0f - vector.z;
+            if (!orthographic)
+            {
+                return vector * (z / vector.z);
+            }
+            return new Vector3(vector.x, vector.y, z);
+        }
+    }
+
+    public Matrix4x4 CalculateObliqueMatrix(Vector4 c)
+    {
+        Matrix4x4 result = projectionMatrix;
+        Vector4 b = result.inverse * new Vector4(MathF.Sign(c.x), MathF.Sign(c.y), 1f, 1f);
+        Vector4 vector = c * (2f / Vector4.Dot(c, b));
+        result.m20 = vector.x - result.m30;
+        result.m21 = vector.y - result.m31;
+        result.m22 = vector.z - result.m32;
+        result.m23 = vector.w - result.m33;
+        return result;
+    }
+
+    public Vector3 ViewportToScreenPoint(Vector3 v)
+    {
+        return new Vector3(pixelRect.x + v.x * pixelRect.width, pixelRect.y + v.y * pixelRect.height, v.z);
+    }
+
+    internal void Moved()
+    {
+        if (Time.frameCount != wasAt)
+        {
+            Vector3 position = transform.position;
+            speed = ((wasAt < 0 || Time.deltaTime <= 0f) ? default(Vector3) : ((position - was) / Time.deltaTime));
+            was = position;
+            wasAt = Time.frameCount;
+        }
+    }
+
+    public static int GetAllCameras(Camera[] o)
+    {
+        int num = Math.Min(o.Length, all.Count);
+        all.CopyTo(0, o, 0, num);
+        return num;
+    }
+
+    public void SetReplacementShader(Shader s, string tag = "")
+    {
+        instead = s;
+        twins = null;
+    }
+
+    public void ResetReplacementShader()
+    {
+        instead = null;
+        twins = null;
+    }
+
+    internal Material Instead(Material m)
+    {
+        if (twins == null)
+        {
+            twins = new Dictionary<Material, Material>();
+        }
+        twins.TryGetValue(m, out var value);
+        value = m.Twin(value);
+        value.customShader = instead;
+        twins[m] = value;
+        return value;
+    }
+
+    public void RenderWithShader(Shader s, string tag)
+    {
+        Shader s2 = instead;
+        SetReplacementShader(s);
+        Render();
+        SetReplacementShader(s2);
+    }
+
+    public void Render()
+    {
+        if (GL.epoch == 0)
+        {
+            return;
+        }
+        if (targetTexture == null)
+        {
+            if (!RenderPipeline.again.Contains(this))
+            {
+                RenderPipeline.again.Add(this);
+            }
+            return;
+        }
+        Rect rect = pixelRect;
+        int fbo = targetTexture.Fbo();
+        if (Runtime.isPlaying)
+        {
+            RenderPipeline.Before(this);
+        }
+        RenderPipeline.Render(RenderPipeline.From(this), SceneManager.current?.render ?? new SceneRender(), fbo, (int)rect.x, (int)rect.y, Math.Max(1, (int)rect.width), Math.Max(1, (int)rect.height));
+        if (Runtime.isPlaying)
+        {
+            RenderPipeline.After(this);
+        }
+        GL.BindFbo(0);
+    }
+
+    public enum MonoOrStereoscopicEye
+    {
+        Left,
+        Right,
+        Mono
+    }
+
+    public delegate void CameraCallback(Camera c);
+}

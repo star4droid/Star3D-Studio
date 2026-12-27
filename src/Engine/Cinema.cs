@@ -1,4 +1,4 @@
-using Star3D.Splines;
+using Star3D.Splines; using System; using System.Collections.Generic; using System.Linq;
 namespace Star3D.Cinema;
 [Serializable] public struct LensSettings { [Range(1, 179)] public float FieldOfView; [Min(.01f)] public float OrthographicSize, NearClipPlane, FarClipPlane; [Range(-180, 180)] public float Dutch; public static LensSettings Default => new() { FieldOfView = 60, OrthographicSize = 5, NearClipPlane = .3f, FarClipPlane = 1000 }; internal static LensSettings Lerp(LensSettings a, LensSettings b, float t) => new() { FieldOfView = Mathf.Lerp(a.FieldOfView, b.FieldOfView, t), OrthographicSize = Mathf.Lerp(a.OrthographicSize, b.OrthographicSize, t), NearClipPlane = Mathf.Lerp(a.NearClipPlane, b.NearClipPlane, t), FarClipPlane = Mathf.Lerp(a.FarClipPlane, b.FarClipPlane, t), Dutch = Mathf.LerpAngle(a.Dutch, b.Dutch, t) }; }
 public struct CameraState { public Vector3 RawPosition, PositionCorrection, ReferenceLookAt; public Quaternion RawOrientation, OrientationCorrection; public LensSettings Lens; public bool HasLookAt; public Vector3 GetFinalPosition() => RawPosition + PositionCorrection; public Quaternion GetFinalOrientation() => RawOrientation * OrientationCorrection * Quaternion.Euler(0, 0, Lens.Dutch); internal static CameraState Mix(in CameraState a, in CameraState b, float t) { var r = new CameraState { Lens = LensSettings.Lerp(a.Lens, b.Lens, t), PositionCorrection = Vector3.Lerp(a.PositionCorrection, b.PositionCorrection, t), OrientationCorrection = Quaternion.Slerp(a.OrientationCorrection, b.OrientationCorrection, t), RawPosition = Vector3.Lerp(a.RawPosition, b.RawPosition, t), RawOrientation = Quaternion.Slerp(a.RawOrientation, b.RawOrientation, t), HasLookAt = a.HasLookAt && b.HasLookAt }; if (r.HasLookAt) { r.ReferenceLookAt = Vector3.Lerp(a.ReferenceLookAt, b.ReferenceLookAt, t); Quaternion Q(in CameraState s) { var d = s.ReferenceLookAt - s.RawPosition; return d.sqrMagnitude < 1e-6f ? Quaternion.identity : Quaternion.Inverse(Quaternion.LookRotation(d)) * s.RawOrientation; } var w = r.ReferenceLookAt - r.RawPosition; if (w.sqrMagnitude > 1e-6f && MathF.Abs(w.normalized.y) < .999f) r.RawOrientation = Quaternion.LookRotation(w) * Quaternion.Slerp(Q(a), Q(b), t); } return r; } }
@@ -6,11 +6,125 @@ public static class Damper { public static float Damp(float x, float time, float
 [Serializable] public struct CinemachineBlendDefinition { public enum Styles { Cut, EaseInOut, EaseIn, EaseOut, HardIn, HardOut, Linear, Custom } public Styles Style; [Min(0)] public float Time; public AnimationCurve CustomCurve; public CinemachineBlendDefinition(Styles s, float t) { Style = s; Time = t; CustomCurve = null; } internal readonly float At(float t) { t = Mathf.Clamp01(t); return Style switch { Styles.Cut => 1, Styles.EaseInOut => t * t * (3 - 2 * t), Styles.EaseIn => 1 - MathF.Cos(t * MathF.PI / 2), Styles.EaseOut => MathF.Sin(t * MathF.PI / 2), Styles.HardIn => t * t * t, Styles.HardOut => 1 - (1 - t) * (1 - t) * (1 - t), Styles.Custom when CustomCurve is { length: > 0 } => CustomCurve.Evaluate(t), _ => t }; } }
 /// A camera that isn't one yet: where to stand and look. The brain on the real camera follows the most important of these.
 [DisallowMultipleComponent] public class CinemachineCamera : Behaviour {
-    internal static readonly List<CinemachineCamera> all = new(); static int clock; internal int since, frame = -1; bool fresh = true; CameraState st; Vector3 lastTarget; [Show] public int Priority { get; set; } [Show] public Transform Follow { get; set; } [Show] public Transform LookAt { get; set; } [Show] public LensSettings Lens { get; set; } = LensSettings.Default; public CameraState State => st; public bool PreviousStateIsValid { get => !fresh; set => fresh = !value; } public bool IsLive => CinemachineBrain.all.Any(b => ReferenceEquals(b.Live, this) || ReferenceEquals(b.from, this) && b.IsBlending); public void Prioritize() => since = ++clock; internal override void Enter() { all.Add(this); since = ++clock; fresh = true; } internal override void Leave() => all.Remove(this); internal override void Added() { var m = Camera.main; if (m != null) { Lens = Lens with { FieldOfView = m.fieldOfView, OrthographicSize = m.orthographicSize, NearClipPlane = m.nearClipPlane, FarClipPlane = m.farClipPlane }; if (transform.position == Vector3.zero) { transform.position = m.transform.position; transform.rotation = m.transform.rotation; } } }
+    internal static readonly List<CinemachineCamera> all = new(); static int clock; internal int since, frame = -1; bool fresh = true; CameraState st; Vector3 lastTarget; [Show] public int Priority { get; set; } [Show]
+public Transform Follow
+{
+    get
+    {
+        if (!(fol != null))
+        {
+            if (!Runtime.isPlaying || !(borrowedFollow != null))
+            {
+                return fol;
+            }
+            return borrowedFollow;
+        }
+        return fol;
+    }
+    set
+    {
+        fol = value;
+    }
+} [Show]
+public Transform LookAt
+{
+    get
+    {
+        if (!(loo != null))
+        {
+            if (!Runtime.isPlaying || !(borrowedLook != null))
+            {
+                return loo;
+            }
+            return borrowedLook;
+        }
+        return loo;
+    }
+    set
+    {
+        loo = value;
+    }
+} [Show] public LensSettings Lens { get; set; } = LensSettings.Default; public CameraState State => st; public bool PreviousStateIsValid { get => !fresh; set => fresh = !value; } public bool IsLive => CinemachineBrain.all.Any(b => ReferenceEquals(b.Live, this) || ReferenceEquals(b.from, this) && b.IsBlending); public void Prioritize() => since = ++clock; internal override void Enter() { all.Add(this); since = ++clock; fresh = true; } internal override void Leave() => all.Remove(this); internal override void Added() { var m = Camera.main; if (m != null) { Lens = Lens with { FieldOfView = m.fieldOfView, OrthographicSize = m.orthographicSize, NearClipPlane = m.nearClipPlane, FarClipPlane = m.farClipPlane }; if (transform.position == Vector3.zero) { transform.position = m.transform.position; transform.rotation = m.transform.rotation; } } }
     internal static Vector3 Middle(Transform t) => t.GetComponent<CinemachineTargetGroup>() is { } g ? g.Sphere.position : t.position; public Transform LookAtOrFollow => LookAt != null ? LookAt : Follow;
     /// The target jumped, so the camera jumps with it instead of flying after it.
     public void OnTargetObjectWarped(Transform t, Vector3 d) { if (t != Follow && t != LookAt) return; st.RawPosition += d; transform.position += d; foreach (var s in GetComponents<CinemachineStage>()) s.Shift(d); } public void ForceCameraPosition(Vector3 p, Quaternion r) { transform.position = p; transform.rotation = r; st.RawPosition = p; st.RawOrientation = r; foreach (var s in GetComponents<CinemachineStage>()) s.Force(p, r); }
-    internal CameraState Work(float dt) { if (frame == Time.frameCount && Runtime.isPlaying) return st; frame = Time.frameCount; bool start = fresh || dt < 0; fresh = false; if (start) dt = -1; st = new() { RawPosition = transform.position, RawOrientation = transform.rotation, OrientationCorrection = Quaternion.identity, Lens = Lens }; var look = LookAtOrFollow; if (look != null) { st.HasLookAt = true; st.ReferenceLookAt = Middle(look); } var parts = GetComponents<CinemachineStage>(); for (int o = 0; o < 4; o++) foreach (var p in parts) if (p.Order == o && p.enabled) { if (start) p.Begin(this); p.Run(this, ref st, dt); } transform.position = st.RawPosition; transform.rotation = st.RawOrientation; return st; } }
+    internal virtual CameraState Work(float dt)
+{
+    if (frame == Time.frameCount && Runtime.isPlaying)
+    {
+        return st;
+    }
+    frame = Time.frameCount;
+    bool flag = fresh || dt < 0f;
+    fresh = false;
+    if (flag)
+    {
+        dt = -1f;
+    }
+    st = new CameraState
+    {
+        RawPosition = transform.position,
+        RawOrientation = transform.rotation,
+        OrientationCorrection = Quaternion.identity,
+        Lens = Lens
+    };
+    Transform lookAtOrFollow = LookAtOrFollow;
+    if (lookAtOrFollow != null)
+    {
+        st.HasLookAt = true;
+        st.ReferenceLookAt = Middle(lookAtOrFollow);
+    }
+    CinemachineStage[] components = GetComponents<CinemachineStage>();
+    for (int i = 0; i < 4; i++)
+    {
+        CinemachineStage[] array = components;
+        foreach (CinemachineStage cinemachineStage in array)
+        {
+            if (cinemachineStage.Order == i && cinemachineStage.enabled)
+            {
+                if (flag)
+                {
+                    cinemachineStage.Begin(this);
+                }
+                cinemachineStage.Run(this, ref st, dt);
+            }
+        }
+    }
+    transform.position = st.RawPosition;
+    transform.rotation = st.RawOrientation;
+    return st;
+} 
+    private Transform fol;
+
+    private Transform loo;
+
+    internal Transform borrowedFollow;
+
+    internal Transform borrowedLook;
+
+    internal CinemachineCameraManagerBase Boss
+    {
+        get
+        {
+            Transform parentRaw = transform.parentRaw;
+            while ((object)parentRaw != null)
+            {
+                CinemachineCameraManagerBase component = parentRaw.gameObject.GetComponent<CinemachineCameraManagerBase>();
+                if ((object)component != null && component.isActiveAndEnabled)
+                {
+                    return component;
+                }
+                parentRaw = parentRaw.parentRaw;
+            }
+            return null;
+        }
+    }
+
+    internal void Keep(in CameraState s)
+    {
+        st = s;
+    }
+}
 /// One step of a camera: 0 where to stand, 1 where to look, 2 limits, 3 shaking.
 public abstract class CinemachineStage : Behaviour { internal abstract int Order { get; } internal virtual void Begin(CinemachineCamera c) { } internal abstract void Run(CinemachineCamera c, ref CameraState s, float dt); internal virtual void Shift(Vector3 d) { } internal virtual void Force(Vector3 p, Quaternion r) { } internal static Quaternion Frame(BindingMode m, Transform t, Vector3 eye) => m switch { BindingMode.LockToTarget => t.rotation, BindingMode.LockToTargetWithWorldUp => Quaternion.Euler(0, t.eulerAngles.y, 0), BindingMode.LockToTargetNoRoll => Quaternion.LookRotation(t.forward, MathF.Abs(t.forward.y) > .999f ? t.up : Vector3.up), BindingMode.LazyFollow => (t.position - eye) with { y = 0 } is var d && d.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(d) : Quaternion.identity, _ => Quaternion.identity }; }
 public enum BindingMode { LockToTargetOnAssign, LockToTargetWithWorldUp, LockToTargetNoRoll, LockToTarget, WorldSpace, LazyFollow }
@@ -31,7 +145,9 @@ public interface IInputAxisOwner { void Turn(float x, float y, float zoom, float
 /// The size of the picture the brain draws.
 static class Lead { internal static float Aspect => CinemachineBrain.all.Count > 0 && CinemachineBrain.all[0].Cam is { } c ? c.aspect : Screen.width / (float)Mathf.Max(1, Screen.height); internal static bool Ortho => (CinemachineBrain.all.Count > 0 ? CinemachineBrain.all[0].Cam : Camera.main)?.orthographic ?? false; }
 /// Rides along a spline.
-[DisallowMultipleComponent] public sealed class CinemachineSplineDolly : CinemachineStage { [Show] public SplineContainer Spline { get; set; } [Show, Range(0, 1)] public float CameraPosition { get; set; } [Show] public Vector3 SplineOffset { get; set; } [Show] public bool FollowSplineRotation { get; set; } [Show] public bool AutomaticDolly { get; set; } [Show, Min(0)] public float Damping { get; set; } = 1; [Show, Range(-1, 1)] public float AutomaticOffset { get; set; } float now; internal override int Order => 0; internal override void Run(CinemachineCamera c, ref CameraState s, float dt) { if (Spline == null || Spline.Spline.Count == 0) return; if (AutomaticDolly && c.Follow != null) { SplineUtility.GetNearestPoint(Spline.Spline, Spline.transform.InverseTransformPoint(CinemachineCamera.Middle(c.Follow)), out _, out float t); float want = t + AutomaticOffset; CameraPosition = Spline.Spline.Closed ? Mathf.Repeat(want, 1) : Mathf.Clamp01(want); } if (dt < 0) now = CameraPosition; float d = CameraPosition - now; if (Spline.Spline.Closed) d = Mathf.Repeat(d + .5f, 1) - .5f; now += Damper.Damp(d, Damping, dt); if (Spline.Spline.Closed) now = Mathf.Repeat(now, 1); Spline.Evaluate(now, out var p, out var w, out var u); var q = w.sqrMagnitude > 1e-9f ? Quaternion.LookRotation(w, u) : Quaternion.identity; s.RawPosition = p + q * SplineOffset; if (FollowSplineRotation) s.RawOrientation = q; } }
+[DisallowMultipleComponent] public sealed class CinemachineSplineDolly : CinemachineStage { [Show] public SplineContainer Spline { get; set; } [Show, Range(0, 1)] public float CameraPosition { get; set; } [Show] public Vector3 SplineOffset { get; set; } [Show] public bool FollowSplineRotation { get; set; } [Show] public bool AutomaticDolly { get; set; } [Show, Min(0)] public float Damping { get; set; } = 1; [Show, Range(-1, 1)] public float AutomaticOffset { get; set; } float now; internal override int Order => 0; internal override void Run(CinemachineCamera c, ref CameraState s, float dt) { if (Spline == null || Spline.Spline.Count == 0) return; if (AutomaticDolly && c.Follow != null) { SplineUtility.GetNearestPoint(Spline.Spline, Spline.transform.InverseTransformPoint(CinemachineCamera.Middle(c.Follow)), out _, out float t); float want = t + AutomaticOffset; CameraPosition = Spline.Spline.Closed ? Mathf.Repeat(want, 1) : Mathf.Clamp01(want); } if (dt < 0) now = CameraPosition; float d = CameraPosition - now; if (Spline.Spline.Closed) d = Mathf.Repeat(d + .5f, 1) - .5f; now += Damper.Damp(d, Damping, dt); if (Spline.Spline.Closed) now = Mathf.Repeat(now, 1); Spline.Evaluate(now, out var p, out var w, out var u); var q = w.sqrMagnitude > 1e-9f ? Quaternion.LookRotation(w, u) : Quaternion.identity; s.RawPosition = p + q * SplineOffset; if (FollowSplineRotation) s.RawOrientation = q; } 
+    internal float Now => now;
+}
 /// Turns towards the target, keeping it in its part of the screen.
 [DisallowMultipleComponent] public sealed class CinemachineRotationComposer : CinemachineStage { [Show] public Vector3 TargetOffset { get; set; } [Show] public Vector2 Damping { get; set; } = new(.5f, .5f); [Show] public Vector2 ScreenPosition { get; set; } [Show] public Vector2 DeadZone { get; set; } [Show] public Vector2 HardLimits { get; set; } = new(.8f, .8f); [Show, Range(0, 1)] public float LookaheadTime { get; set; } Vector3 last, speed; Quaternion q; internal override int Order => 1; internal override void Shift(Vector3 d) => last += d; internal override void Force(Vector3 p, Quaternion r) => q = r;
     internal override void Run(CinemachineCamera c, ref CameraState s, float dt) { var l = c.LookAtOrFollow; if (l == null) return; var t = CinemachineCamera.Middle(l) + l.rotation * TargetOffset; if (dt < 0) { last = t; speed = default; } else if (dt > 0) { speed = Vector3.Lerp(speed, (t - last) / dt, 1 - MathF.Exp(-dt * 6)); last = t; t += speed * LookaheadTime; } s.ReferenceLookAt = t; var d = t - s.RawPosition; if (d.sqrMagnitude < 1e-6f) { s.RawOrientation = q; return; } float fv = s.Lens.FieldOfView, fh = 2 * MathF.Atan(MathF.Tan(fv * .5f * Mathf.Deg2Rad) * Lead.Aspect) * Mathf.Rad2Deg; var full = Quaternion.LookRotation(d, MathF.Abs(d.normalized.y) > .9995f ? q * Vector3.up : Vector3.up); var want = full * Quaternion.Euler(ScreenPosition.y * fv, -ScreenPosition.x * fh, 0); if (dt < 0) { q = want; s.RawOrientation = q; return; } Vector3 a = q.eulerAngles, b = want.eulerAngles; float x = Mathf.DeltaAngle(a.x, b.x), y = Mathf.DeltaAngle(a.y, b.y); static float Dead(float v, float z) => MathF.Abs(v) <= z ? 0 : v - MathF.Sign(v) * z; float mx = Damper.Damp(Dead(x, DeadZone.y * fv / 2), Damping.y, dt), my = Damper.Damp(Dead(y, DeadZone.x * fh / 2), Damping.x, dt); if (HardLimits.x > 0) { mx += Dead(x - mx, HardLimits.y * fv / 2); my += Dead(y - my, HardLimits.x * fh / 2); } q = Quaternion.Euler(a.x + mx, a.y + my, 0); s.RawOrientation = q; } }
@@ -65,8 +181,144 @@ public struct BoundingSphere { public Vector3 position; public float radius; pub
 /// Sits on the real camera and gives it the picture of the most important virtual camera, with blends between them.
 [DisallowMultipleComponent, RequireComponent(typeof(Camera))] public sealed class CinemachineBrain : Behaviour { [Serializable] public sealed class CustomBlend { public string From = "**ANY CAMERA**", To = "**ANY CAMERA**"; public CinemachineBlendDefinition Blend = new(CinemachineBlendDefinition.Styles.EaseInOut, 1); } public enum UpdateMethods { FixedUpdate, LateUpdate, ManualUpdate } internal static readonly List<CinemachineBrain> all = new(); Camera cam; internal Camera Cam => cam = cam != null ? cam : GetComponent<Camera>(); [Show] public CinemachineBlendDefinition DefaultBlend { get; set; } = new(CinemachineBlendDefinition.Styles.EaseInOut, 2); [Show] public List<CustomBlend> CustomBlends { get; set; } = new(); [Show] public bool IgnoreTimeScale { get; set; } [Show] public UpdateMethods UpdateMethod { get; set; } = UpdateMethods.LateUpdate; internal CinemachineCamera Live, from; CameraState left, shown; float t; CinemachineBlendDefinition by; bool begun; public CinemachineCamera ActiveVirtualCamera => Live; public bool IsBlending => from is not null || t < by.Time && begun && by.Style != 0; public CameraState CurrentCameraState => shown; public event Action<CinemachineCamera, CinemachineCamera> CameraActivated; internal override void Enter() { all.Add(this); begun = false; Live = from = null; } internal override void Leave() => all.Remove(this);
     internal (CinemachineCamera a, CinemachineCamera b, float w)? force;
-    internal static void TickAll(float dt) { foreach (var b in all.ToArray()) if (b.isActiveAndEnabled && b.UpdateMethod != UpdateMethods.ManualUpdate) b.ManualUpdate(b.IgnoreTimeScale ? Time.unscaledDeltaTime : dt); } public void ManualUpdate() => ManualUpdate(Time.deltaTime); void ManualUpdate(float dt) { if (force is { } f && f.b != null) { var y = f.b.Work(dt); shown = f.a != null && f.w < 1 ? CameraState.Mix(f.a.Work(dt), y, f.w) : y; Live = f.b; from = null; t = by.Time; Push(); return; }
-        CinemachineCamera best = null; foreach (var c in CinemachineCamera.all) if (c.isActiveAndEnabled && (Cam.cullingMask & 1 << c.gameObject.layer) != 0 && (best is null || c.Priority > best.Priority || c.Priority == best.Priority && c.since > best.since)) best = c; if (best is null) { Live = null; begun = false; return; } if (!ReferenceEquals(best, Live)) { var was = Live; bool gone = was is null || was.destroyed; if (begun && was is not null) { by = Between(was, best); left = shown; from = !gone && was.isActiveAndEnabled && t >= by.Time ? was : null; t = 0; if (by.Style == CinemachineBlendDefinition.Styles.Cut) t = by.Time = 0; } else { by = default; t = 0; } Live = best; if (from is null && by.Time <= 0) best.PreviousStateIsValid = false; try { CameraActivated?.Invoke(was, best); } catch (Exception e) { Debug.LogException(e, this); } } begun = true; var s = Live.Work(dt); if (t < by.Time) { t += dt; float w = by.At(t / by.Time); if (from is not null && (from.destroyed || !from.isActiveAndEnabled)) { from = null; } var a = from is not null ? from.Work(dt) : left; shown = CameraState.Mix(a, s, w); if (t >= by.Time) from = null; } else { from = null; shown = s; } Push(); }
+    internal static void TickAll(float dt)
+{
+    CinemachineBrain[] array = all.ToArray();
+    foreach (CinemachineBrain cinemachineBrain in array)
+    {
+        if (cinemachineBrain.isActiveAndEnabled && cinemachineBrain.UpdateMethod != UpdateMethods.ManualUpdate)
+        {
+            cinemachineBrain.ManualUpdate(cinemachineBrain.IgnoreTimeScale ? Time.unscaledDeltaTime : dt);
+        }
+    }
+    if (Runtime.isPlaying)
+    {
+        CinemachineVolumeSettings.Fade();
+    }
+} public void ManualUpdate() => ManualUpdate(Time.deltaTime); private void ManualUpdate(float dt)
+{
+    (CinemachineCamera, CinemachineCamera, float)? tuple = force;
+    if (tuple.HasValue)
+    {
+        (CinemachineCamera, CinemachineCamera, float) valueOrDefault = tuple.GetValueOrDefault();
+        if (valueOrDefault.Item2 != null)
+        {
+            CameraState b = valueOrDefault.Item2.Work(dt);
+            shown = ((valueOrDefault.Item1 != null && valueOrDefault.Item3 < 1f) ? CameraState.Mix(valueOrDefault.Item1.Work(dt), in b, valueOrDefault.Item3) : b);
+            Live = valueOrDefault.Item2;
+            from = null;
+            t = by.Time;
+            Push();
+            return;
+        }
+    }
+    CinemachineCamera cinemachineCamera = null;
+    foreach (CinemachineCamera item in CinemachineCamera.all)
+    {
+        if (item.isActiveAndEnabled && (object)item.Boss == null && ((int)Cam.cullingMask & (1 << item.gameObject.layer)) != 0 && ((object)cinemachineCamera == null || item.Priority > cinemachineCamera.Priority || (item.Priority == cinemachineCamera.Priority && item.since > cinemachineCamera.since)))
+        {
+            cinemachineCamera = item;
+        }
+    }
+    if ((object)cinemachineCamera == null)
+    {
+        Live = null;
+        begun = false;
+        return;
+    }
+    if ((object)cinemachineCamera != Live)
+    {
+        CinemachineCamera live = Live;
+        bool flag = live?.destroyed ?? true;
+        if (begun && (object)live != null)
+        {
+            by = Between(live, cinemachineCamera);
+            left = shown;
+            from = ((!flag && live.isActiveAndEnabled && t >= by.Time) ? live : null);
+            t = 0f;
+            if (by.Style == CinemachineBlendDefinition.Styles.Cut)
+            {
+                t = (by.Time = 0f);
+            }
+        }
+        else
+        {
+            by = default;
+            t = 0f;
+        }
+        Live = cinemachineCamera;
+        if ((object)from == null && by.Time <= 0f)
+        {
+            cinemachineCamera.PreviousStateIsValid = false;
+        }
+        try
+        {
+            CameraActivated?.Invoke(live, cinemachineCamera);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e, this);
+        }
+    }
+    begun = true;
+    CameraState b2 = Live.Work(dt);
+    if (t < by.Time)
+    {
+        t += dt;
+        float num = by.At(t / by.Time);
+        if ((object)from != null && (from.destroyed || !from.isActiveAndEnabled))
+        {
+            from = null;
+        }
+        shown = CameraState.Mix(((object)from != null) ? from.Work(dt) : left, in b2, num);
+        if (t >= by.Time)
+        {
+            from = null;
+        }
+    }
+    else
+    {
+        from = null;
+        shown = b2;
+    }
+    Push();
+}
     CinemachineBlendDefinition Between(CinemachineCamera a, CinemachineCamera b) { const string Any = "**ANY CAMERA**"; CustomBlend best = null; int k = -1; foreach (var c in CustomBlends) { bool x = c.From == a.name, y = c.To == b.name; if (!(x || c.From is Any or "") || !(y || c.To is Any or "")) continue; int r = (x ? 2 : 0) + (y ? 1 : 0); if (r > k) { k = r; best = c; } } return best?.Blend ?? DefaultBlend; } void Push() { var tr = transform; tr.position = shown.GetFinalPosition(); tr.rotation = shown.GetFinalOrientation(); var c = Cam; if (c == null) return; c.fieldOfView = shown.Lens.FieldOfView; c.orthographicSize = shown.Lens.OrthographicSize; c.nearClipPlane = shown.Lens.NearClipPlane; c.farClipPlane = shown.Lens.FarClipPlane; }
     /// Shows in the editor where the camera would be, without touching how anything is saved.
-    internal static CameraState? Peek(Camera cam) { if (cam.GetComponent<CinemachineBrain>() is not { enabled: true } b) return null; CinemachineCamera best = null; foreach (var c in CinemachineCamera.all) if (c.isActiveAndEnabled && (best is null || c.Priority > best.Priority || c.Priority == best.Priority && c.since > best.since)) best = c; return best?.Work(-1); } }
+    internal static CameraState? Peek(Camera cam)
+{
+    CinemachineBrain component = cam.GetComponent<CinemachineBrain>();
+    if ((object)component == null || !component.enabled)
+    {
+        return null;
+    }
+    CinemachineCamera cinemachineCamera = null;
+    foreach (CinemachineCamera item in CinemachineCamera.all)
+    {
+        if (item.isActiveAndEnabled && (object)item.Boss == null && ((object)cinemachineCamera == null || item.Priority > cinemachineCamera.Priority || (item.Priority == cinemachineCamera.Priority && item.since > cinemachineCamera.since)))
+        {
+            cinemachineCamera = item;
+        }
+    }
+    return cinemachineCamera?.Work(-1f);
+} 
+    internal float WeightOf(CinemachineCamera c)
+    {
+        float num = ((!IsBlending) ? 1f : by.At(t / Mathf.Max(1E-05f, by.Time)));
+        CinemachineCameraManagerBase boss = c.Boss;
+        while ((object)boss != null)
+        {
+            c = boss;
+            boss = boss.Boss;
+        }
+        if ((object)Live != c)
+        {
+            if ((object)from != c || !IsBlending)
+            {
+                return 0f;
+            }
+            return 1f - num;
+        }
+        return num;
+    }
+}

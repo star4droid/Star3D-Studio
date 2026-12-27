@@ -1,4 +1,4 @@
-using System.Globalization; using System.Text.Json.Nodes; using Star3D.InputSystem.Controls; using Star3D.InputSystem.Interactions; using Star3D.InputSystem.LowLevel;
+using System.Globalization; using System.Text.Json.Nodes; using Star3D.InputSystem.Controls; using Star3D.InputSystem.Interactions; using Star3D.InputSystem.LowLevel; using System; using System.Collections.Generic; using System.Linq; using Star3D.Events; using Star3D.InputSystem.Utilities;
 namespace Star3D.InputSystem.Interactions {
     /// Decides when a press counts: at once, after a while, or on letting go.
     public abstract class InputInteraction { internal enum Says { Nothing, Started, Performed, Cancelled, Again } internal bool active; internal double t0; internal bool done; internal abstract Says Step(float mag, float press, bool changed, double now); internal virtual void Reset() { active = done = false; } protected static float Or(float v, float d) => v > 0 ? v : d; protected static bool Up(float m, float p) => m < p * InputSystem.settings.buttonReleaseThreshold; }
@@ -92,14 +92,123 @@ public enum PlayerNotifications { SendMessages, BroadcastMessages, InvokeUnityEv
 /// Reads a file of actions for one player and tells the player's scripts.
 [DisallowMultipleComponent] public sealed class PlayerInput : MonoBehaviour {
     [Serializable] public sealed class ActionEvent : Events.UnityEvent<InputAction.CallbackContext> { [HideInInspector] public string action = "", title = ""; } static readonly List<PlayerInput> everyone = new(); public static Utilities.ReadOnlyArray<PlayerInput> all => everyone.ToArray(); InputActionAsset src, mine; [Show] public InputActionAsset actions { get => mine ?? src; set { bool was = everyone.Contains(this); if (was) OnDisable(); src = value; mine = null; if (was) OnEnable(); } } [Show] public string defaultControlScheme { get; set; } = ""; [Show] public string defaultActionMap { get; set; } = ""; [Show] public PlayerNotifications notificationBehavior { get; set; } [Show] public Camera camera { get; set; } [Show] public List<ActionEvent> actionEvents { get; set; } = new();
-    public event Action<InputAction.CallbackContext> onActionTriggered; public event Action<PlayerInput> onControlsChanged, onDeviceLost, onDeviceRegained; public int playerIndex { get; private set; } = -1; public string currentControlScheme { get; private set; } = ""; public bool inputIsActive { get; private set; } InputActionMap cur; public InputActionMap currentActionMap { get => cur; set { cur?.Disable(); cur = value; if (inputIsActive) cur?.Enable(); } } public Utilities.ReadOnlyArray<InputDevice> devices { get { var s = src?.FindControlScheme(currentControlScheme); return InputSystem.list.Where(d => s == null || s.Value.SupportsDevice(d)).ToArray(); } }
-    void OnEnable() { if (!Runtime.isPlaying) return; everyone.Add(this); playerIndex = everyone.Count - 1; if (src == null) return; if (everyone.Any(p => p != this && p.src == src)) { mine = InputActionAsset.FromJson(src.ToJson()); mine.name = src.name; } actions.Tie(); actions.Triggered += Hear; Scheme(true); inputIsActive = true; cur = null; if (!string.IsNullOrEmpty(defaultActionMap)) currentActionMap = actions.FindActionMap(defaultActionMap); else if (actions.maps.Count > 0) currentActionMap = actions.maps[0]; } void OnDisable() { if (!everyone.Remove(this)) return; if (actions != null) { actions.Triggered -= Hear; actions.Disable(); } inputIsActive = false; }
-    void Scheme(bool first) { var l = actions.schemes; if (l.Count == 0) return; string n = null; if (first && l.Exists(s => s.name == defaultControlScheme)) n = defaultControlScheme; else { var d = InputSystem.list.Where(x => x is not Sensor).MaxBy(x => x.lastUpdateTime); if (first) n = l.Find(s => s.SupportsDevice(OperatingSystem.IsAndroid() ? Touchscreen.current : Keyboard.current)).name ?? l[0].name; else if (d != null) n = l.Find(s => s.SupportsDevice(d)).name; } if (string.IsNullOrEmpty(n) || n == currentControlScheme) return; currentControlScheme = n; if (!first) { onControlsChanged?.Invoke(this); Tell("OnControlsChanged", this); } }
+    public event Action<InputAction.CallbackContext> onActionTriggered; public event Action<PlayerInput> onControlsChanged, onDeviceLost, onDeviceRegained; public int playerIndex { get; private set; } = -1; public string currentControlScheme { get; private set; } = ""; public bool inputIsActive { get; private set; } InputActionMap cur; public InputActionMap currentActionMap { get => cur; set { cur?.Disable(); cur = value; if (inputIsActive) cur?.Enable(); } } public ReadOnlyArray<InputDevice> devices
+{
+    get
+    {
+        if (paired != null)
+        {
+            return paired;
+        }
+        InputControlScheme? s = src?.FindControlScheme(currentControlScheme);
+        return InputSystem.list.Where((InputDevice d) => !s.HasValue || s.Value.SupportsDevice(d)).ToArray();
+    }
+}
+    private void OnEnable()
+{
+    if (!Runtime.isPlaying)
+    {
+        return;
+    }
+    everyone.Add(this);
+    playerIndex = everyone.Count - 1;
+    if (!(src == null))
+    {
+        if (mine == null && everyone.Any((PlayerInput p) => p != this && p.src == src))
+        {
+            mine = InputActionAsset.FromJson(src.ToJson());
+            mine.name = src.name;
+        }
+        actions.Tie();
+        InputActionAsset inputActionAsset = actions;
+        inputActionAsset.Triggered = (Action<InputAction.CallbackContext>)Delegate.Combine(inputActionAsset.Triggered, new Action<InputAction.CallbackContext>(Hear));
+        Scheme(first: true);
+        inputIsActive = true;
+        cur = null;
+        if (!string.IsNullOrEmpty(defaultActionMap))
+        {
+            currentActionMap = actions.FindActionMap(defaultActionMap);
+        }
+        else if (actions.maps.Count > 0)
+        {
+            currentActionMap = actions.maps[0];
+        }
+    }
+} void OnDisable() { if (!everyone.Remove(this)) return; if (actions != null) { actions.Triggered -= Hear; actions.Disable(); } inputIsActive = false; }
+    private void Scheme(bool first)
+{
+    List<InputControlScheme> schemes = actions.schemes;
+    if (schemes.Count == 0)
+    {
+        return;
+    }
+    string text = null;
+    if (paired != null)
+    {
+        if (!first)
+        {
+            return;
+        }
+        text = schemes.Find((InputControlScheme s) => s.SupportsDevice(paired[0])).name;
+    }
+    else if (first && schemes.Exists((InputControlScheme s) => s.name == defaultControlScheme))
+    {
+        text = defaultControlScheme;
+    }
+    else
+    {
+        InputDevice d = InputSystem.list.Where((InputDevice x) => !(x is Sensor)).MaxBy((InputDevice x) => x.lastUpdateTime);
+        if (first)
+        {
+            text = schemes.Find((InputControlScheme s) => s.SupportsDevice(OperatingSystem.IsAndroid() ? ((InputDevice)Touchscreen.current) : ((InputDevice)Keyboard.current))).name ?? schemes[0].name;
+        }
+        else if (d != null)
+        {
+            text = schemes.Find((InputControlScheme s) => s.SupportsDevice(d)).name;
+        }
+    }
+    if (!string.IsNullOrEmpty(text) && !(text == currentControlScheme))
+    {
+        currentControlScheme = text;
+        if (!first)
+        {
+            onControlsChanged?.Invoke(this);
+            Tell("OnControlsChanged", this);
+        }
+    }
+}
     internal static void Forget() => everyone.Clear(); internal static void Watch() { foreach (var p in everyone.ToArray()) if (p.src != null) p.Scheme(false); } void Tell(string m, object v) { if (notificationBehavior == PlayerNotifications.SendMessages) gameObject.SendMessage(m, v, SendMessageOptions.DontRequireReceiver); else if (notificationBehavior == PlayerNotifications.BroadcastMessages) gameObject.BroadcastMessage(m, v, SendMessageOptions.DontRequireReceiver); }
     void Hear(InputAction.CallbackContext c) { switch (notificationBehavior) { case PlayerNotifications.InvokeCSharpEvents: onActionTriggered?.Invoke(c); break; case PlayerNotifications.InvokeUnityEvents: foreach (var e in actionEvents) if (e.action == c.action.Id) e.Invoke(c); break; default: if (c.performed || c.canceled && (c.action.type == InputActionType.Value || c.action.type == InputActionType.Button && c.action.interactions.Contains("elease"))) Tell("On" + string.Concat(c.action.name.Split(' ', '-', '_').Select(w => w.Length > 0 ? char.ToUpperInvariant(w[0]) + w[1..] : "")), new InputValue { c = c }); break; } }
     /// Keeps one event for each action of the file.
     internal bool Fill() { if (src == null || notificationBehavior != PlayerNotifications.InvokeUnityEvents) return false; var want = src.maps.SelectMany(m => m.Tie().acts).ToArray(); bool ch = false; foreach (var a in want) { var e = actionEvents.Find(x => x.action == a.Id); if (e == null) { actionEvents.Add(new() { action = a.Id, title = a.ToString() }); ch = true; } else if (e.title != a.ToString()) { e.title = a.ToString(); ch = true; } } return actionEvents.RemoveAll(e => !want.Any(a => a.Id == e.action)) > 0 || ch; }
-    public void SwitchCurrentActionMap(string n) => currentActionMap = actions.FindActionMap(n, true); public void ActivateInput() { inputIsActive = true; cur?.Enable(); } public void DeactivateInput() { inputIsActive = false; cur?.Disable(); } public bool SwitchCurrentControlScheme(params InputDevice[] d) { var s = actions.schemes.Find(x => d.All(x.SupportsDevice)); if (s.name == null) return false; currentControlScheme = s.name; onControlsChanged?.Invoke(this); return true; } public static PlayerInput GetPlayerByIndex(int i) => everyone.Find(p => p.playerIndex == i); }
+    public void SwitchCurrentActionMap(string n) => currentActionMap = actions.FindActionMap(n, true); public void ActivateInput() { inputIsActive = true; cur?.Enable(); } public void DeactivateInput() { inputIsActive = false; cur?.Disable(); } public bool SwitchCurrentControlScheme(params InputDevice[] d) { var s = actions.schemes.Find(x => d.All(x.SupportsDevice)); if (s.name == null) return false; currentControlScheme = s.name; onControlsChanged?.Invoke(this); return true; } public static PlayerInput GetPlayerByIndex(int i) => everyone.Find(p => p.playerIndex == i); 
+    private InputDevice[] paired;
+
+    internal void Pair(InputDevice d)
+    {
+        bool flag = everyone.Contains(this);
+        if (flag)
+        {
+            OnDisable();
+        }
+        paired = ((!(d is Keyboard) || Mouse.current == null) ? new InputDevice[1] { d } : new InputDevice[2]
+        {
+            d,
+            Mouse.current
+        });
+        currentControlScheme = "";
+        if (src != null)
+        {
+            mine = InputActionAsset.FromJson(src.ToJson());
+            mine.name = src.name;
+            mine.devices = paired;
+        }
+        if (flag)
+        {
+            OnEnable();
+        }
+    }
+}
 }
 namespace Star3D.InputSystem.OnScreen { using Star3D.EventSystems;
     /// A control on the screen that acts like one on a real device.

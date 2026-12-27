@@ -1,17 +1,49 @@
-using System.Runtime.InteropServices;
+using System.Runtime.InteropServices; using System; using System.Collections.Generic; using System.Linq; using System.Diagnostics; using System.Runtime.CompilerServices; using System.Threading.Tasks; using Star3D.Rendering; using Star3D.Rendering.Universal; using Star3D.Tilemaps; using Star3D.U2D; using Star3D.UI; using Star3D.Video; using Star3D.U2D.Animation;
 namespace Star3D;
 public enum SpriteImportMode { Single, Multiple } public enum SpriteAlignment { Center, TopLeft, TopCenter, TopRight, LeftCenter, RightCenter, BottomLeft, BottomCenter, BottomRight, Custom }
 /// How one part of a picture becomes a sprite, as the Sprite Editor saves it.
 [Serializable] public sealed class SpriteRect { public string id = Guid.NewGuid().ToString("N")[..12], name = "Sprite"; public Rect rect; public SpriteAlignment alignment; public Vector2 pivot = new(.5f, .5f); /// left, bottom, right, top: the edges that keep their size when a sprite is stretched
-    public Vector4 border; public List<Vector2[]> outline = new(), physicsShape = new(); public Vector2 Pivot => alignment switch { SpriteAlignment.TopLeft => new(0, 1), SpriteAlignment.TopCenter => new(.5f, 1), SpriteAlignment.TopRight => new(1, 1), SpriteAlignment.LeftCenter => new(0, .5f), SpriteAlignment.RightCenter => new(1, .5f), SpriteAlignment.BottomLeft => new(0, 0), SpriteAlignment.BottomCenter => new(.5f, 0), SpriteAlignment.BottomRight => new(1, 0), SpriteAlignment.Custom => pivot, _ => new(.5f, .5f) }; public SpriteRect Clone() { var c = (SpriteRect)MemberwiseClone(); c.outline = outline.Select(o => (Vector2[])o.Clone()).ToList(); c.physicsShape = physicsShape.Select(o => (Vector2[])o.Clone()).ToList(); return c; } }
+    public Vector4 border; public List<Vector2[]> outline = new(), physicsShape = new(); public Vector2 Pivot => alignment switch { SpriteAlignment.TopLeft => new(0, 1), SpriteAlignment.TopCenter => new(.5f, 1), SpriteAlignment.TopRight => new(1, 1), SpriteAlignment.LeftCenter => new(0, .5f), SpriteAlignment.RightCenter => new(1, .5f), SpriteAlignment.BottomLeft => new(0, 0), SpriteAlignment.BottomCenter => new(.5f, 0), SpriteAlignment.BottomRight => new(1, 0), SpriteAlignment.Custom => pivot, _ => new(.5f, .5f) }; public SpriteRect Clone() { var c = (SpriteRect)MemberwiseClone(); c.outline = outline.Select(o => (Vector2[])o.Clone()).ToList(); c.physicsShape = physicsShape.Select(o => (Vector2[])o.Clone()).ToList(); return c; } 
+    public SpriteRect Scaled(float k)
+    {
+        SpriteRect spriteRect = Clone();
+        spriteRect.rect = new Rect(rect.x * k, rect.y * k, rect.width * k, rect.height * k);
+        spriteRect.border = border * k;
+        foreach (Vector2[] item in spriteRect.outline.Concat(spriteRect.physicsShape))
+        {
+            for (int i = 0; i < item.Length; i++)
+            {
+                item[i] *= k;
+            }
+        }
+        return spriteRect;
+    }
+}
 [Serializable] public sealed class SpriteSheet { public SpriteImportMode mode; [Min(.01f)] public float pixelsPerUnit = 100; public List<SpriteRect> sprites = new(); public SpriteSheet Clone() => new() { mode = mode, pixelsPerUnit = pixelsPerUnit, sprites = sprites.Select(s => s.Clone()).ToList() }; }
 public sealed class Sprite : Asset {
     public Texture2D texture { get; private set; } public Rect rect { get; private set; } public Rect textureRect => rect; public Vector2 pivot { get; private set; } public float pixelsPerUnit { get; private set; } = 100; public Vector4 border { get; private set; } public Bounds bounds { get; private set; } public Vector2[] vertices { get; private set; } public Vector2[] uv { get; private set; } public ushort[] triangles { get; private set; } internal List<Vector2[]> shapes = new(); public bool packed => false;
-    public static Sprite Create(Texture2D t, Rect r, Vector2 pivot, float pixelsPerUnit = 100, uint extrude = 0, int meshType = 1, Vector4 border = default) => Make(t, new SpriteRect { name = t.name, rect = r, alignment = SpriteAlignment.Custom, pivot = pivot, border = border }, pixelsPerUnit);
+    
     internal static Sprite Make(Texture2D t, SpriteRect r, float ppu) { var s = new Sprite { name = r.name, texture = t, rect = r.rect, pixelsPerUnit = ppu, border = r.border }; var pv = r.Pivot; s.pivot = new(pv.x * r.rect.width, pv.y * r.rect.height); Vector2 U(Vector2 px) => (px - s.pivot) / ppu; Vector2 T(Vector2 px) => new((r.rect.x + px.x) / t.width, (r.rect.y + px.y) / t.height);
         float w = r.rect.width, h = r.rect.height; Vector2[] v = [new(0, 0), new(w, 0), new(w, h), new(0, h)]; ushort[] ix = [0, 2, 1, 0, 3, 2]; if (r.outline.Count > 0) { var vs = new List<Vector2>(); var tr = new List<ushort>(); foreach (var o in r.outline) { var a = Polygon.Triangulate(o); int b = vs.Count; vs.AddRange(o); tr.AddRange(a.Select(i => (ushort)(b + i))); } if (tr.Count > 0) { v = vs.ToArray(); ix = tr.ToArray(); } }
         s.vertices = v.Select(U).ToArray(); s.uv = v.Select(T).ToArray(); s.triangles = ix; var lo = U(default); var hi = U(new(w, h)); s.bounds = new((lo + hi) / 2, new Vector3(hi.x - lo.x, hi.y - lo.y, .02f)); s.shapes = (r.physicsShape.Count > 0 ? r.physicsShape : r.outline.Count > 0 ? r.outline : [[new(0, 0), new(w, 0), new(w, h), new(0, h)]]).Select(o => o.Select(U).ToArray()).ToList(); return s; }
     public int GetPhysicsShapeCount() => shapes.Count; public int GetPhysicsShape(int i, List<Vector2> to) { to.Clear(); to.AddRange(shapes[i]); return shapes[i].Length; } public void OverridePhysicsShape(IList<Vector2[]> l) => shapes = l.ToList(); public void OverrideGeometry(Vector2[] v, ushort[] t) { vertices = v.Select(p => (p - pivot) / pixelsPerUnit).ToArray(); uv = v.Select(p => new Vector2((rect.x + p.x) / texture.width, (rect.y + p.y) / texture.height)).ToArray(); triangles = t; }
+
+    public static Sprite Create(Texture2D t, Rect r, Vector2 pivot, float pixelsPerUnit = 100f, uint extrude = 0u, SpriteMeshType meshType = SpriteMeshType.Tight, Vector4 border = default(Vector4))
+    {
+        return Make(t, new SpriteRect
+        {
+            name = t.name,
+            rect = r,
+            alignment = SpriteAlignment.Custom,
+            pivot = pivot,
+            border = border
+        }, pixelsPerUnit);
+    }
+
+    public int GetPhysicsShapePointCount(int i)
+    {
+        return shapes[i].Length;
+    }
 }
 public static class Polygon {
     public static float Area(IReadOnlyList<Vector2> p) { float a = 0; for (int i = 0, j = p.Count - 1; i < p.Count; j = i++) a += p[j].x * p[i].y - p[i].x * p[j].y; return a / 2; }
@@ -44,7 +76,33 @@ public enum SpriteDrawMode { Simple, Sliced, Tiled } public enum SpriteMaskInter
 [DisallowMultipleComponent] public sealed class SpriteRenderer : Renderer {
     Sprite sp; Vector2 sz = Vector2.one; SpriteDrawMode dm; [Show] public Sprite sprite { get => sp; set { sp = value; geo = null; } } [Show] public Color color { get; set; } = Color.white; [Show] public bool flipX { get; set; } [Show] public bool flipY { get; set; } [Show] public SpriteDrawMode drawMode { get => dm; set { if (dm == SpriteDrawMode.Simple && value != dm && sp != null && sz == Vector2.one) sz = sp.bounds.size; dm = value; geo = null; } } [Show] public Vector2 size { get => dm == SpriteDrawMode.Simple && sp != null ? (Vector2)sp.bounds.size : sz; set { if (value == sz) return; sz = value; geo = null; } } [Show] public SpriteTileMode tileMode { get; set; } [Show] public SpriteMaskInteraction maskInteraction { get; set; } [Show] public SpriteSortPoint spriteSortPoint { get; set; }
     public long Key => RenderPipeline.SortKey(sortingLayerID, sortingOrder); internal override Mesh DrawMesh => null; (Vector2[] v, Vector2[] u, int[] t)? geo; (Sprite, Vector2, SpriteDrawMode, SpriteTileMode) of;
-    internal (Vector2[] v, Vector2[] u, int[] t) Geometry { get { var k = (sp, size, dm, tileMode); if (geo is { } g && of.Equals(k)) return g; of = k; geo = Build(sp, size, dm, tileMode); return geo.Value; } }
+    internal (Vector2[] v, Vector2[] u, int[] t) Geometry
+{
+    get
+    {
+        if (skinned)
+        {
+            (Vector2[], Vector2[], int[])? tuple = GetComponent<SpriteSkin>()?.Bent(sp);
+            if (tuple.HasValue)
+            {
+                return tuple.GetValueOrDefault();
+            }
+        }
+        (Sprite, Vector2, SpriteDrawMode, SpriteTileMode) other = (sp, size, dm, tileMode);
+        (Vector2[], Vector2[], int[])? tuple2 = geo;
+        if (tuple2.HasValue)
+        {
+            (Vector2[], Vector2[], int[]) valueOrDefault = tuple2.GetValueOrDefault();
+            if (of.Equals(other))
+            {
+                return valueOrDefault;
+            }
+        }
+        of = other;
+        geo = Build(sp, size, dm, tileMode);
+        return geo.Value;
+    }
+}
     /// Points, picture places and triangles of a sprite drawn at some size.
     internal static (Vector2[], Vector2[], int[]) Build(Sprite s, Vector2 size, SpriteDrawMode mode, SpriteTileMode tm = SpriteTileMode.Continuous) {
         if (s == null || s.texture == null) return ([], [], []); if (mode == SpriteDrawMode.Simple) return (s.vertices, s.uv, s.triangles.Select(i => (int)i).ToArray());
@@ -54,7 +112,49 @@ public enum SpriteDrawMode { Simple, Sliced, Tiled } public enum SpriteMaskInter
         for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) { float x0 = xs[i], x1 = xs[i + 1], y0 = ys[j], y1 = ys[j + 1]; if (mode == SpriteDrawMode.Sliced || i != 1 && j != 1) { Quad(x0, y0, x1, y1, us[i], vs[j], us[i + 1], vs[j + 1]); continue; } float tw = i == 1 ? (us[2] - us[1]) / p : x1 - x0, th = j == 1 ? (vs[2] - vs[1]) / p : y1 - y0; if (tw < 1e-4f || th < 1e-4f) continue; if (tm == SpriteTileMode.Adaptive) { if (i == 1) tw = (x1 - x0) / Math.Max(1, MathF.Round((x1 - x0) / tw)); if (j == 1) th = (y1 - y0) / Math.Max(1, MathF.Round((y1 - y0) / th)); } if ((x1 - x0) / tw * ((y1 - y0) / th) > 16000) { Quad(x0, y0, x1, y1, us[i], vs[j], us[i + 1], vs[j + 1]); continue; }
             for (float y = y0; y < y1 - 1e-4f; y += th) for (float x = x0; x < x1 - 1e-4f; x += tw) { float fx = Math.Min(1, (x1 - x) / tw), fy = Math.Min(1, (y1 - y) / th); Quad(x, y, x + tw * fx, y + th * fy, us[i], vs[j], us[i] + (us[i + 1] - us[i]) * fx, vs[j] + (vs[j + 1] - vs[j]) * fy); } }
         return (v.ToArray(), u.ToArray(), t.ToArray()); }
-    public Bounds localBounds { get { if (sp == null) return default; var b = sp.bounds; if (dm != SpriteDrawMode.Simple) { var pv = new Vector2(sp.pivot.x / sp.rect.width, sp.pivot.y / sp.rect.height); b = new(new((.5f - pv.x) * sz.x, (.5f - pv.y) * sz.y), new(sz.x, sz.y, .02f)); } if (flipX || flipY) b.center = new(flipX ? -b.center.x : b.center.x, flipY ? -b.center.y : b.center.y); return b; } } public override Bounds bounds => localBounds.Transformed(transform.localToWorldMatrix);
+    public new Bounds localBounds
+{
+    get
+    {
+        if (sp == null)
+        {
+            return default;
+        }
+        Bounds result = sp.bounds;
+        if (dm != SpriteDrawMode.Simple)
+        {
+            Vector2 vector = new Vector2(sp.pivot.x / sp.rect.width, sp.pivot.y / sp.rect.height);
+            result = new Bounds(new Vector3((0.5f - vector.x) * sz.x, (0.5f - vector.y) * sz.y), new Vector3(sz.x, sz.y, 0.02f));
+        }
+        if (flipX || flipY)
+        {
+            result.center = new Vector3(flipX ? (0f - result.center.x) : result.center.x, flipY ? (0f - result.center.y) : result.center.y);
+        }
+        return result;
+    }
+} public override Bounds bounds
+{
+    get
+    {
+        Bounds bounds;
+        if (skinned)
+        {
+            SpriteSkin component = GetComponent<SpriteSkin>();
+            if ((object)component != null && component.isValid && component.enabled && component.Bent(sp).HasValue)
+            {
+                bounds = component.Box;
+                goto IL_0046;
+            }
+        }
+        bounds = localBounds;
+        goto IL_0046;
+        IL_0046:
+        Bounds bounds2 = bounds;
+        return bounds2.Transformed(transform.localToWorldMatrix);
+    }
+}
+
+    private bool skinned => gameObject.parts.Exists((Component p) => p is SpriteSkin);
 }
 /// Hides or shows sprites by the shape of another sprite.
 public sealed class SpriteMask : Renderer { [Show] public Sprite sprite { get; set; } [Show, Range(0, 1)] public float alphaCutoff { get; set; } = .2f; [Show] public bool isCustomRangeActive { get; set; } [Show] public int frontSortingLayerID { get; set; } [Show] public int frontSortingOrder { get; set; } [Show] public int backSortingLayerID { get; set; } [Show] public int backSortingOrder { get; set; } internal override Mesh DrawMesh => null; public override Bounds bounds => sprite == null ? new(transform.position, Vector3.zero) : sprite.bounds.Transformed(transform.localToWorldMatrix); internal static readonly List<SpriteMask> masks = new(); internal override void Enter() { base.Enter(); masks.Add(this); } internal override void Leave() { base.Leave(); masks.Remove(this); } internal bool Covers(long key) => !isCustomRangeActive || key > RenderPipeline.SortKey(backSortingLayerID, backSortingOrder) && key <= RenderPipeline.SortKey(frontSortingLayerID, frontSortingOrder); }
@@ -63,19 +163,14 @@ public sealed class SpriteMask : Renderer { [Show] public Sprite sprite { get; s
 public static partial class RenderPipeline {
     public static long SortKey(int layer, int order) => ((long)layer << 32) + order;
     [StructLayout(LayoutKind.Sequential)] struct SV { public Vector3 p; public Vector2 u; public uint c; } static SV[] sv = new SV[4096]; static int[] si = new int[6144]; static int svn, sin, sVao, sVbo, sEbo, sEpoch; static readonly List<(int mask, int from)> dummy = new();
-    static readonly ShaderProgram sprite = new("Sprite", "layout(location=0) in vec3 aPos; layout(location=3) in vec2 aUv; layout(location=4) in vec4 aCol; uniform mat4 uVP; out vec2 vUv; out vec4 vCol; out vec3 vPos; void main() { vUv = aUv; vCol = aCol; vPos = aPos; gl_Position = uVP * vec4(aPos, 1.0); }", Lib + "in vec2 vUv; in vec4 vCol; in vec3 vPos; out vec4 oCol; uniform sampler2D uTex; uniform vec3 uEye; uniform float uCut; vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); } vec3 gam(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); } void main() { vec4 t = texture(uTex, vUv); float a = t.a * vCol.a; if (a <= uCut) discard; vec3 c = t.rgb * lin(vCol.rgb); if (uFog.w > 0.0) c = fog(c, length(vPos - uEye)); oCol = vec4(uExposure < 0.0 ? c : gam(clamp(c * uExposure, 0.0, 1.0)), a); }");
+    private static readonly ShaderProgram sprite = new ShaderProgram("Sprite", "layout(location=0) in vec3 aPos; layout(location=3) in vec2 aUv; layout(location=4) in vec4 aCol; uniform mat4 uVP; out vec2 vUv; out vec4 vCol; out vec3 vPos; void main() { vUv = aUv; vCol = aCol; vPos = aPos; gl_Position = uVP * vec4(aPos, 1.0); }", "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec2 vUv; in vec4 vCol; in vec3 vPos; out vec4 oCol; uniform sampler2D uTex; uniform vec3 uEye; uniform float uCut; uniform sampler2D uL2; uniform vec4 uL2A; uniform int uL2On; vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); } vec3 gam(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); } void main() { vec4 t = texture(uTex, vUv); float a = t.a * vCol.a; if (a <= uCut) discard; vec3 c = t.rgb * lin(vCol.rgb); if (uL2On == 1) c *= texture(uL2, (gl_FragCoord.xy - uL2A.zw) * uL2A.xy).rgb; if (uFog.w > 0.0) c = fog(c, length(vPos - uEye)); oCol = vec4(uExposure < 0.0 ? c : gam(clamp(c * uExposure, 0.0, 1.0)), a); }");
     static uint Pack(Color c) { static uint B(float v) => (uint)(Mathf.Clamp01(v) * 255 + .5f); return B(c.r) | B(c.g) << 8 | B(c.b) << 16 | B(c.a) << 24; }
     static void Put(Vector2[] v, Vector2[] u, int[] t, in Matrix4x4 m, bool fx, bool fy, Color col) { while (svn + v.Length > sv.Length) Array.Resize(ref sv, sv.Length * 2); while (sin + t.Length > si.Length) Array.Resize(ref si, si.Length * 2); uint c = Pack(col); int b = svn; for (int i = 0; i < v.Length; i++) sv[svn++] = new() { p = m.MultiplyPoint3x4(new(fx ? -v[i].x : v[i].x, fy ? -v[i].y : v[i].y, 0)), u = u[i], c = c }; for (int i = 0; i < t.Length; i++) si[sin++] = b + t[i]; }
     static void FlushSprites(Texture2D tex) { if (sin == 0) return; if (sEpoch != GL.epoch) { sEpoch = GL.epoch; sVao = GL.NewVao(); sVbo = GL.NewBuffer(); sEbo = GL.NewBuffer(); } GL.BindVao(sVao); GL.BindBuffer(GL.ARRAY, sVbo); GL.Data<SV>(GL.ARRAY, sv.AsSpan(0, svn), GL.STREAM); GL.BindBuffer(GL.ELEMENT, sEbo); GL.Data<int>(GL.ELEMENT, si.AsSpan(0, sin), GL.STREAM); GL.Attrib(0, 3, GL.FLOAT, false, 24, 0); GL.Attrib(3, 2, GL.FLOAT, false, 24, 12); GL.Attrib(4, 4, GL.UBYTE, true, 24, 20); Texture(0, tex, Texture2D.whiteTexture); GL.DrawElements(GL.TRIANGLES, sin); stats.batches++; stats.triangles += sin / 3; svn = sin = 0; }
     static ulong maskNow; static ulong MaskSet(long key) { ulong s = 0; for (int i = 0; i < SpriteMask.masks.Count && i < 64; i++) { var m = SpriteMask.masks[i]; if (m.enabled && m.sprite != null && m.Covers(key)) s |= 1ul << i; } return s; }
-    static void SpriteState(in Matrix4x4 vp, in View v, RenderSettings rs) { Env(sprite, rs); GL.Set(sprite["uVP"], vp); GL.Set(sprite["uEye"], v.eye); GL.Set(sprite["uTex"], 0); GL.Set(sprite["uCut"], 0f); GL.Enable(GL.CULL, false); GL.BlendAlpha(); }
+    
     /// Draws a run of sprites that follow each other, joining those that share a picture. Returns the first item that is not one.
-    static int SpriteRun(int i, int end, in Matrix4x4 vp, in View v, RenderSettings rs) {
-        if (!sprite.Use()) { while (i < end && items[i].Flat) i++; return i; } SpriteState(vp, v, rs); Texture2D tex = null; var mode = SpriteMaskInteraction.None; Material mat = null; svn = sin = 0;
-        for (; i < end && items[i].Flat; i++) { var it = items[i]; var r = it.sprite; var t = r is null ? tex : r.sprite.texture; var want = r is null ? it.tiles.maskInteraction : r.maskInteraction; ulong set = want == SpriteMaskInteraction.None ? 0 : MaskSet(it.key); bool change = want != mode || want != SpriteMaskInteraction.None && set != maskNow; if (t != tex || change || it.mat != mat) { FlushSprites(tex); tex = t; if (it.mat != mat) { mat = it.mat; if (mat.surface == SurfaceType.Additive) GL.BlendAdd(); else GL.BlendAlpha(); } }
-            if (change) { mode = want; if (want == SpriteMaskInteraction.None) GL.Enable(GL.STENCIL, false); else { if (set != maskNow || !maskDrawn) DrawMasks(set); GL.Enable(GL.STENCIL); GL.StencilFunc(want == SpriteMaskInteraction.VisibleInsideMask ? 0x202 : 0x205, 1, 0xFF); GL.StencilOp(0x1E00); } }
-            if (r is null) { Tiles(it, v, ref tex); continue; } var (gv, gu, gt) = r.Geometry; Put(gv, gu, gt, it.m, r.flipX, r.flipY, r.color * mat.color); stats.instances++; }
-        FlushSprites(tex); GL.Enable(GL.STENCIL, false); GL.Enable(GL.CULL); return i; } static bool maskDrawn;
+     static bool maskDrawn;
     static readonly Dictionary<Sprite, (Vector2[], Vector2[], int[])> plainGeo = new(ReferenceEqualityComparer.Instance as IEqualityComparer<Sprite>);
     static void Tiles(in Item it, in View v, ref Texture2D tex) { var map = it.tiles.GetComponent<Star3D.Tilemaps.Tilemap>(); var g = map.G; var tint = map.color * it.mat.color; bool far = false; int x0 = int.MinValue, x1 = int.MaxValue, y0 = int.MinValue, y1 = int.MaxValue; if (v.ortho && map.cells.Count > 400 && g.cellLayout == Star3D.Grid.CellLayout.Rectangle) { var inv = (v.proj * v.view * it.m).inverse; Vector3 lo = Vector3.one * 1e9f, hi = -lo; for (int k = 0; k < 8; k++) { var p = inv.MultiplyPoint(new((k & 1) * 2 - 1, (k & 2) - 1, (k & 4) / 2 - 1)); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); } var a = g.LocalToCell(lo); var b = g.LocalToCell(hi); (x0, y0, x1, y1) = (a.x - 2, a.y - 2, b.x + 2, b.y + 2); far = true; }
         foreach (var (p, c) in it.tiles.Order(map)) { if (far && (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1)) continue; var s = map.Shown(map.Ready(p, c)); if (s == null || s.texture == null) continue; if (s.texture != tex) { FlushSprites(tex); tex = s.texture; } if (!plainGeo.TryGetValue(s, out var q)) { if (plainGeo.Count > 4000) plainGeo.Clear(); q = SpriteRenderer.Build(s, default, SpriteDrawMode.Simple); /* keeps the neighbours in the picture from showing at the edges */ float ix = s.texture.filterMode == FilterMode.Point ? .02f : .5f; var mid = new Vector2((s.rect.x + s.rect.width / 2) / s.texture.width, (s.rect.y + s.rect.height / 2) / s.texture.height); var sh = new Vector2(1 - 2 * ix / s.rect.width, 1 - 2 * ix / s.rect.height); q.Item2 = q.Item2.Select(u => mid + new Vector2((u.x - mid.x) * sh.x, (u.y - mid.y) * sh.y)).ToArray(); plainGeo[s] = q; } Put(q.Item1, q.Item2, q.Item3, it.m * map.Place(p, c), false, false, c.data.color * c.color * tint); stats.instances++; } }

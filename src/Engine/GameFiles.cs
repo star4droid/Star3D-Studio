@@ -1,4 +1,4 @@
-using System.Text.Json; using System.Text.Json.Nodes; using System.IO.Compression;
+using System.Text.Json; using System.Text.Json.Nodes; using System.IO.Compression; using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Text; using Star3D.AI; using Star3D.Audio; using Star3D.InputSystem; using Star3D.Timeline; using Star3D.UIElements; using Star3D.Video; using TMPro;
 namespace Star3D;
 /// Where a game's files are: a folder while it is being made, one packed file once it is finished. Both are read by the same code.
 public abstract class GameFiles {
@@ -9,9 +9,382 @@ public abstract class GameFiles {
     readonly Dictionary<string, (long t, string text)> subs = new(); ShaderGraph Sub(string guid) { if (PathOf(guid) is not { } rel || !rel.EndsWith(".shadersubgraph")) return null; try { long t = Stamp(rel); if (!subs.TryGetValue(guid, out var x) || x.t != t) subs[guid] = x = (t, Text(rel)); var g = ShaderGraph.FromJson(x.text); g.name = Path.GetFileNameWithoutExtension(rel); return g; } catch (Exception e) when (e is IOException or JsonException) { return null; } }
     /// Makes this the running game's files and applies the project's settings.
     public void Use(JsonObject settings) { Current = this; Assets.Clear(); Assets.resolve = Load; ShaderGraph.finder = Sub; SceneManager.readScene = s => Has(s) ? Text(s) : null; SceneManager.buildScenes = (settings["scenes"] as JsonArray)?.Select(x => (string)x).ToList() ?? new(); Application.productName = (string)settings["name"] ?? "Game"; PlayerPrefs.Reload(); PlayerSettings.now = new(); if (settings["player"] is JsonObject pl) Json.Fill(PlayerSettings.now, pl, Ref); if (PlayerSettings.now.productName == "") PlayerSettings.now.productName = Application.productName; else Application.productName = PlayerSettings.now.productName; Application.version = PlayerSettings.now.version; Application.companyName = PlayerSettings.now.companyName; Application.identifier = PlayerSettings.now.packageName; QualitySettings.Load(settings["quality"] as JsonObject); Physics_(settings); }
-    static readonly string[] images = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".hdr"]; public static bool IsFont(string p) => Path.GetExtension(p).ToLowerInvariant() is ".ttf" or ".otf" or ".ttc"; public static bool IsSound(string p) => Path.GetExtension(p).ToLowerInvariant() is ".wav" or ".mp3" or ".ogg" or ".flac"; public static bool IsVideo(string p) => Path.GetExtension(p).ToLowerInvariant() is ".mp4" or ".webm" or ".mkv" or ".3gp" or ".mov" or ".m4v"; public static bool IsImage(string p) => images.Contains(Path.GetExtension(p).ToLowerInvariant());
+    private static readonly string[] images = new string[12]
+{
+    ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".hdr", ".tga", ".psd", ".tif",
+    ".tiff", ".exr"
+}; public static bool IsFont(string p) => Path.GetExtension(p).ToLowerInvariant() is ".ttf" or ".otf" or ".ttc"; public static bool IsSound(string p) => Path.GetExtension(p).ToLowerInvariant() is ".wav" or ".mp3" or ".ogg" or ".flac"; public static bool IsVideo(string p) => Path.GetExtension(p).ToLowerInvariant() is ".mp4" or ".webm" or ".mkv" or ".3gp" or ".mov" or ".m4v"; public static bool IsImage(string p) => images.Contains(Path.GetExtension(p).ToLowerInvariant());
     static float F(JsonNode n, float d) => n is JsonValue v && v.TryGetValue(out double x) ? (float)x : d; static void Physics_(JsonObject Settings) { var j = Settings["physics"] as JsonObject; var g = j?["gravity"] as JsonArray; Physics.gravity = g is { Count: 3 } ? new(F(g[0], 0), F(g[1], -9.81f), F(g[2], 0)) : new(0, -9.81f, 0); var g2 = j?["gravity2D"] as JsonArray; Physics2D.gravity = g2 is { Count: 2 } ? new(F(g2[0], 0), F(g2[1], -9.81f)) : new(0, -9.81f); Physics2D.queriesHitTriggers = (bool?)j?["queriesHitTriggers2D"] ?? true; Physics.bounceThreshold = F(j?["bounceThreshold"], 2); Physics.sleepThreshold = F(j?["sleepThreshold"], .005f); Physics.defaultContactOffset = F(j?["contactOffset"], .01f); Physics.defaultSolverIterations = (int)F(j?["iterations"], 6); Physics.queriesHitTriggers = (bool?)j?["queriesHitTriggers"] ?? true; Time.fixedDeltaTime = F(j?["fixedStep"], .02f); var m = j?["layers"] as JsonArray; for (int a = 0; a < 32; a++) for (int b = 0; b <= a; b++) { bool ig = m != null && a < m.Count && ((long)F(m[a], uint.MaxValue) >> b & 1) == 0; Physics.IgnoreLayerCollision(a, b, ig); Physics2D.IgnoreLayerCollision(a, b, ig); } Nav_(Settings); SortingLayer.SetNames((Settings["sortingLayers"] as JsonArray)?.Select(x => (string)x) ?? ["Default"]); if (Settings["layerNames"] is JsonArray n) for (int i = 0; i < 32 && i < n.Count; i++) LayerMask.names[i] = (string)n[i] ?? ""; else for (int i = 0; i < 32; i++) LayerMask.names[i] = i switch { 0 => "Default", 1 => "TransparentFX", 2 => "Ignore Raycast", 4 => "Water", 5 => "UI", _ => "" }; }
-    public Asset Load(string guid, Type t) { if (PathOf(guid) is not { } rel) return null; Asset a = null; try { switch (Path.GetExtension(rel).ToLowerInvariant()) { case ".mat": var m = new Material(); Json.Fill(m, JsonNode.Parse(Text(rel)).AsObject(), Ref); m.Sync(); a = m; break; case ".terrain": a = TerrainData.Load(Read(rel), Ref); break; case ".lighting": a = LightingData.Load(Read(rel)); break; case ".terrainlayer": { var tl2 = new TerrainLayer(); Json.Fill(tl2, JsonNode.Parse(Text(rel)).AsObject(), Ref); a = tl2; break; } case ".shadersubgraph": case ".txt" or ".json" or ".csv" or ".xml" or ".md" or ".html" or ".yaml" or ".bytes": a = new TextAsset(Read(rel)); break; case ".shadergraph": { var sg = new Shader { name = Path.GetFileNameWithoutExtension(rel), guid = guid }; ShaderGraph.FromJson(Text(rel)).Build(sg); a = sg; break; } case ".shader": { var sh = new Shader { name = Path.GetFileNameWithoutExtension(rel), guid = guid }; try { Shader.Parse(Text(rel), sh); } catch (FormatException e) { sh.surface = "s.albedo = vec3(1.0, 0.0, 0.8);"; sh.vertex = ""; sh.Changed(); sh.Fail(e.Message); Debug.LogError($"{rel}: {e.Message}"); } a = sh; break; } case ".physicmaterial": var pm = new PhysicsMaterial(); Json.Fill(pm, JsonNode.Parse(Text(rel)).AsObject(), Ref); a = pm; break; case ".wav" or ".mp3" or ".ogg" or ".flac": { var ac = new AudioClip(Read(rel)); if (Info(rel)?["audio"] is JsonObject aj) Json.Fill(ac.settings, aj, Ref); a = ac; break; } case ".mixer": { var mx = new Star3D.Audio.AudioMixer { guid = guid }; mx.strips.Clear(); mx.snapshots.Clear(); Json.Fill(mx, JsonNode.Parse(Text(rel)).AsObject(), Ref); if (mx.strips.Count == 0) mx.strips.Add(new() { name = "Master" }); if (mx.snapshots.Count == 0) mx.snapshots.Add(new()); a = mx; break; } case ".inputactions": { var ia = new Star3D.InputSystem.InputActionAsset { name = Path.GetFileNameWithoutExtension(rel), guid = guid }; ia.LoadFromJson(Text(rel)); ia.Tie(); a = ia; break; } case ".mp4" or ".webm" or ".mkv" or ".3gp" or ".mov" or ".m4v": a = new Star3D.Video.VideoClip(RealFile(rel)); break; case ".playable": { var tl = new Star3D.Timeline.TimelineAsset(); Json.Fill(tl, JsonNode.Parse(Text(rel)).AsObject(), Ref); a = tl; break; } case ".rendertexture": { var rt = new RenderTexture(); Json.Fill(rt, JsonNode.Parse(Text(rel)).AsObject(), Ref); a = rt; break; } case ".navmesh": a = Star3D.AI.NavMeshData.Load(Read(rel)); break; case ".physicsmaterial2d": var p2 = new PhysicsMaterial2D(); Json.Fill(p2, JsonNode.Parse(Text(rel)).AsObject(), Ref); a = p2; break; case ".glb" or ".gltf" or ".fbx" or ".obj": { var md = new ModelAsset { guid = guid, name = Path.GetFileNameWithoutExtension(rel), assetPath = rel }; if (Info(rel)?["model"] is JsonObject mj) Json.Fill(md.settings, mj, Ref); byte[] Beside(string x) { x = x.Replace('\\', '/'); var q = Flat(rel[..(rel.LastIndexOf('/') + 1)] + x); if (Has(q)) return Read(q); var fn = x[(x.LastIndexOf('/') + 1)..]; var hit = All.FirstOrDefault(k => k.EndsWith(fn, StringComparison.OrdinalIgnoreCase) && (k.Length == fn.Length || k[^(fn.Length + 1)] == '/')); return hit != null ? Read(hit) : null; } try { md.source = ModelData.Load(Read(rel), rel, Beside); } catch (Exception e) { md.problem = e.Message; md.source = new(); Debug.LogError($"{rel}: {e.Message}"); } a = md; break; } case ".anim": a = Json.Read(JsonNode.Parse(Text(rel)), new AnimationClip(), Ref); break; case ".controller": a = Json.Read(JsonNode.Parse(Text(rel)), new AnimatorController(), Ref); break; case ".overridecontroller": a = Json.Read(JsonNode.Parse(Text(rel)), new AnimatorOverrideController(), Ref); break; case ".mask": a = Json.Read(JsonNode.Parse(Text(rel)), new AvatarMask(), Ref); break; case ".prefab": a = new Prefab { guid = guid, json = Text(rel) }; break; case ".asset": { var o = JsonNode.Parse(Text(rel)).AsObject(); if (Types.Find((string)o["type"]) is { } st && typeof(ScriptableObject).IsAssignableFrom(st)) { var so = ScriptableObject.CreateInstance(st); if (o["data"] is JsonObject d) Json.Fill(so, d, Ref); a = so; } break; } case ".ttf" or ".otf" or ".ttc": { var fo = new TMPro.TMP_FontAsset { name = Path.GetFileNameWithoutExtension(rel) }; if (!fo.SetData(Read(rel))) break; if (Info(rel)?["fallbacks"] is JsonArray fb) foreach (var x in fb) if ((string)x != guid && Assets.Get((string)x) is Font ff) fo.fallbacks.Add(ff); a = fo; break; } default: if (IsImage(rel)) { var meta = Info(rel); bool lin = (string)meta?["type"] is "normal" or "data"; var x = new Texture2D(1, 1, lin) { filterMode = Enum.TryParse<FilterMode>((string)meta?["filter"], out var fm) ? fm : (string)meta?["type"] == "sprite" ? FilterMode.Bilinear : FilterMode.Trilinear, mipmaps = (string)meta?["type"] != "sprite", wrapMode = Enum.TryParse<TextureWrapMode>((string)meta?["wrap"], out var wm) ? wm : (string)meta?["type"] == "sprite" ? TextureWrapMode.Clamp : TextureWrapMode.Repeat }; if ((string)meta?["type"] == "sprite") { x.sheet = new(); if (meta["sheet"] is JsonObject sj) Json.Read(sj, x.sheet, (_, _) => null); } if (x.LoadImage(Read(rel))) a = x; } break; } } catch (Exception e) { Debug.LogError($"{rel} couldn't be read: {e.Message}"); } if (a != null) { a.name = Path.GetFileNameWithoutExtension(rel); a.assetPath = rel; } return a; }
+    public Asset Load(string guid, Type t)
+{
+    string rel = PathOf(guid);
+    if (rel == null)
+    {
+        return null;
+    }
+    Asset asset = null;
+    try
+    {
+        switch (Path.GetExtension(rel).ToLowerInvariant())
+        {
+        case ".mat":
+        {
+            Material material = new Material();
+            Json.Fill(material, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            material.Sync();
+            asset = material;
+            break;
+        }
+        case ".terrain":
+            asset = TerrainData.Load(Read(rel), Ref);
+            break;
+        case ".lighting":
+            asset = LightingData.Load(Read(rel));
+            break;
+        case ".terrainlayer":
+        {
+            TerrainLayer terrainLayer = new TerrainLayer();
+            Json.Fill(terrainLayer, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            asset = terrainLayer;
+            break;
+        }
+        case ".txt":
+        case ".csv":
+        case ".xml":
+        case ".shadersubgraph":
+        case ".json":
+        case ".html":
+        case ".yaml":
+        case ".bytes":
+        case ".md":
+            asset = new TextAsset(Read(rel));
+            break;
+        case ".shadergraph":
+        {
+            Shader shader2 = new Shader
+            {
+                name = Path.GetFileNameWithoutExtension(rel),
+                guid = guid
+            };
+            ShaderGraph.FromJson(Text(rel)).Build(shader2);
+            asset = shader2;
+            break;
+        }
+        case ".compute":
+        {
+            asset = new ComputeShader
+            {
+                name = Path.GetFileNameWithoutExtension(rel),
+                source = Text(rel)
+            };
+            string problem = ((ComputeShader)asset).Problem;
+            if (problem != null)
+            {
+                Debug.LogError(rel + ": " + problem);
+            }
+            break;
+        }
+        case ".shader":
+        {
+            Shader shader = new Shader
+            {
+                name = Path.GetFileNameWithoutExtension(rel),
+                guid = guid
+            };
+            try
+            {
+                Shader.Parse(Text(rel), shader);
+            }
+            catch (FormatException ex2)
+            {
+                shader.surface = "s.albedo = vec3(1.0, 0.0, 0.8);";
+                shader.vertex = "";
+                shader.Changed();
+                shader.Fail(ex2.Message);
+                Debug.LogError(rel + ": " + ex2.Message);
+            }
+            asset = shader;
+            break;
+        }
+        case ".uss":
+        case ".tss":
+        {
+            StyleSheet styleSheet = StyleSheet.Parse(Text(rel), (string q) => Near(rel, q));
+            if (styleSheet.problem != null)
+            {
+                Debug.LogError(rel + ": " + styleSheet.problem);
+            }
+            asset = styleSheet;
+            break;
+        }
+        case ".uxml":
+        {
+            VisualTreeAsset visualTreeAsset = VisualTreeAsset.Parse(Text(rel), (string q) => Near(rel, q));
+            if (visualTreeAsset.problem != null)
+            {
+                Debug.LogError(rel + ": " + visualTreeAsset.problem);
+            }
+            asset = visualTreeAsset;
+            break;
+        }
+        case ".physicmaterial":
+        {
+            PhysicsMaterial physicsMaterial = new PhysicsMaterial();
+            Json.Fill(physicsMaterial, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            asset = physicsMaterial;
+            break;
+        }
+        case ".wav":
+        case ".mp3":
+        case ".ogg":
+        case ".flac":
+        {
+            AudioClip audioClip = new AudioClip(Read(rel));
+            if (Info(rel)?["audio"] is JsonObject o3)
+            {
+                Json.Fill(audioClip.settings, o3, Ref);
+            }
+            asset = audioClip;
+            break;
+        }
+        case ".mixer":
+        {
+            AudioMixer audioMixer = new AudioMixer
+            {
+                guid = guid
+            };
+            audioMixer.strips.Clear();
+            audioMixer.snapshots.Clear();
+            Json.Fill(audioMixer, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            if (audioMixer.strips.Count == 0)
+            {
+                audioMixer.strips.Add(new MixerStrip
+                {
+                    name = "Master"
+                });
+            }
+            if (audioMixer.snapshots.Count == 0)
+            {
+                audioMixer.snapshots.Add(new MixerShot());
+            }
+            asset = audioMixer;
+            break;
+        }
+        case ".inputactions":
+        {
+            InputActionAsset inputActionAsset = new InputActionAsset();
+            inputActionAsset.name = Path.GetFileNameWithoutExtension(rel);
+            inputActionAsset.guid = guid;
+            inputActionAsset.LoadFromJson(Text(rel));
+            inputActionAsset.Tie();
+            asset = inputActionAsset;
+            break;
+        }
+        case ".mkv":
+        case ".mov":
+        case ".m4v":
+        case ".mp4":
+        case ".3gp":
+        case ".webm":
+            asset = new VideoClip(RealFile(rel));
+            break;
+        case ".playable":
+        {
+            TimelineAsset timelineAsset = new TimelineAsset();
+            Json.Fill(timelineAsset, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            asset = timelineAsset;
+            break;
+        }
+        case ".rendertexture":
+        {
+            RenderTexture renderTexture = new RenderTexture();
+            Json.Fill(renderTexture, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            asset = renderTexture;
+            break;
+        }
+        case ".customrendertexture":
+        {
+            CustomRenderTexture customRenderTexture = new CustomRenderTexture();
+            Json.Fill(customRenderTexture, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            asset = customRenderTexture;
+            break;
+        }
+        case ".navmesh":
+            asset = NavMeshData.Load(Read(rel));
+            break;
+        case ".physicsmaterial2d":
+        {
+            PhysicsMaterial2D physicsMaterial2D = new PhysicsMaterial2D();
+            Json.Fill(physicsMaterial2D, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            asset = physicsMaterial2D;
+            break;
+        }
+        case ".glb":
+        case ".fbx":
+        case ".obj":
+        case ".gltf":
+        {
+            ModelAsset modelAsset = new ModelAsset
+            {
+                guid = guid,
+                name = Path.GetFileNameWithoutExtension(rel),
+                assetPath = rel
+            };
+            if (Info(rel)?["model"] is JsonObject o)
+            {
+                Json.Fill(modelAsset.settings, o, Ref);
+            }
+            try
+            {
+                modelAsset.source = ModelData.Load(Read(rel), rel, Beside, modelAsset.settings.convertUnits);
+            }
+            catch (Exception ex)
+            {
+                modelAsset.problem = ex.Message;
+                modelAsset.source = new ModelData();
+                Debug.LogError(rel + ": " + ex.Message);
+            }
+            asset = modelAsset;
+            break;
+        }
+        case ".anim":
+            asset = Json.Read(JsonNode.Parse(Text(rel)), new AnimationClip(), Ref);
+            break;
+        case ".controller":
+            asset = Json.Read(JsonNode.Parse(Text(rel)), new AnimatorController(), Ref);
+            break;
+        case ".overridecontroller":
+            asset = Json.Read(JsonNode.Parse(Text(rel)), new AnimatorOverrideController(), Ref);
+            break;
+        case ".mask":
+            asset = Json.Read(JsonNode.Parse(Text(rel)), new AvatarMask(), Ref);
+            break;
+        case ".prefab":
+            asset = new Prefab
+            {
+                guid = guid,
+                json = Text(rel)
+            };
+            break;
+        case ".asset":
+        {
+            JsonObject jsonObject = JsonNode.Parse(Text(rel)).AsObject();
+            Type type = Types.Find((string?)jsonObject["type"]);
+            if ((object)type != null && typeof(ScriptableObject).IsAssignableFrom(type))
+            {
+                ScriptableObject scriptableObject = ScriptableObject.CreateInstance(type);
+                if (jsonObject["data"] is JsonObject o2)
+                {
+                    Json.Fill(scriptableObject, o2, Ref);
+                }
+                asset = scriptableObject;
+            }
+            break;
+        }
+        case ".ttf":
+        case ".otf":
+        case ".ttc":
+        {
+            TMP_FontAsset tMP_FontAsset = new TMP_FontAsset
+            {
+                name = Path.GetFileNameWithoutExtension(rel)
+            };
+            if (!tMP_FontAsset.SetData(Read(rel)))
+            {
+                break;
+            }
+            if (Info(rel)?["fallbacks"] is JsonArray jsonArray)
+            {
+                foreach (JsonNode item2 in jsonArray)
+                {
+                    if ((string?)item2 != guid && Assets.Get((string?)item2) is Font item)
+                    {
+                        tMP_FontAsset.fallbacks.Add(item);
+                    }
+                }
+            }
+            asset = tMP_FontAsset;
+            break;
+        }
+        default:
+            if (IsImage(rel))
+            {
+                JsonObject meta = Info(rel);
+                asset = TextureImport.Of(meta).Make(Read(rel), meta);
+            }
+            break;
+        }
+    }
+    catch (Exception ex3)
+    {
+        Debug.LogError(rel + " couldn't be read: " + ex3.Message);
+    }
+    if (asset != null)
+    {
+        asset.name = Path.GetFileNameWithoutExtension(rel);
+        asset.assetPath = rel;
+    }
+    return asset;
+    byte[] Beside(string x)
+    {
+        x = x.Replace('\\', '/');
+        string rel2 = Flat(rel.Substring(0, rel.LastIndexOf('/') + 1) + x);
+        if (Has(rel2))
+        {
+            return Read(rel2);
+        }
+        string fn = x.Substring(x.LastIndexOf('/') + 1);
+        string text = All.FirstOrDefault((string k) =>
+        {
+            if (k.EndsWith(fn, StringComparison.OrdinalIgnoreCase))
+            {
+                if (k.Length != fn.Length)
+                {
+                    int num = fn.Length + 1;
+                    return k[k.Length - num] == '/';
+                }
+                return true;
+            }
+            return false;
+        });
+        if (text == null)
+        {
+            return null;
+        }
+        return Read(text);
+    }
+}
     static Object Ref(JsonNode n, Type t) { var a = Assets.Get((string)n["guid"], t); return a is Prefab p && t != typeof(Prefab) ? typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : p.Root : t.IsInstanceOfType(a) ? a : null; }
     static void Nav_(JsonObject s) { AI.NavMesh.Defaults(); if (s["navigation"] is not JsonObject j) return; if (j["areas"] is JsonArray a) for (int i = 0; i < 32 && i < a.Count; i++) { AI.NavMesh.areas[i] = (string)a[i]?["name"]; AI.NavMesh.costs[i] = Math.Max(1, F(a[i]?["cost"], 1)); } AI.NavMesh.areas[0] ??= "Walkable"; AI.NavMesh.areas[1] ??= "Not Walkable"; AI.NavMesh.areas[2] ??= "Jump"; if (j["agents"] is JsonArray g && g.Count > 0) { AI.NavMesh.types.Clear(); foreach (var x in g) { var d = AI.NavMeshBuildSettings.Default; d.agentTypeID = (int)F(x["id"], 0); d.agentRadius = F(x["radius"], .5f); d.agentHeight = F(x["height"], 2); d.agentClimb = F(x["step"], .4f); d.agentSlope = F(x["slope"], 45); d.ledgeDropHeight = F(x["drop"], 0); d.maxJumpAcrossDistance = F(x["jump"], 0); AI.NavMesh.types.Add((d, (string)x["name"] ?? "Agent")); } } }
+
+    private Asset Near(string from, string q)
+    {
+        q = Uri.UnescapeDataString(q.Replace("project://database", "").Split('?', '#')[0]).Replace('\\', '/');
+        bool flag = q.StartsWith('/');
+        string a = Flat(q);
+        string text = Flat(from.Substring(0, from.LastIndexOf('/') + 1) + q);
+        string text2;
+        if (!flag && Has(text))
+        {
+            text2 = text;
+        }
+        else if (Has(a))
+        {
+            text2 = a;
+        }
+        else if (a.StartsWith("Assets/") && Has(a.Substring(7)))
+        {
+            text2 = a.Substring(7);
+        }
+        else
+        {
+            text2 = (Has("Assets/" + a) ? ("Assets/" + a) : All.FirstOrDefault((string x) => x.Contains("Resources/") && (x.EndsWith("/" + a) || Path.ChangeExtension(x, null).EndsWith("Resources/" + a))));
+        }
+        if (text2 == null)
+        {
+            Debug.LogWarning(from + ": there is no file '" + q + "'");
+            return null;
+        }
+        return Assets.Get(GuidOf(text2));
+    }
 }

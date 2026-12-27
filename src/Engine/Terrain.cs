@@ -1,4 +1,4 @@
-using System.IO; using System.IO.Compression; using System.Runtime.InteropServices;
+using System.IO; using System.IO.Compression; using System.Runtime.InteropServices; using System; using System.Collections.Generic; using System.Diagnostics; using System.Linq; using System.Runtime.CompilerServices; using System.Threading.Tasks; using Star3D.Rendering; using Star3D.Rendering.Universal; using Star3D.Tilemaps; using Star3D.U2D; using Star3D.UI; using Star3D.Video; using System.Text; using System.Text.Json.Nodes;
 namespace Star3D;
 /// A picture that is painted on a terrain, with how it repeats and shines.
 public sealed class TerrainLayer : Asset { public Texture2D diffuseTexture; public Texture2D normalMapTexture; public Color tint = Color.white; [Min(.01f)] public Vector2 tileSize = new(4, 4); public Vector2 tileOffset; [Range(0, 2)] public float normalScale = 1; [Range(0, 1)] public float metallic; [Range(0, 1)] public float smoothness = .1f; internal int Stamp => HashCode.Combine(diffuseTexture == null ? 0 : diffuseTexture.Version, normalMapTexture == null ? 0 : normalMapTexture.Version); }
@@ -32,6 +32,21 @@ public sealed class TerrainData : Asset {
     // --- on disk
     public byte[] Save(Func<Object, System.Text.Json.Nodes.JsonNode> refs) { var o = new MemoryStream(); using (var w = new BinaryWriter(o, System.Text.Encoding.UTF8, true)) { w.Write("S3DT"u8); w.Write(1); w.Write(Json.Block(this, refs).ToJsonString()); w.Write(sz.x); w.Write(sz.y); w.Write(sz.z); w.Write(res); w.Write(ares); w.Write(dres); w.Write(dens.Count); w.Flush(); using var z = new DeflateStream(o, CompressionLevel.Fastest, true); var d = new byte[h.Length * 2]; for (int i = 0; i < h.Length; i++) { int p = h[i] - (i % res > 0 ? h[i - 1] : i >= res ? h[i - res] : 0); d[i] = (byte)p; d[i + h.Length] = (byte)(p >> 8); } z.Write(d); z.Write(hole); var pl = new byte[splat.Length]; int n = splat.Length / 8; for (int i = 0; i < n; i++) for (int k = 0; k < 8; k++) pl[k * n + i] = splat[i * 8 + k]; z.Write(pl); foreach (var x in dens) z.Write(x); } return o.ToArray(); }
     public static TerrainData Load(byte[] b, Func<System.Text.Json.Nodes.JsonNode, Type, Object> refs) { using var r = new BinaryReader(new MemoryStream(b)); if (!r.ReadBytes(4).AsSpan().SequenceEqual("S3DT"u8) || r.ReadInt32() != 1) throw new InvalidDataException("This is not a terrain of this version."); var js = r.ReadString(); var t = new TerrainData(33, 16, 16); Json.Fill(t, System.Text.Json.Nodes.JsonNode.Parse(js).AsObject(), refs); t.sz = new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); t.res = r.ReadInt32(); t.ares = r.ReadInt32(); t.dres = r.ReadInt32(); int nd = r.ReadInt32(); using var z = new DeflateStream(r.BaseStream, CompressionMode.Decompress); int n = t.res * t.res; var d = new byte[n * 2]; z.ReadExactly(d); t.h = new ushort[n]; for (int i = 0; i < n; i++) t.h[i] = (ushort)((d[i] | d[i + n] << 8) + (i % t.res > 0 ? t.h[i - 1] : i >= t.res ? t.h[i - t.res] : 0)); t.hole = new byte[(t.res - 1) * (t.res - 1)]; z.ReadExactly(t.hole); int m = t.ares * t.ares; var pl = new byte[m * 8]; z.ReadExactly(pl); t.splat = new byte[m * 8]; for (int i = 0; i < m; i++) for (int k = 0; k < 8; k++) t.splat[i * 8 + k] = pl[k * m + i]; for (int i = 0; i < nd; i++) { var x = new byte[t.dres * t.dres]; z.ReadExactly(x); t.dens.Add(x); } return t; }
+
+    public int detailWidth => dres;
+
+    public int detailHeight => dres;
+
+    public TreeInstance GetTreeInstance(int i)
+    {
+        return trees[i];
+    }
+
+    public void SetTreeInstance(int i, TreeInstance t)
+    {
+        trees[i] = t;
+        ts++;
+    }
 }
 /// Shows a terrain. It stays upright: only its position counts.
 [DisallowMultipleComponent] public sealed class Terrain : Behaviour {
@@ -77,9 +92,131 @@ public static partial class RenderPipeline {
     static TreeParts Parts(TreePrototype p) { if (p?.prefab == null) return new([], [], default); if (treeParts.TryGetValue(p.prefab, out var o)) return (TreeParts)o; var root = p.prefab.transform.worldToLocalMatrix; (Mesh, Material[], Matrix4x4, bool)[] Of(IEnumerable<Renderer> l) => l.Where(r => r is MeshRenderer && r.enabled && r.DrawMesh != null).Select(r => (r.DrawMesh, Enumerable.Range(0, Math.Max(1, r.DrawMesh.subMeshCount)).Select(r.MaterialAt).ToArray(), root * r.transform.localToWorldMatrix, r.shadowCastingMode != ShadowCastingMode.Off)).ToArray(); TreeParts t; if (p.prefab.GetComponentsInChildren<LODGroup>(true).FirstOrDefault() is { } g && g.lods.Count > 0) t = new(g.lods.Select(x => Of(x.renderers.Where(r => r != null))).ToArray(), g.lods.Select(x => x.screenRelativeTransitionHeight).ToArray(), default); else t = new([Of(p.prefab.GetComponentsInChildren<Renderer>(true))], [0], default); Bounds b = default; bool any = false; foreach (var (m, _, l, _) in t.levels.SelectMany(x => x)) { var q = m.bounds.Transformed(l); if (any) b.Encapsulate(q); else b = q; any = true; } if (!any) t = new([], [], default); else t = t with { box = b }; treeParts.Add(p.prefab, t); return t; } /// Reads the tree prefabs again after they changed.
     public static void ForgetTrees() => treeParts.Clear();
     static Shader grassShader; static Shader GrassShader => grassShader ??= Shader.Parse("kind cutout\nproperty texture _MainTex = white\nproperty vector _Wind = (0.5, 0.5, 0, 0)\nvertex { vec3 w = (objectToWorld * vec4(position, 1.0)).xyz; float a = time * (1.0 + _Wind.y * 4.0); float s = sin(w.x * 0.35 + a) * 0.6 + sin(w.z * 0.5 + a * 1.37) * 0.4 + sin((w.x + w.z) * 1.7 + a * 2.3) * 0.2; float k = uv.y * uv.y * _Wind.x * 0.35; position.x += s * k; position.z += s * k * 0.6; normal = vec3(0.0, 1.0, 0.0); }\nsurface { vec4 c = texture(_MainTex, uv) * vertexColor; s.albedo = c.rgb * mix(0.55, 1.0, uv.y); s.alpha = c.a; s.smoothness = 0.05; }");
-    static void Grass(Terrain t, in View v, Vector3 pos) { var d = t.terrainData; if (d.detailPrototypes.Count == 0 || t.detailObjectDistance <= 0) return; const int cell = 16; int n = d.detailResolution, pn = (n + cell - 1) / cell; float pw = d.size.x / n * cell, pd = d.size.z / n * cell; var e = v.eye - pos; float far = t.detailObjectDistance; int x0 = Math.Max(0, (int)((e.x - far) / pw)), x1 = Math.Min(pn - 1, (int)((e.x + far) / pw)), y0 = Math.Max(0, (int)((e.z - far) / pd)), y1 = Math.Min(pn - 1, (int)((e.z + far) / pd)); if (d.heightsWhole != d.hs && d.heightsPart.width == 0) { d.heightsWhole = d.hs; d.cover = d.hs; } int stamp = HashCode.Combine(d.ds, d.cover, t.detailObjectDensity); int budget = 6; frameNo++;
-        for (int k = 0; k < d.detailPrototypes.Count; k++) { var pt = d.detailPrototypes[k]; bool mesh = pt.renderMode == DetailRenderMode.VertexLit; if (mesh ? pt.prototype == null : pt.prototypeTexture == null) continue; Material mt; Mesh src = null; Matrix4x4 loc = Matrix4x4.identity; if (mesh) { var r = pt.prototype.GetComponentsInChildren<MeshRenderer>(true).FirstOrDefault(); if (r?.DrawMesh == null) continue; src = r.DrawMesh; mt = r.MaterialAt(0); loc = pt.prototype.transform.worldToLocalMatrix * r.transform.localToWorldMatrix; } else { if (!t.grass.TryGetValue(k, out mt)) t.grass[k] = mt = new Material(GrassShader) { surface = SurfaceType.Cutout, doubleSided = true, cutoff = .4f, name = "Grass" }; mt.SetTexture("_MainTex", pt.prototypeTexture); mt.SetVector("_Wind", new(d.wavingGrassStrength, d.wavingGrassSpeed, 0, 0)); }
-            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { var near = new Vector2(Mathf.Clamp(e.x, x * pw, x * pw + pw) - e.x, Mathf.Clamp(e.z, y * pd, y * pd + pd) - e.z); if (near.sqrMagnitude > far * far) continue; var key = (k, x, y); if (!t.patches.TryGetValue(key, out var p) || p.stamp != stamp) { bool fresh = p.m == null; if (budget-- <= 0) { moves = true; if (fresh) continue; } else { p = (Blades(d, k, pt, x * cell, y * cell, cell, t.detailObjectDensity, src, loc, out var bb), stamp, bb, 0); } } p.used = frameNo; t.patches[key] = p; if (p.m == null || p.m.vertexCount == 0) continue; var wb = p.b; wb.center += pos; if (!Inside(wb)) continue; items.Add(new() { mesh = p.m, mat = mt, m = Matrix4x4.Translate(pos), b = wb, dist = near.sqrMagnitude, receive = true, bone = -1 }); } }
-        if (t.patches.Count > 1500) foreach (var q in t.patches.Where(q => q.Value.used < frameNo - 120).Select(q => q.Key).ToArray()) t.patches.Remove(q); } static int frameNo;
+    private static void Grass(Terrain t, in View v, Vector3 pos)
+{
+    TerrainData terrainData = t.terrainData;
+    if (terrainData.detailPrototypes.Count == 0 || t.detailObjectDistance <= 0f)
+    {
+        return;
+    }
+    int detailResolution = terrainData.detailResolution;
+    int num = (detailResolution + 16 - 1) / 16;
+    float num2 = terrainData.size.x / (float)detailResolution * 16f;
+    float num3 = terrainData.size.z / (float)detailResolution * 16f;
+    Vector3 vector = v.eye - pos;
+    float detailObjectDistance = t.detailObjectDistance;
+    int num4 = Math.Max(0, (int)((vector.x - detailObjectDistance) / num2));
+    int num5 = Math.Min(num - 1, (int)((vector.x + detailObjectDistance) / num2));
+    int num6 = Math.Max(0, (int)((vector.z - detailObjectDistance) / num3));
+    int num7 = Math.Min(num - 1, (int)((vector.z + detailObjectDistance) / num3));
+    if (terrainData.heightsWhole != terrainData.hs && terrainData.heightsPart.width == 0)
+    {
+        terrainData.heightsWhole = terrainData.hs;
+        terrainData.cover = terrainData.hs;
+    }
+    int num8 = HashCode.Combine(terrainData.ds, terrainData.cover, t.detailObjectDensity);
+    int num9 = 6;
+    frameNo++;
+    for (int i = 0; i < terrainData.detailPrototypes.Count; i++)
+    {
+        DetailPrototype detailPrototype = terrainData.detailPrototypes[i];
+        bool flag = detailPrototype.renderMode == DetailRenderMode.VertexLit;
+        if (flag ? (detailPrototype.prototype == null) : (detailPrototype.prototypeTexture == null))
+        {
+            continue;
+        }
+        Mesh src = null;
+        Matrix4x4 loc = Matrix4x4.identity;
+        Material value;
+        if (flag)
+        {
+            MeshRenderer meshRenderer = detailPrototype.prototype.GetComponentsInChildren<MeshRenderer>(inactive: true).FirstOrDefault();
+            if (meshRenderer?.DrawMesh == null)
+            {
+                continue;
+            }
+            src = meshRenderer.DrawMesh;
+            value = meshRenderer.MaterialAt(0);
+            loc = detailPrototype.prototype.transform.worldToLocalMatrix * meshRenderer.transform.localToWorldMatrix;
+        }
+        else
+        {
+            if (!t.grass.TryGetValue(i, out value))
+            {
+                Dictionary<int, Material> grass = t.grass;
+                int key = i;
+                Material material = new Material(GrassShader)
+                {
+                    surface = SurfaceType.Cutout,
+                    doubleSided = true,
+                    cutoff = 0.4f,
+                    name = "Grass"
+                };
+                value = material;
+                grass[key] = material;
+            }
+            value.SetTexture("_MainTex", detailPrototype.prototypeTexture);
+            value.SetVector("_Wind", new Vector4(terrainData.wavingGrassStrength * (1f + WindZone.At(terrainData.size * 0.5f).magnitude * 0.5f), terrainData.wavingGrassSpeed, 0f));
+        }
+        for (int j = num6; j <= num7; j++)
+        {
+            for (int k = num4; k <= num5; k++)
+            {
+                Vector2 vector2 = new Vector2(Mathf.Clamp(vector.x, (float)k * num2, (float)k * num2 + num2) - vector.x, Mathf.Clamp(vector.z, (float)j * num3, (float)j * num3 + num3) - vector.z);
+                if (vector2.sqrMagnitude > detailObjectDistance * detailObjectDistance)
+                {
+                    continue;
+                }
+                (int, int, int) key2 = (i, k, j);
+                if (!t.patches.TryGetValue(key2, out (Mesh, int, Bounds, int) value2) || value2.Item2 != num8)
+                {
+                    bool flag2 = value2.Item1 == null;
+                    if (num9-- <= 0)
+                    {
+                        moves = true;
+                        if (flag2)
+                        {
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        value2 = (Blades(terrainData, i, detailPrototype, k * 16, j * 16, 16, t.detailObjectDensity, src, loc, out var b), num8, b, 0);
+                    }
+                }
+                value2.Item4 = frameNo;
+                t.patches[key2] = value2;
+                if (!(value2.Item1 == null) && value2.Item1.vertexCount != 0)
+                {
+                    Bounds b2 = value2.Item3;
+                    b2.center += pos;
+                    if (Inside(in b2))
+                    {
+                        items.Add(new Item
+                        {
+                            mesh = value2.Item1,
+                            mat = value,
+                            m = Matrix4x4.Translate(pos),
+                            b = b2,
+                            dist = vector2.sqrMagnitude,
+                            receive = true,
+                            bone = -1
+                        });
+                    }
+                }
+            }
+        }
+    }
+    if (t.patches.Count > 1500)
+    {
+        (int, int, int)[] array = (from q in t.patches
+            where q.Value.used < frameNo - 120
+            select q.Key).ToArray();
+        foreach ((int, int, int) key3 in array)
+        {
+            t.patches.Remove(key3);
+        }
+    }
+} static int frameNo;
     static Mesh Blades(TerrainData d, int layer, DetailPrototype pt, int cx, int cy, int cell, float density, Mesh src, Matrix4x4 loc, out Bounds b) { b = default; var den = d.Density(layer); int n = d.detailResolution; var rnd = new System.Random(cx * 7919 + cy * 104729 + layer * 31); var v = new List<Vector3>(); var nr = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color>(); var t = new List<int>(); var sv = src?.vertices; var sn = src?.normals; var su = src?.uv; var st = src?.GetTriangles(0); for (int y = cy; y < Math.Min(n, cy + cell); y++) for (int x = cx; x < Math.Min(n, cx + cell); x++) { float want = den[y * n + x] / 16f * density; int cnt = (int)want + (rnd.NextSingle() < want - (int)want ? 1 : 0); for (int i = 0; i < cnt; i++) { if (v.Count > 60000) break; float px = (x + rnd.NextSingle()) / n, pz = (y + rnd.NextSingle()) / n, mix = Mathf.PerlinNoise(px * d.size.x * pt.noiseSpread, pz * d.size.z * pt.noiseSpread); float w = Mathf.Lerp(pt.minWidth, pt.maxWidth, mix), h = Mathf.Lerp(pt.minHeight, pt.maxHeight, mix) * (.85f + rnd.NextSingle() * .3f), a = rnd.NextSingle() * MathF.PI; var p = new Vector3(px * d.size.x, d.GetInterpolatedHeight(px, pz), pz * d.size.z); var up = d.GetInterpolatedNormal(px, pz); var tint = Color.Lerp(pt.dryColor, pt.healthyColor, mix); int o = v.Count; if (src != null) { var m = Matrix4x4.TRS(p, Quaternion.Euler(0, a * 2 * Mathf.Rad2Deg, 0), new(w, h, w)) * loc; for (int q = 0; q < sv.Length; q++) { v.Add(m.MultiplyPoint3x4(sv[q])); nr.Add(sn.Length == sv.Length ? m.MultiplyVector(sn[q]).normalized : Vector3.up); uv.Add(su.Length == sv.Length ? su[q] : default); c.Add(tint); } foreach (var q in st) t.Add(o + q); continue; } for (int k = 0; k < 2; k++) { var s = new Vector3(MathF.Cos(a + k * MathF.PI / 2), 0, MathF.Sin(a + k * MathF.PI / 2)) * (w / 2); o = v.Count; v.Add(p - s); v.Add(p + s); v.Add(p + s + Vector3.up * h); v.Add(p - s + Vector3.up * h); uv.Add(new(0, 0)); uv.Add(new(1, 0)); uv.Add(new(1, 1)); uv.Add(new(0, 1)); for (int q = 0; q < 4; q++) { nr.Add(up); c.Add(tint); } t.AddRange([o, o + 2, o + 1, o, o + 3, o + 2]); } } } if (v.Count == 0) return new Mesh(); var r = new Mesh { vertices = v.ToArray(), normals = nr.ToArray(), uv = uv.ToArray(), colors = c.ToArray(), tangents = v.Select(_ => new Vector4(1, 0, 0, 1)).ToArray(), triangles = t.ToArray() }; r.RecalculateBounds(); b = r.bounds; b.Expand(.6f); return r; }
 }

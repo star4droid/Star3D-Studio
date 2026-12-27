@@ -77,4 +77,49 @@ static unsafe class Px {
     [DllImport(D)] internal static extern int px_ctrl_move(nint c, in Vector3 d, float dt, float min, int layer, out Vector3 pos, out CHit* hits, out int n);
     [DllImport(D)] internal static extern void px_ctrl_pose(nint c, in Vector3 p);
     [DllImport(D)] internal static extern void px_ctrl_set(nint c, float r, float h, float slope, float step, float skin, int layer);
+
+    [DllImport("star3dphys")]
+    internal static extern nint px_art();
+
+    [DllImport("star3dphys")]
+    internal static extern void px_art_set(nint a, int stay, int iters, int velIters, float sleep);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_art_enter(nint a);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_art_free(nint a);
+
+    [DllImport("star3dphys")]
+    internal static extern nint px_link(nint a, nint parent, in Vector3 p, in Quaternion q, ulong id);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_link_set(nint l, in Body b);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_ajoint(nint l, int type, in Vector3 pp, in Quaternion pq, in Vector3 cp, in Quaternion cq, float friction, float maxV);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_axis(nint l, int axis, int motion, float lo, float hi, float k, float damp, float force, int accel, float target, float speed);
+
+    [DllImport("star3dphys")]
+    internal unsafe static extern int px_dof_get(nint a, nint l, int what, float* @out);
+
+    [DllImport("star3dphys")]
+    internal unsafe static extern void px_dof_set(nint a, nint l, int what, float* v, int add);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_art_root(nint a, in Vector3 p, in Quaternion q);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_art_speed(nint a, in Vector3 v, in Vector3 w);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_art_sleep(nint a, int on);
+
+    [DllImport("star3dphys")]
+    internal static extern int px_art_sleeping(nint a);
+
+    [DllImport("star3dphys")]
+    internal static extern void px_shape_masks(nint s, uint ex, uint inc, int priority);
 }

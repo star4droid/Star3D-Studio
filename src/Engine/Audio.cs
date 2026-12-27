@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices; using Star3D.Audio;
+using System.Runtime.InteropServices; using Star3D.Audio; using System;
 namespace Star3D {
 /// The C functions of native/audio.cpp.
 static unsafe class Snd {
@@ -21,8 +21,40 @@ public unsafe class AudioClip : Asset {
     public bool SetData(float[] d, int offsetSamples) { if (!Ready || Streams) return false; fixed (float* p = d) return Snd.a_clip_set(h, p, offsetSamples, Math.Min(d.Length / ch, (int)frames)) > 0; } public bool GetData(float[] d, int offsetSamples) { if (!Ready) return false; fixed (float* p = d) return Snd.a_clip_get(h, p, offsetSamples, d.Length / ch) > 0; }
     readonly object gate = new(); /// The loudest value in each of n equal parts, for drawing the wave. Slow for long sounds, so it is meant for another thread.
     public float[] Peaks(int n, int[] stop = null) { var r = new float[n]; if (!Ready) return r; stop ??= new int[1]; fixed (float* p = r) fixed (int* q = stop) Snd.a_clip_peaks(h, p, n, q); return r; }
+
+    public AudioClipLoadType loadType => settings.loadType;
+
+    public bool preloadAudioData => true;
+
+    public bool loadInBackground => false;
+
+    public bool ambisonic => false;
+
+    public delegate void PCMReaderCallback(float[] data);
+
+    public delegate void PCMSetPositionCallback(int position);
 }
-public static class AudioSettings { public static double dspTime => Snd.a_clock(); public static int outputSampleRate => Snd.a_rate(); public static string backend => Marshal.PtrToStringAnsi(Snd.a_backend()); }
+public static class AudioSettings { public static double dspTime => Snd.a_clock(); public static int outputSampleRate => Snd.a_rate(); public static string backend => Marshal.PtrToStringAnsi(Snd.a_backend()); 
+    public static AudioSpeakerMode speakerMode => AudioSpeakerMode.Stereo;
+
+    public static AudioConfiguration GetConfiguration()
+    {
+        return new AudioConfiguration
+        {
+            speakerMode = AudioSpeakerMode.Stereo,
+            dspBufferSize = 512,
+            sampleRate = outputSampleRate,
+            numRealVoices = 64,
+            numVirtualVoices = 64
+        };
+    }
+
+    public static void GetDSPBufferSize(out int length, out int buffers)
+    {
+        length = 512;
+        buffers = 2;
+    }
+}
 /// Opens the speaker and moves every sound along once a frame.
 public static unsafe class Sound {
     internal static readonly List<AudioSource> sources = new(); internal static readonly List<AudioReverbZone> zones = new(); internal static AudioListener ear; internal static readonly List<AudioListener> ears = new(); static bool open, held; public static bool Silent; static int room = -1; static readonly float[] pr = new float[8]; internal static Vector3 earPos, earVel; internal static Quaternion earRot = Quaternion.identity; static bool earSeen; internal static float zoneSend; public static int playing => Snd.a_count();
@@ -65,11 +97,232 @@ public sealed unsafe class AudioSource : Behaviour {
     public static void PlayClipAtPoint(AudioClip k, Vector3 p, float volume = 1) { if (k == null) return; var g = new GameObject("One shot audio"); g.transform.position = p; var s = g.AddComponent<AudioSource>(); s.clip = k; s.spatialBlend = 1; s.volume = volume; s.Play(); Object.Destroy(g, k.length / Mathf.Max(.1f, 1) + .1f); }
     /// How loud a sound is at a distance, from 0 to 1.
     public float Loudness(float d) { float a = Mathf.Max(minDistance, 1e-4f), b = Mathf.Max(maxDistance, a + 1e-4f); return rolloffMode switch { AudioRolloffMode.Linear => 1 - Mathf.Clamp01((d - a) / (b - a)), AudioRolloffMode.Custom => Mathf.Clamp01(customRolloff?.Evaluate(Mathf.Clamp01(d / b)) ?? 1), _ => a / Mathf.Clamp(d, a, b) }; }
-    void Place(float dt) { var p = transform.position; if (dt > 1e-5f) vel = seen ? Vector3.Lerp(vel, (p - at) / dt, .5f) : Vector3.zero; at = p; if (dt > 0) seen = true; float pan = panStereo, near = 1; float l = pan > 0 ? 1 - pan : 1, r = pan < 0 ? 1 + pan : 1; mono = 0; bend = 1; dull = 22000; wet = reverbZoneMix * Sound.zoneSend; if (spatialBlend > 0 && Sound.ear != null) { var to = p - Sound.earPos; float d = to.magnitude; near = Loudness(d); var local = d > 1e-4f ? Quaternion.Inverse(Sound.earRot) * (to / d) : Vector3.forward; float wide = Mathf.Clamp01(spread / 180), side = local.x * (1 - wide) * Mathf.Clamp01(d / Mathf.Max(.05f, minDistance * .5f)), an = (side + 1) * MathF.PI / 4, l3 = MathF.Cos(an) * 1.41421f, r3 = MathF.Sin(an) * 1.41421f; l3 = Mathf.Min(l3, 1.2f); r3 = Mathf.Min(r3, 1.2f); if (local.z < 0) { float k = -local.z * (1 - wide); dull = Mathf.Lerp(22000, 9000, k * spatialBlend); near *= 1 - .12f * k; } l = Mathf.Lerp(l, l3 * near, spatialBlend); r = Mathf.Lerp(r, r3 * near, spatialBlend); mono = spatialBlend * (1 - Mathf.Clamp01(spread / 360)); if (dopplerLevel > 0 && d > 1e-3f) { const float C = 343; float vl = Vector3.Dot(Sound.earVel, to / d) * dopplerLevel, vs = Vector3.Dot(vel, to / d) * dopplerLevel; bend = Mathf.Lerp(1, Mathf.Clamp((C + Mathf.Clamp(vl, -300, 300)) / (C + Mathf.Clamp(vs, -300, 300)), .25f, 4), spatialBlend); } } gl = l; gr = r; }
+    private void Place(float dt)
+{
+    Ending();
+    float blend = Blend;
+    float wide = Wide;
+    Vector3 position = transform.position;
+    if (dt > 1E-05f)
+    {
+        vel = (seen ? Vector3.Lerp(vel, (position - at) / dt, 0.5f) : Vector3.zero);
+    }
+    at = position;
+    if (dt > 0f)
+    {
+        seen = true;
+    }
+    float num = panStereo;
+    float num2 = 1f;
+    float a = ((num > 0f) ? (1f - num) : 1f);
+    float a2 = ((num < 0f) ? (1f + num) : 1f);
+    mono = 0f;
+    bend = 1f;
+    dull = 22000f;
+    wet = Mix * Sound.zoneSend;
+    if (blend > 0f && Sound.ear != null)
+    {
+        Vector3 vector = position - Sound.earPos;
+        float magnitude = vector.magnitude;
+        num2 = Loudness(magnitude);
+        Vector3 vector2 = ((magnitude > 0.0001f) ? (Quaternion.Inverse(Sound.earRot) * (vector / magnitude)) : Vector3.forward);
+        float num3 = Mathf.Clamp01(wide / 180f);
+        float x = (vector2.x * (1f - num3) * Mathf.Clamp01(magnitude / Mathf.Max(0.05f, minDistance * 0.5f)) + 1f) * (float)Math.PI / 4f;
+        float a3 = MathF.Cos(x) * 1.41421f;
+        float a4 = MathF.Sin(x) * 1.41421f;
+        a3 = Mathf.Min(a3, 1.2f);
+        a4 = Mathf.Min(a4, 1.2f);
+        if (vector2.z < 0f)
+        {
+            float num4 = (0f - vector2.z) * (1f - num3);
+            dull = Mathf.Lerp(22000f, 9000f, num4 * blend);
+            num2 *= 1f - 0.12f * num4;
+        }
+        a = Mathf.Lerp(a, a3 * num2, blend);
+        a2 = Mathf.Lerp(a2, a4 * num2, blend);
+        mono = blend * (1f - Mathf.Clamp01(wide / 360f));
+        if (dopplerLevel > 0f && magnitude > 0.001f)
+        {
+            float v = Vector3.Dot(Sound.earVel, vector / magnitude) * dopplerLevel;
+            float v2 = Vector3.Dot(vel, vector / magnitude) * dopplerLevel;
+            bend = Mathf.Lerp(1f, Mathf.Clamp((343f + Mathf.Clamp(v, -300f, 300f)) / (343f + Mathf.Clamp(v2, -300f, 300f)), 0.25f, 4f), blend);
+        }
+    }
+    gl = a;
+    gr = a2;
+}
     internal void Feed(int v, float scale, bool lp) { float g = mute ? 0 : vol * scale; int b = Bus(); Snd.a_voice_set(v, gl * g, gr * g, mono, pitch * bend, dull, wet * g, b, lp ? 1 : 0); }
     int Bus() { int to = outputAudioMixerGroup != null ? outputAudioMixerGroup.Bus() : 0; if (bypassEffects || !AudioFilter.Any(gameObject)) { if (bus >= 0) { Snd.a_bus_free(bus); bus = -1; } return to; } if (bus < 0) bus = Snd.a_bus(to); Snd.a_bus_set(bus, to, 1, 0, 0); return bus; }
     internal void Follow(float dt) { if (voice < 0 && !Sound.shots.Exists(s => ReferenceEquals(s.from, this))) { at = transform.position; return; } Place(dt); if (voice >= 0) Feed(voice, 1, loop); if (bus >= 0) AudioFilter.Send(gameObject, bus); }
     public void GetOutputData(float[] s, int channel) { if (voice < 0) { Array.Clear(s); return; } fixed (float* p = s) Snd.a_voice_output(voice, p, Math.Min(4096, s.Length)); } public void GetSpectrumData(float[] s, int channel, FFTWindow w) { var t = new float[s.Length * 2]; GetOutputData(t, channel); Sound.Spectrum(s, t, w); }
+
+    private AnimationCurve cBlend;
+
+    private AnimationCurve cWet;
+
+    private AnimationCurve cSpread;
+
+    private double end = double.PositiveInfinity;
+
+    [Show]
+    public bool bypassListenerEffects { get; set; }
+
+    [Show]
+    public bool bypassReverbZones { get; set; }
+
+    public bool ignoreListenerPause { get; set; }
+
+    public bool spatialize { get; set; }
+
+    public bool spatializePostEffects { get; set; }
+
+    [HideInInspector]
+    [Show]
+    public AnimationCurve blendCurve
+    {
+        get
+        {
+            return cBlend;
+        }
+        set
+        {
+            cBlend = value;
+        }
+    }
+
+    [HideInInspector]
+    [Show]
+    public AnimationCurve reverbCurve
+    {
+        get
+        {
+            return cWet;
+        }
+        set
+        {
+            cWet = value;
+        }
+    }
+
+    [HideInInspector]
+    [Show]
+    public AnimationCurve spreadCurve
+    {
+        get
+        {
+            return cSpread;
+        }
+        set
+        {
+            cSpread = value;
+        }
+    }
+
+    private float Far
+    {
+        get
+        {
+            if (!(Sound.ear == null))
+            {
+                return Mathf.Clamp01((transform.position - Sound.earPos).magnitude / Mathf.Max(0.01f, maxDistance));
+            }
+            return 0f;
+        }
+    }
+
+    private float Blend
+    {
+        get
+        {
+            AnimationCurve animationCurve = cBlend;
+            if (animationCurve == null || animationCurve.length <= 0)
+            {
+                return spatialBlend;
+            }
+            return Mathf.Clamp01(cBlend.Evaluate(Far));
+        }
+    }
+
+    private float Wide
+    {
+        get
+        {
+            AnimationCurve animationCurve = cSpread;
+            if (animationCurve == null || animationCurve.length <= 0)
+            {
+                return spread;
+            }
+            return Mathf.Clamp01(cSpread.Evaluate(Far)) * 360f;
+        }
+    }
+
+    private float Mix
+    {
+        get
+        {
+            if (!bypassReverbZones)
+            {
+                AnimationCurve animationCurve = cWet;
+                if (animationCurve == null || animationCurve.length <= 0)
+                {
+                    return reverbZoneMix;
+                }
+                return cWet.Evaluate(Far);
+            }
+            return 0f;
+        }
+    }
+
+    public void SetCustomCurve(AudioSourceCurveType t, AnimationCurve c)
+    {
+        switch (t)
+        {
+        case AudioSourceCurveType.CustomRolloff:
+            customRolloff = c;
+            rolloffMode = AudioRolloffMode.Custom;
+            break;
+        case AudioSourceCurveType.SpatialBlend:
+            cBlend = c;
+            break;
+        case AudioSourceCurveType.ReverbZoneMix:
+            cWet = c;
+            break;
+        default:
+            cSpread = c;
+            break;
+        }
+    }
+
+    public AnimationCurve GetCustomCurve(AudioSourceCurveType t)
+    {
+        return t switch
+        {
+            AudioSourceCurveType.CustomRolloff => customRolloff, 
+            AudioSourceCurveType.SpatialBlend => cBlend ?? AnimationCurve.Constant(0f, 1f, spatialBlend), 
+            AudioSourceCurveType.ReverbZoneMix => cWet ?? AnimationCurve.Constant(0f, 1f, reverbZoneMix), 
+            _ => cSpread ?? AnimationCurve.Constant(0f, 1f, spread / 360f), 
+        };
+    }
+
+    public void SetScheduledEndTime(double t)
+    {
+        end = t;
+    }
+
+    public void SetScheduledStartTime(double t)
+    {
+        Stop();
+        PlayScheduled(t);
+    }
+
+    private void Ending()
+    {
+        if (!(AudioSettings.dspTime < end))
+        {
+            end = double.PositiveInfinity;
+            Stop();
+        }
+    }
 }
 /// Effects put on an object with an Audio Source or the Audio Listener, used from top to bottom.
 public abstract unsafe class AudioFilter : Behaviour { internal abstract int Kind { get; } internal abstract void Fill(Span<float> p); internal static bool Any(GameObject g) { foreach (var c in g.parts) if (c is AudioFilter { isActiveAndEnabled: true }) return true; return false; } internal static void Send(GameObject g, int bus) { int n = 0; float* p = stackalloc float[8]; foreach (var c in g.parts) if (c is AudioFilter { isActiveAndEnabled: true } f) { new Span<float>(p, 8).Clear(); f.Fill(new Span<float>(p, 8)); Snd.a_bus_fx(bus, n++, f.Kind, 1, p); } Snd.a_bus_fxs(bus, n); } }

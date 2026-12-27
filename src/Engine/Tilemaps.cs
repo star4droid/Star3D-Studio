@@ -1,3 +1,4 @@
+using System.Collections.Generic; using System.Linq;
 namespace Star3D.Tilemaps;
 public enum TileColliderType { None, Sprite, Grid } [Flags] public enum TileFlags { None = 0, LockColor = 1, LockTransform = 2, InstantiateGameObjectRuntimeOnly = 4, KeepGameObjectRuntimeOnly = 8, LockAll = 3 } public enum TileAnimationFlags { None }
 public struct TileData { public Sprite sprite; public Color color; public Matrix4x4 transform; public GameObject gameObject; public TileFlags flags; public TileColliderType colliderType; } public struct TileAnimationData { public Sprite[] animatedSprites; public float animationSpeed, animationStartTime; }
@@ -42,7 +43,20 @@ static class Hash { internal static float At(Vector3Int p, int salt) { uint h = 
     public Bounds localBounds { get { var b = cellBounds; if (cells.Count == 0) return default; Vector3 lo = Vector3.one * 1e9f, hi = -lo; foreach (var c in new Vector3Int[] { new(b.xMin, b.yMin, 0), new(b.xMax - 1, b.yMin, 0), new(b.xMin, b.yMax - 1, 0), new(b.xMax - 1, b.yMax - 1, 0) }) foreach (var v in G.Corners(c)) { lo = Vector3.Min(lo, (Vector3)v); hi = Vector3.Max(hi, (Vector3)v); } var r = new Bounds(); r.SetMinMax(lo, hi); return r; } }
     void Spawn(Vector3Int p, Cell c) { if (Ready(p, c).data.gameObject is { } g && g != null) { c.made = Instantiate(g, GetCellCenterWorld(p), Quaternion.identity); c.made.transform.SetParent(transform, true); } try { c.tile.StartUp(p, view, c.made); } catch (Exception e) { Debug.LogException(e); } } bool spawned; internal override void Enter() { if (Runtime.isPlaying && !spawned) { spawned = true; foreach (var (p, c) in cells.ToArray()) Spawn(p, c); } }
 }
-[DisallowMultipleComponent, RequireComponent(typeof(Tilemap))] public sealed class TilemapRenderer : Renderer { public enum SortOrder { BottomLeft, BottomRight, TopLeft, TopRight } [Show] public SortOrder sortOrder { get; set; } [Show] public SpriteMaskInteraction maskInteraction { get; set; } internal override Mesh DrawMesh => null; public override Bounds bounds { get { var t = GetComponent<Tilemap>(); if (t == null || t.cells.Count == 0) return new(transform.position, Vector3.zero); var b = t.localBounds; b.Expand(new Vector3(t.cellSize.x * 2, t.cellSize.y * 2, .02f)); return b.Transformed(transform.localToWorldMatrix); } }
+[DisallowMultipleComponent, RequireComponent(typeof(Tilemap))] public sealed class TilemapRenderer : Renderer { public enum SortOrder { BottomLeft, BottomRight, TopLeft, TopRight } [Show] public SortOrder sortOrder { get; set; } [Show] public SpriteMaskInteraction maskInteraction { get; set; } internal override Mesh DrawMesh => null; public override Bounds bounds
+{
+    get
+    {
+        Tilemap component = GetComponent<Tilemap>();
+        if (component == null || component.cells.Count == 0)
+        {
+            return new Bounds(transform.position, Vector3.zero);
+        }
+        Bounds bounds = component.localBounds;
+        bounds.Expand(new Vector3(component.cellSize.x * 2f, component.cellSize.y * 2f, 0.02f));
+        return bounds.Transformed(transform.localToWorldMatrix);
+    }
+}
     int ver = -1; List<(Vector3Int, Tilemap.Cell)> sorted; internal List<(Vector3Int p, Tilemap.Cell c)> Order(Tilemap t) { if (ver == t.version && sorted != null) return sorted; ver = t.version; bool top = sortOrder is SortOrder.TopLeft or SortOrder.TopRight || t.G.cellLayout == Grid.CellLayout.Isometric, right = sortOrder is SortOrder.BottomRight or SortOrder.TopRight; return sorted = t.cells.Select(x => (x.Key, t.Ready(x.Key, x.Value))).OrderBy(x => top ? -x.Key.y - (t.G.cellLayout == Grid.CellLayout.Isometric ? x.Key.x : 0) : x.Key.y).ThenBy(x => right ? -x.Key.x : x.Key.x).ToList(); }
 }
 /// Solid ground from the tiles. Whole cells next to each other are joined into bigger boxes.

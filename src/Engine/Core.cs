@@ -1,20 +1,187 @@
-using System.Collections; using System.Reflection;
+using System.Collections; using System.Reflection; using System; using System.Collections.Generic; using System.Linq; using System.Threading; using Star3D.UI; using System.Diagnostics;
 namespace Star3D;
 public enum LogType { Error, Assert, Warning, Log, Exception }
 public static class Debug {
     public static event Action<string, string, LogType> logReceived;
-    static void Send(object m, string s, LogType t) => logReceived?.Invoke(m?.ToString() ?? "Null", s, t);
+    private static void Send(object m, string s, LogType t)
+{
+    if (!quiet)
+    {
+        logReceived?.Invoke(m?.ToString() ?? "Null", s, t);
+    }
+}
     static string Trace() => new System.Diagnostics.StackTrace(2, true).ToString();
     public static void Log(object m, Object c = null) => Send(m, Trace(), LogType.Log); public static void LogWarning(object m, Object c = null) => Send(m, Trace(), LogType.Warning); public static void LogError(object m, Object c = null) => Send(m, Trace(), LogType.Error);
     public static void LogFormat(string f, params object[] a) => Send(string.Format(f, a), Trace(), LogType.Log); public static void LogException(Exception e, Object c = null) { while (e is TargetInvocationException { InnerException: not null }) e = e.InnerException; Send(e.GetType().Name + ": " + e.Message, e.StackTrace ?? "", LogType.Exception); }
     public static void Assert(bool c, object m = null) { if (!c) Send(m ?? "Assertion failed", Trace(), LogType.Assert); }
     internal static readonly List<(Vector3 a, Vector3 b, Color c, float until)> lines = new();
     public static void DrawLine(Vector3 a, Vector3 b) => DrawLine(a, b, Color.white); public static void DrawLine(Vector3 a, Vector3 b, Color c, float duration = 0) { if (lines.Count < 20000) lines.Add((a, b, c, Time.time + duration)); } public static void DrawRay(Vector3 a, Vector3 d) => DrawLine(a, a + d); public static void DrawRay(Vector3 a, Vector3 d, Color c, float duration = 0) => DrawLine(a, a + d, c, duration);
+
+    internal static bool quiet;
+
+    public static ILogger unityLogger { get; } = new Own();
+
+    public static bool isDebugBuild => Application.isEditor;
+
+    public static bool developerConsoleVisible { get; set; }
+
+    public static event Action cleared;
+
+    public static event Action broke;
+
+    public static void ClearDeveloperConsole()
+    {
+        cleared?.Invoke();
+    }
+
+    public static void Break()
+    {
+        broke?.Invoke();
+    }
+
+    public static void LogWarningFormat(string f, params object[] a)
+    {
+        Send(string.Format(f, a), Trace(), LogType.Warning);
+    }
+
+    public static void LogErrorFormat(string f, params object[] a)
+    {
+        Send(string.Format(f, a), Trace(), LogType.Error);
+    }
+
+    public static void LogAssertion(object m, Object c = null)
+    {
+        Send(m, Trace(), LogType.Assert);
+    }
+
+    public static void AssertFormat(bool c, string f, params object[] a)
+    {
+        if (!c)
+        {
+            Send(string.Format(f, a), Trace(), LogType.Assert);
+        }
+    }
+
+    public static void LogFormat(Object c, string f, params object[] a)
+    {
+        Send(string.Format(f, a), Trace(), LogType.Log);
+    }
+
+    private sealed class Own : ILogger
+    {
+        public bool logEnabled
+        {
+            get
+            {
+                return !quiet;
+            }
+            set
+            {
+                quiet = !value;
+            }
+        }
+
+        public void Log(object m)
+        {
+            Debug.Log(m, (Object)null);
+        }
+
+        public void Log(string tag, object m)
+        {
+            Debug.Log((object)$"{tag}: {m}", (Object)null);
+        }
+
+        public void Log(LogType t, object m)
+        {
+            Send(m, Trace(), t);
+        }
+
+        public void LogWarning(string tag, object m)
+        {
+            Debug.LogWarning((object)$"{tag}: {m}", (Object)null);
+        }
+
+        public void LogError(string tag, object m)
+        {
+            Debug.LogError((object)$"{tag}: {m}", (Object)null);
+        }
+
+        public void LogException(Exception e)
+        {
+            Debug.LogException(e, (Object)null);
+        }
+
+        public void LogFormat(LogType t, string f, params object[] a)
+        {
+            Send(string.Format(f, a), Trace(), t);
+        }
+    }
 }
 public static class Time {
     public static float time { get; internal set; } public static float deltaTime => inFixedTimeStep ? fixedDeltaTime : frameDelta; public static float unscaledDeltaTime { get; internal set; } public static float unscaledTime { get; internal set; } public static float fixedTime { get; internal set; } public static float fixedDeltaTime { get; set; } = 0.02f; public static float timeScale { get; set; } = 1; public static float maximumDeltaTime { get; set; } = 1 / 3f; public static int frameCount { get; internal set; } public static bool inFixedTimeStep { get; internal set; } public static float realtimeSinceStartup => (float)clock.Elapsed.TotalSeconds; public static float timeSinceLevelLoad => time - levelStart; public static float smoothDeltaTime { get; internal set; }
     internal static float frameDelta, levelStart; static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
     internal static void Reset() { time = unscaledTime = fixedTime = frameDelta = unscaledDeltaTime = levelStart = smoothDeltaTime = 0; frameCount = 0; timeScale = 1; fixedDeltaTime = 0.02f; inFixedTimeStep = false; }
+
+    private static double steady;
+
+    public static int captureFramerate { get; set; }
+
+    public static float captureDeltaTime
+    {
+        get
+        {
+            if (captureFramerate <= 0)
+            {
+                return 0f;
+            }
+            return 1f / (float)captureFramerate;
+        }
+        set
+        {
+            captureFramerate = ((value > 0f) ? Mathf.RoundToInt(1f / value) : 0);
+        }
+    }
+
+    public static double timeAsDouble => steady;
+
+    public static double fixedTimeAsDouble => fixedTime;
+
+    public static double unscaledTimeAsDouble => unscaledTime;
+
+    public static double realtimeSinceStartupAsDouble => clock.Elapsed.TotalSeconds;
+
+    public static double timeSinceLevelLoadAsDouble => time - levelStart;
+
+    public static float fixedUnscaledTime { get; internal set; }
+
+    public static float fixedUnscaledDeltaTime
+    {
+        get
+        {
+            if (!(timeScale > 0f))
+            {
+                return fixedDeltaTime;
+            }
+            return fixedDeltaTime / timeScale;
+        }
+    }
+
+    public static int renderedFrameCount => frameCount;
+
+    public static float maximumParticleDeltaTime { get; set; } = 0.03f;
+
+    internal static void Steady(double dt, bool reset = false)
+    {
+        if (reset)
+        {
+            steady = 0.0;
+            fixedUnscaledTime = 0f;
+        }
+        else
+        {
+            steady += dt;
+        }
+    }
 }
 public class Object {
     static int next; int id = ++next; internal bool destroyed; /// Ids inside a scene or prefab file, and inside the prefab this came from.
@@ -27,6 +194,20 @@ public class Object {
     public static void DontDestroyOnLoad(Object o) { var g = o as GameObject ?? (o as Component)?.gameObject; if (g != null) g.transform.root.gameObject.persistent = true; }
     public static T Instantiate<T>(T original) where T : Object => (T)Cloner.Clone(original, null, null, null); public static T Instantiate<T>(T original, Transform parent) where T : Object => (T)Cloner.Clone(original, null, null, parent); public static T Instantiate<T>(T original, Vector3 p, Quaternion r) where T : Object => (T)Cloner.Clone(original, p, r, null); public static T Instantiate<T>(T original, Vector3 p, Quaternion r, Transform parent) where T : Object => (T)Cloner.Clone(original, p, r, parent);
     public static T[] FindObjectsOfType<T>(bool includeInactive = false) where T : class { var l = new List<T>(); foreach (var g in SceneManager.All()) { if (!includeInactive && !g.activeInHierarchy) continue; if (g is T t) l.Add(t); foreach (var c in g.parts) if (c is T x) l.Add(x); } return l.ToArray(); } public static T FindObjectOfType<T>(bool includeInactive = false) where T : class => FindObjectsOfType<T>(includeInactive).FirstOrDefault(); public static T FindFirstObjectByType<T>() where T : class => FindObjectOfType<T>(); public static T FindAnyObjectByType<T>() where T : class => FindObjectOfType<T>(); public static T[] FindObjectsByType<T>(FindObjectsSortMode m = default) where T : class => FindObjectsOfType<T>();
+
+    public HideFlags hideFlags { get; set; }
+
+    public static AsyncInstantiateOperation<T> InstantiateAsync<T>(T o, int count = 1, Transform parent = null) where T : Object
+    {
+        AsyncInstantiateOperation<T> r = new AsyncInstantiateOperation<T>();
+        Host.Post(() =>
+        {
+            r.Result = (from _ in Enumerable.Range(0, count)
+                select (!(parent == null)) ? Instantiate(o, parent) : Instantiate(o)).ToArray();
+            r.Finish();
+        });
+        return r;
+    }
 }
 public enum FindObjectsSortMode { None, InstanceID }
 /// A thing stored in a project file: a mesh, material, texture, prefab or ScriptableObject.
@@ -40,6 +221,41 @@ public class Component : Object {
     internal virtual void Changed() { } /// Just added to an object, by a script or in the editor.
     internal virtual void Added() { } /// Around writing to and reading from a file, or a copy.
     internal virtual void BeforeSave() { if (this is ISerializationCallbackReceiver r) try { r.OnBeforeSerialize(); } catch (Exception e) { Debug.LogException(e); } } internal virtual void AfterLoad() { if (this is ISerializationCallbackReceiver r) try { r.OnAfterDeserialize(); } catch (Exception e) { Debug.LogException(e); } }
+
+    public int GetComponentIndex()
+    {
+        return gameObject.GetComponentIndex(this);
+    }
+
+    public T[] GetComponentsInParent<T>(bool includeInactive = false)
+    {
+        return gameObject.GetComponentsInParent<T>(includeInactive);
+    }
+
+    public void SendMessageUpwards(string m, object v = null, SendMessageOptions o = SendMessageOptions.RequireReceiver)
+    {
+        gameObject.SendMessageUpwards(m, v, o);
+    }
+
+    public void GetComponents<T>(List<T> l)
+    {
+        gameObject.GetComponents(l);
+    }
+
+    public void GetComponentsInChildren<T>(List<T> l)
+    {
+        gameObject.GetComponentsInChildren(l);
+    }
+
+    public void GetComponentsInChildren<T>(bool inactive, List<T> l)
+    {
+        gameObject.GetComponentsInChildren(inactive, l);
+    }
+
+    public bool TryGetComponent(Type t, out Component c)
+    {
+        return gameObject.TryGetComponent(t, out c);
+    }
 }
 public enum SendMessageOptions { RequireReceiver, DontRequireReceiver }
 public class Behaviour : Component { bool on = true; public bool enabled { get => on; set { if (on == value) return; on = value; gameObject?.Refresh(); } } public bool isActiveAndEnabled => on && gameObject != null && gameObject.activeInHierarchy; }
@@ -69,6 +285,91 @@ public sealed class GameObject : Object {
     /// Brings every component's running state in line with active and enabled flags.
     internal void Refresh() { bool a = activeInHierarchy; if (a) for (int i = 0; i < parts.Count; i++) if (parts[i] is MonoBehaviour m) Runtime.Awaken(m); for (int i = 0; i < parts.Count; i++) { var c = parts[i]; bool want = a && (c is not Behaviour b || b.enabled); if (want == c.entered) continue; c.entered = want; if (want) Runtime.Try(c, c.Enter); else Runtime.Try(c, c.Leave); if (c is MonoBehaviour m) Runtime.Enabled(m, want); } }
     internal void RefreshTree() { Refresh(); foreach (var k in transform.kids.ToArray()) k.gameObject.RefreshTree(); }
+
+    public int GetComponentCount()
+    {
+        return parts.Count;
+    }
+
+    public Component GetComponentAtIndex(int i)
+    {
+        return parts[i];
+    }
+
+    public T GetComponentAtIndex<T>(int i) where T : Component
+    {
+        return (T)parts[i];
+    }
+
+    public int GetComponentIndex(Component c)
+    {
+        return parts.IndexOf(c);
+    }
+
+    public T[] GetComponentsInParent<T>(bool includeInactive = false)
+    {
+        List<T> list = new List<T>();
+        Transform parentRaw = transform;
+        while ((object)parentRaw != null)
+        {
+            if (includeInactive || parentRaw.gameObject.activeInHierarchy)
+            {
+                foreach (Component part in parentRaw.gameObject.parts)
+                {
+                    if (part is T item)
+                    {
+                        list.Add(item);
+                    }
+                }
+            }
+            parentRaw = parentRaw.parentRaw;
+        }
+        return list.ToArray();
+    }
+
+    public void GetComponents<T>(List<T> l)
+    {
+        l.Clear();
+        foreach (Component part in parts)
+        {
+            if (part is T item)
+            {
+                l.Add(item);
+            }
+        }
+    }
+
+    public void GetComponentsInChildren<T>(List<T> l)
+    {
+        l.Clear();
+        l.AddRange(GetComponentsInChildren<T>());
+    }
+
+    public void GetComponentsInChildren<T>(bool inactive, List<T> l)
+    {
+        l.Clear();
+        l.AddRange(GetComponentsInChildren<T>(inactive));
+    }
+
+    public void SendMessageUpwards(string m, object v = null, SendMessageOptions o = SendMessageOptions.RequireReceiver)
+    {
+        Transform parentRaw = transform;
+        while ((object)parentRaw != null)
+        {
+            parentRaw.gameObject.SendMessage(m, v, o);
+            parentRaw = parentRaw.parentRaw;
+        }
+    }
+
+    public void SendMessage(string m, SendMessageOptions o)
+    {
+        SendMessage(m, null, o);
+    }
+
+    public bool TryGetComponent(Type t, out Component c)
+    {
+        return (object)(c = GetComponent(t)) != null;
+    }
 }
 public enum PrimitiveType { Sphere, Capsule, Cylinder, Cube, Plane, Quad }
 public enum Space { World, Self }
@@ -89,6 +390,136 @@ public class Transform : Component, IEnumerable {
     public int GetSiblingIndex() => parentRaw is not null ? parentRaw.kids.IndexOf(this) : gameObject.owner?.roots.IndexOf(gameObject) ?? 0; public void SetSiblingIndex(int i) { if (parentRaw is not null) { parentRaw.kids.Remove(this); parentRaw.kids.Insert(Mathf.Clamp(i, 0, parentRaw.kids.Count), this); UI.LayoutRebuilder.KidsChanged(parentRaw); } else if (gameObject.owner is { } s) { s.roots.Remove(gameObject); s.roots.Insert(Mathf.Clamp(i, 0, s.roots.Count), gameObject); } } public void SetAsFirstSibling() => SetSiblingIndex(0); public void SetAsLastSibling() => SetSiblingIndex(int.MaxValue);
     public void Translate(Vector3 v, Space s = Space.Self) => position += s == Space.World ? v : rotation * v; public void Translate(float x, float y, float z, Space s = Space.Self) => Translate(new Vector3(x, y, z), s); public void Translate(Vector3 v, Transform rel) => position += rel == null ? v : rel.rotation * v; public void Rotate(Vector3 e, Space s = Space.Self) { var q = Quaternion.Euler(e); if (s == Space.Self) localRotation *= q; else rotation = q * rotation; } public void Rotate(float x, float y, float z, Space s = Space.Self) => Rotate(new Vector3(x, y, z), s); public void Rotate(Vector3 axis, float a, Space s = Space.Self) { var q = Quaternion.AngleAxis(a, axis); if (s == Space.Self) localRotation *= q; else rotation = q * rotation; } public void RotateAround(Vector3 p, Vector3 axis, float a) { var q = Quaternion.AngleAxis(a, axis); position = p + q * (position - p); rotation = q * rotation; } public void LookAt(Vector3 p) => LookAt(p, Vector3.up); public void LookAt(Vector3 p, Vector3 up) { var d = p - position; if (d.sqrMagnitude > 1E-12f) rotation = Quaternion.LookRotation(d, up); } public void LookAt(Transform t) => LookAt(t.position);
     public Vector3 TransformPoint(Vector3 p) => localToWorldMatrix.MultiplyPoint3x4(p); public Vector3 InverseTransformPoint(Vector3 p) => worldToLocalMatrix.MultiplyPoint3x4(p); public Vector3 TransformDirection(Vector3 d) => rotation * d; public Vector3 InverseTransformDirection(Vector3 d) => Quaternion.Inverse(rotation) * d; public Vector3 TransformVector(Vector3 v) => localToWorldMatrix.MultiplyVector(v); public Vector3 InverseTransformVector(Vector3 v) => worldToLocalMatrix.MultiplyVector(v);
+
+    public int hierarchyCapacity { get; set; }
+
+    public int hierarchyCount
+    {
+        get
+        {
+            return N(root);
+            static int N(Transform t)
+            {
+                int num = 1;
+                foreach (Transform kid in t.kids)
+                {
+                    num += N(kid);
+                }
+                return num;
+            }
+        }
+    }
+
+    public void SetLocalPositionAndRotation(Vector3 p, Quaternion r)
+    {
+        localPosition = p;
+        localRotation = r;
+    }
+
+    public void GetPositionAndRotation(out Vector3 p, out Quaternion r)
+    {
+        p = position;
+        r = rotation;
+    }
+
+    public void GetLocalPositionAndRotation(out Vector3 p, out Quaternion r)
+    {
+        p = localPosition;
+        r = localRotation;
+    }
+
+    private void Each(ReadOnlySpan<Vector3> a, Span<Vector3> b, Func<Vector3, Vector3> f)
+    {
+        if (b.Length < a.Length)
+        {
+            throw new ArgumentException("The result needs as many places");
+        }
+        for (int i = 0; i < a.Length; i++)
+        {
+            b[i] = f(a[i]);
+        }
+    }
+
+    public void TransformPoints(ReadOnlySpan<Vector3> a, Span<Vector3> b)
+    {
+        Matrix4x4 matrix4x = localToWorldMatrix;
+        Each(a, b, ((Matrix4x4)matrix4x).MultiplyPoint3x4);
+    }
+
+    public void TransformPoints(Span<Vector3> a)
+    {
+        TransformPoints(a, a);
+    }
+
+    public void TransformDirections(ReadOnlySpan<Vector3> a, Span<Vector3> b)
+    {
+        Quaternion r = rotation;
+        Each(a, b, (Vector3 v) => r * v);
+    }
+
+    public void TransformDirections(Span<Vector3> a)
+    {
+        TransformDirections(a, a);
+    }
+
+    public void TransformVectors(ReadOnlySpan<Vector3> a, Span<Vector3> b)
+    {
+        Matrix4x4 matrix4x = localToWorldMatrix;
+        Each(a, b, ((Matrix4x4)matrix4x).MultiplyVector);
+    }
+
+    public void TransformVectors(Span<Vector3> a)
+    {
+        TransformVectors(a, a);
+    }
+
+    public void InverseTransformPoints(ReadOnlySpan<Vector3> a, Span<Vector3> b)
+    {
+        Matrix4x4 matrix4x = worldToLocalMatrix;
+        Each(a, b, ((Matrix4x4)matrix4x).MultiplyPoint3x4);
+    }
+
+    public void InverseTransformPoints(Span<Vector3> a)
+    {
+        InverseTransformPoints(a, a);
+    }
+
+    public void InverseTransformDirections(ReadOnlySpan<Vector3> a, Span<Vector3> b)
+    {
+        Quaternion r = Quaternion.Inverse(rotation);
+        Each(a, b, (Vector3 v) => r * v);
+    }
+
+    public void InverseTransformVectors(ReadOnlySpan<Vector3> a, Span<Vector3> b)
+    {
+        Matrix4x4 matrix4x = worldToLocalMatrix;
+        Each(a, b, ((Matrix4x4)matrix4x).MultiplyVector);
+    }
+
+    public Vector3 TransformPoint(float x, float y, float z)
+    {
+        return TransformPoint(new Vector3(x, y, z));
+    }
+
+    public Vector3 TransformDirection(float x, float y, float z)
+    {
+        return TransformDirection(new Vector3(x, y, z));
+    }
+
+    public Vector3 TransformVector(float x, float y, float z)
+    {
+        return TransformVector(new Vector3(x, y, z));
+    }
+
+    public Vector3 InverseTransformPoint(float x, float y, float z)
+    {
+        return InverseTransformPoint(new Vector3(x, y, z));
+    }
+
+    public Vector3 InverseTransformDirection(float x, float y, float z)
+    {
+        return InverseTransformDirection(new Vector3(x, y, z));
+    }
 }
 public interface ISerializationCallbackReceiver { void OnBeforeSerialize(); void OnAfterDeserialize(); }
 public class YieldInstruction { } public class CustomYieldInstruction : IEnumerator { public virtual bool keepWaiting => false; public object Current => null; public bool MoveNext() => keepWaiting; public void Reset() { } }
@@ -98,4 +529,21 @@ public class MonoBehaviour : Behaviour {
     internal bool awake, started; internal Action update, fixedUpdate, lateUpdate; internal ScriptInfo info; internal List<Coroutine> routines; internal List<(string m, float at, float every)> invokes;
     public Coroutine StartCoroutine(IEnumerator e) => Runtime.StartRoutine(this, e, null); public Coroutine StartCoroutine(string m, object v = null) { var mi = ScriptInfo.Find(GetType(), m); if (mi == null) { Debug.LogError($"Coroutine '{m}' couldn't be started"); return null; } return Runtime.StartRoutine(this, (IEnumerator)mi.Invoke(this, mi.GetParameters().Length == 0 ? null : [v]), m); } public void StopCoroutine(Coroutine c) { if (c != null) c.done = true; } public void StopCoroutine(string m) { if (routines != null) foreach (var c in routines) if (c.method == m) c.done = true; } public void StopCoroutine(IEnumerator e) { if (routines != null) foreach (var c in routines) if (ReferenceEquals(c.e, e)) c.done = true; } public void StopAllCoroutines() { if (routines != null) foreach (var c in routines) c.done = true; }
     public void Invoke(string m, float t) => (invokes ??= new()).Add((m, Time.time + t, 0)); public void InvokeRepeating(string m, float t, float every) => (invokes ??= new()).Add((m, Time.time + t, Mathf.Max(every, 0.00001f))); public void CancelInvoke() => invokes?.Clear(); public void CancelInvoke(string m) => invokes?.RemoveAll(i => i.m == m); public bool IsInvoking(string m) => invokes?.Any(i => i.m == m) ?? false; public static void print(object o) => Debug.Log(o);
+
+    private CancellationTokenSource gone;
+
+    public CancellationToken destroyCancellationToken => (gone ?? (gone = new CancellationTokenSource())).Token;
+
+    public bool didAwake => awake;
+
+    public bool didStart => started;
+
+    public bool useGUILayout { get; set; } = true;
+
+    public bool runInEditMode { get; set; }
+
+    internal void Gone()
+    {
+        gone?.Cancel();
+    }
 }

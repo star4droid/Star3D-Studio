@@ -1,3 +1,4 @@
+using System; using System.Collections.Generic; using System.Linq; using System.Reflection; using System.Text; using System.Text.Json.Nodes;
 namespace Star3D;
 public enum AnimatorControllerParameterType { Float = 1, Int = 3, Bool = 4, Trigger = 9 } public enum AnimatorConditionMode { If = 1, IfNot = 2, Greater = 3, Less = 4, Equals = 6, NotEqual = 7 } public enum AnimatorLayerBlendingMode { Override, Additive } public enum TransitionInterruptionSource { None, Source, Destination, SourceThenDestination, DestinationThenSource } public enum BlendTreeType { Simple1D, SimpleDirectional2D, FreeformDirectional2D, FreeformCartesian2D, Direct } public enum AnimatorUpdateMode { Normal, AnimatePhysics, UnscaledTime } public enum AnimatorCullingMode { AlwaysAnimate, CullUpdateTransforms, CullCompletely } public enum AvatarIKGoal { LeftFoot, RightFoot, LeftHand, RightHand } public enum AvatarIKHint { LeftKnee, RightKnee, LeftElbow, RightElbow }
 [Serializable] public sealed class AnimatorControllerParameter { public string name = "New Float"; public AnimatorControllerParameterType type = AnimatorControllerParameterType.Float; public float defaultFloat; public int defaultInt; public bool defaultBool; public int nameHash => Animator.StringToHash(name); }
@@ -62,17 +63,125 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
     PoseShot[] shots = []; void Think(int l, float dt) { var r = runs[l]; if (r.now == null) return; var g = G.layers[l]; bool Try(Play_ p, bool mid) { if (p == null) return false; for (var m = p.m; m != null; m = g.machines.Find(x => x.id == m.parent && x != m)) foreach (var t in m.any) { if (t.mute || t.conditions.Count == 0 && !t.hasExitTime) continue; var (s, sm) = Peek(l, m, t.target); if (s == null || !t.canTransitionToSelf && (s == p.s || r.next?.s == s) || mid && r.next?.s == s) continue; if (Ready(t, p, false)) { (s, sm) = Target(l, m, t.target); if (s == null) continue; Move(l, s, sm, t, true); return true; } } bool solo = p.s.transitions.Any(t => t.solo && !t.mute); foreach (var t in p.s.transitions) { if (mid && t == r.by) { if (r.by.orderedInterruption && p == r.now) break; continue; } if (!Ready(t, p, solo)) continue; var (s, sm) = Target(l, p.m, t.target); if (s == null) continue; Move(l, s, sm, t, false); return true; } return false; }
         if (r.next == null) Try(r.now, false); else { var i = r.by.interruption; bool src = i is TransitionInterruptionSource.Source or TransitionInterruptionSource.SourceThenDestination or TransitionInterruptionSource.DestinationThenSource, dst = i is TransitionInterruptionSource.Destination or TransitionInterruptionSource.SourceThenDestination or TransitionInterruptionSource.DestinationThenSource; if (i == TransitionInterruptionSource.DestinationThenSource) { if (!(dst && Try(r.next, true)) && src) Try(r.now, true); } else if (!(src && Try(r.now, true)) && dst) Try(r.next, true); } } (AnimatorState, AnimatorStateMachine) Peek(int l, AnimatorStateMachine from, int id) { foreach (var m in G.layers[l].machines) { var s = m.states.Find(x => x.id == id); if (s != null) return (s, m); } var x = G.layers[l].machines.Find(m => m.id == id); return x != null ? (x.states.Find(s => s.id == x.defaultState) ?? x.states.FirstOrDefault(), x) : default; }
     float Rate(AnimatorState s) => s.speed * F(s.speedParameter, 1) * speed; void Step(Play_ p, float dt) { if (p == null) return; p.prev = p.t; if (!string.IsNullOrEmpty(p.s.timeParameter)) p.t = F(p.s.timeParameter, 0); else p.t += dt * Rate(p.s) / Length(p.s); }
-    public void Update(float dt) { if (gameObject == null) return; if (pose != null && pose.Lost) { pose = null; } if (!begun || pose == null) Begin(); if (G == null) return; Advance(dt); }
-    Vector3 dPos; float dYaw; internal void Advance(float dt) {
-        if (shots.Length != runs.Length) shots = new PoseShot[runs.Length]; dPos = default; dYaw = 0; pose.Rest(); var g = G; for (int l = 0; l < runs.Length; l++) { var r = runs[l]; var ly = g.layers[l]; if (ly.synced >= 0) { Synced(l, ly, r); continue; } Step(r.now, dt); if (r.next != null) { Step(r.next, dt); r.done += dt / r.dur; if (r.done >= 1) { Close(l, r.now); r.now = r.next; r.next = null; r.from = null; } } Think(l, dt); if (r.now == null) continue; Layer(l, ly, r); }
-        pose.Body(); pose.Write(); if (Runtime.isPlaying) { Root(dt); Callbacks(); Ik(); }
+    public void Update(float dt)
+{
+    if (!(gameObject == null) && !Taped(dt))
+    {
+        if (pose != null && pose.Lost)
+        {
+            pose = null;
+        }
+        if (!begun || pose == null)
+        {
+            Begin();
+        }
+        if (!(G == null))
+        {
+            Advance(dt);
+        }
     }
+}
+    Vector3 dPos; float dYaw; internal void Advance(float dt)
+{
+    if (shots.Length != runs.Length)
+    {
+        shots = new PoseShot[runs.Length];
+    }
+    dPos = default;
+    dYaw = 0f;
+    sums.Clear();
+    pose.Rest();
+    AnimatorController g = G;
+    for (int i = 0; i < runs.Length; i++)
+    {
+        Run run = runs[i];
+        AnimatorControllerLayer animatorControllerLayer = g.layers[i];
+        if (animatorControllerLayer.synced >= 0)
+        {
+            Synced(i, animatorControllerLayer, run);
+            continue;
+        }
+        Step(run.now, dt);
+        if (run.next != null)
+        {
+            Step(run.next, dt);
+            run.done += dt / run.dur;
+            if (run.done >= 1f)
+            {
+                Close(i, run.now);
+                run.now = run.next;
+                run.next = null;
+                run.from = null;
+            }
+        }
+        Think(i, dt);
+        if (run.now != null)
+        {
+            Layer(i, animatorControllerLayer, run);
+        }
+    }
+    pose.Body();
+    pose.Write();
+    if (sums.Count > 0)
+    {
+        Curves();
+    }
+    if (Runtime.isPlaying)
+    {
+        Root(dt);
+        Match(dt);
+        Callbacks();
+        Ik();
+        Tape(dt);
+    }
+}
     Func<int, bool> Allow(AvatarMask m) { if (m == null || m.paths.Count == 0) return null; var set = m.paths.Select(pose.IndexOf).ToHashSet(); return set.Contains; } Func<int, bool> BodyAllow(AvatarMask m) => m == null || pose.rig == null ? null : i => m.Allows(pose.rig.bones[i]);
     void Synced(int l, AnimatorControllerLayer ly, Run r) { var o = runs[ly.synced]; if (o.now == null) return; var st = ly.machines.SelectMany(m => m.states).FirstOrDefault(s => s.id == o.now.s.id); if (st == null) return; Mix(new() { s = st, t = o.now.t, prev = o.now.prev, m = o.now.m, bh = [] }, r.weight, ly, l, false); }
     void Layer(int l, AnimatorControllerLayer ly, Run r) { if (l > 0 && r.weight <= 0) return; if (l == 0) { if (r.next == null) Mix(r.now, 1, ly, l, true); else { if (r.from != null) { pose.Rest(); pose.Blend(r.from, 0); } else Mix(r.now, 1, ly, l, true, 1 - r.done); var shot = pose.Shot(); var keep = (dPos, dYaw); pose.Rest(); Mix(r.next, 1, ly, l, true, Mathf.Clamp01(r.done)); pose.Blend(shot, Mathf.Clamp01(r.done)); } shots[0] = pose.Shot(); return; }
         float a = r.next != null ? Mathf.Clamp01(r.done) : 0; if (ly.blending == AnimatorLayerBlendingMode.Additive) { Mix(r.now, r.weight * (1 - a), ly, l, false); if (r.next != null) Mix(r.next, r.weight * a, ly, l, false); return; } if (r.next == null) { Mix(r.now, r.weight * Has(r.now), ly, l, false); return; } float wn = Has(r.now) * (1 - a), wx = Has(r.next) * a; if (wn > 0) Mix(r.now, r.weight * (wx > 0 ? 1 : wn), ly, l, false); if (wx > 0) Mix(r.next, r.weight * (wn > 0 ? a : wx), ly, l, false); } float Has(Play_ p) { buf.Clear(); Leaves(p.s, buf); return buf.Count > 0 ? 1 : 0; }
     static float Wrap(AnimationClip c, float n) => c.loopTime ? n - MathF.Floor(n) : Mathf.Clamp01(n);
-    void Mix(Play_ p, float w, AnimatorControllerLayer ly, int l, bool root, float share = 1) { var ls = new List<Leaf>(); Leaves(p.s, ls); if (ls.Count == 0) return; var allow = Allow(ly.mask); var body = BodyAllow(ly.mask); bool add = ly.blending == AnimatorLayerBlendingMode.Additive && l > 0, mir = p.s.mirror ^ F(p.s.mirrorParameter, 0) != 0; float sum = 0, tot = ls.Sum(x => x.w); float off = p.s.cycleOffset + F(p.s.offsetParameter, 0); foreach (var x in ls) { float n = p.t * MathF.Sign(x.scale == 0 ? 1 : x.scale) + off + x.offset + x.c.cycleOffset, t = Wrap(x.c, n) * x.c.length; if (x.scale < 0) { } sum += x.w; float k = add ? x.w * w : w >= 1 ? x.w / sum : x.w / sum * (sum == x.w ? w : 1); bool m = mir ^ x.mirror; pose.Apply(x.c, t, k, allow, add, false, body, m); if (root) Travel(x.c, p.prev + n - p.t, n, x.w / tot * share, m ^ x.c.mirror, k); Events(x.c, p.prev + n - p.t, n, x.w / tot * w); } }
+    private void Mix(Play_ p, float w, AnimatorControllerLayer ly, int l, bool root, float share = 1f)
+{
+    List<Leaf> list = new List<Leaf>();
+    Leaves(p.s, list);
+    if (list.Count == 0)
+    {
+        return;
+    }
+    Func<int, bool> allow = Allow(ly.mask);
+    Func<int, bool> bodyAllow = BodyAllow(ly.mask);
+    bool flag = ly.blending == AnimatorLayerBlendingMode.Additive && l > 0;
+    bool flag2 = p.s.mirror ^ (F(p.s.mirrorParameter, 0f) != 0f);
+    float num = 0f;
+    float num2 = list.Sum((Leaf x) => x.w);
+    float num3 = p.s.cycleOffset + F(p.s.offsetParameter, 0f);
+    foreach (Leaf item in list)
+    {
+        float num4 = p.t * (float)MathF.Sign((item.scale == 0f) ? 1f : item.scale) + num3 + item.offset + item.c.cycleOffset;
+        float num5 = Wrap(item.c, num4) * item.c.length;
+        num += item.w;
+        float num6;
+        if (flag)
+        {
+            num6 = item.w * w;
+        }
+        else
+        {
+            num6 = ((w >= 1f) ? (item.w / num) : (item.w / num * ((num == item.w) ? w : 1f)));
+        }
+        bool flag3 = flag2 ^ item.mirror;
+        pose.Apply(item.c, num5, num6, allow, flag, rootMotion: false, bodyAllow, flag3);
+        foreach (ClipCurve curf in item.c.curves)
+        {
+            sums[curf.name] = sums.GetValueOrDefault(curf.name) + curf.curve.Evaluate((item.c.length > 0f) ? (num5 / item.c.length) : 0f) * item.w / num2 * w * (root ? share : 1f);
+        }
+        if (root)
+        {
+            Travel(item.c, p.prev + num4 - p.t, num4, item.w / num2 * share, flag3 ^ item.c.mirror, num6);
+        }
+        Events(item.c, p.prev + num4 - p.t, num4, item.w / num2 * w);
+    }
+}
     // root motion: what the clip's own path covers since last time, taken out of the pose and given to the object
     readonly List<(AnimationClip, float, float)> _ = new(); void Travel(AnimationClip c, float a, float b, float w, bool mir, float k) { string bone = c.human ? "#Hips" : string.IsNullOrEmpty(av?.root) ? null : av.root; if (bone == null || c.lockXZ && c.lockRotation) return; var rp = RootPath.Of(c, bone); if (c.length <= 0) return; var (p0, y0) = rp.First; var (p1, y1) = rp.Last; (Vector3 p, float y) Total(float n) { (Vector3, float) Off(Vector3 p, float y) => (p - (c.lockRotation ? p0 : Quaternion.Euler(0, y - y0, 0) * p0), y); if (!c.loopTime) { var (q0, qy) = rp.At(Mathf.Clamp01(n) * c.length); return Off(q0, qy); } float f = MathF.Floor(n); var (p, y) = rp.At((n - f) * c.length); Quaternion turn = Quaternion.identity; Vector3 at = default; float ty = 0; int m = (int)Mathf.Clamp(f, -4, 4); if (f != 0) { for (int i = 0; i < Math.Abs(m); i++) { int sg = Math.Sign(m); if (sg > 0) { at += turn * (p1 - p0); ty += y1 - y0; turn = Quaternion.Euler(0, ty, 0); } else { ty -= y1 - y0; turn = Quaternion.Euler(0, ty, 0); at -= turn * (p1 - p0); } } } return Off(p0 + at + turn * (p - p0), y + ty); }
         float shift = MathF.Floor(a); if (c.loopTime) { a -= shift; b -= shift; } var A = Total(a); var B = Total(b); float dy = c.lockRotation ? 0 : B.y - A.y; var dp = c.lockXZ ? default : Quaternion.Euler(0, -(A.y - y0) * (c.lockRotation ? 0 : 1), 0) * (B.p - A.p); float sc = c.human ? av.humanScale : 1; if (mir) { dp.x = -dp.x; dy = -dy; } dPos += dp * sc * w; dYaw += dy * w; var now = rp.At(Wrap(c, b) * c.length); var move = c.lockXZ ? default : now.p - p0; float yaw = c.lockRotation ? 0 : now.y - y0; if (mir) { move.x = -move.x; yaw = -yaw; } pose.TakeRoot(c.human ? -1 : pose.IndexOf(bone), move * k, yaw * k); }
@@ -83,11 +192,619 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
     // reaching for things
     struct Goal { public Vector3 p, hint; public Quaternion r; public float wp, wr, wh; } readonly Goal[] goals = new Goal[4]; Vector3 look; float lookW, lookBody, lookHead = 1, lookEyes, lookClamp = .5f; public void SetIKPosition(AvatarIKGoal g, Vector3 p) => goals[(int)g].p = p; public void SetIKRotation(AvatarIKGoal g, Quaternion r) => goals[(int)g].r = r; public void SetIKPositionWeight(AvatarIKGoal g, float w) => goals[(int)g].wp = Mathf.Clamp01(w); public void SetIKRotationWeight(AvatarIKGoal g, float w) => goals[(int)g].wr = Mathf.Clamp01(w); public void SetIKHintPosition(AvatarIKHint g, Vector3 p) => goals[(int)g].hint = p; public void SetIKHintPositionWeight(AvatarIKHint g, float w) => goals[(int)g].wh = Mathf.Clamp01(w); public Vector3 GetIKPosition(AvatarIKGoal g) => End(g)?.position ?? default; public Quaternion GetIKRotation(AvatarIKGoal g) => End(g)?.rotation ?? Quaternion.identity; public void SetLookAtPosition(Vector3 p) => look = p; public void SetLookAtWeight(float w, float body = 0, float head = 1, float eyes = 0, float clamp = .5f) { lookW = w; lookBody = body; lookHead = head; lookEyes = eyes; lookClamp = clamp; }
     Transform End(AvatarIKGoal g) => GetBoneTransform(g switch { AvatarIKGoal.LeftFoot => HumanBodyBones.LeftFoot, AvatarIKGoal.RightFoot => HumanBodyBones.RightFoot, AvatarIKGoal.LeftHand => HumanBodyBones.LeftHand, _ => HumanBodyBones.RightHand }); public Transform GetBoneTransform(HumanBodyBones b) => av is { isHuman: true } && av.human.TryGetValue(b.ToString(), out var p) ? transform.Find(p) : null;
-    void Ik() { if (!isHuman) return; for (int l = 0; l < runs.Length; l++) { if (!G.layers[l].ikPass) continue; Array.Clear(goals); for (int i = 0; i < 4; i++) goals[i].r = Quaternion.identity; lookW = 0; foreach (var c in gameObject.parts.ToArray()) if (c is MonoBehaviour { awake: true } m) Runtime.Send(m, "OnAnimatorIK", l); if (lookW > 0) { void Turn(HumanBodyBones b, float w, float max) { var t = GetBoneTransform(b); if (t == null || w <= 0) return; var d = look - t.position; if (d.sqrMagnitude < 1e-6f) return; var f = Quaternion.FromToRotation(transform.forward, d); f.ToAngleAxis(out float a, out var ax); if (a > 180) a -= 360; a = Mathf.Clamp(a, -max, max); t.rotation = Quaternion.AngleAxis(a * w * lookW, ax) * t.rotation; } float mx = Mathf.Lerp(180, 0, lookClamp); Turn(HumanBodyBones.Spine, lookBody * .5f, mx * .5f); Turn(HumanBodyBones.Head, lookHead * (1 - lookBody * .5f), mx); Turn(HumanBodyBones.LeftEye, lookEyes, 30); Turn(HumanBodyBones.RightEye, lookEyes, 30); }
-            for (int i = 0; i < 4; i++) { var g = goals[i]; if (g.wp <= 0 && g.wr <= 0) continue; var e = End((AvatarIKGoal)i); var (ua, la) = i switch { 0 => (HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg), 1 => (HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg), 2 => (HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm), _ => (HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm) }; var a = GetBoneTransform(ua); var b = GetBoneTransform(la); if (a == null || b == null || e == null) continue; if (g.wp > 0) TwoBone(a, b, e, Vector3.Lerp(e.position, g.p, g.wp), g.wh > 0 ? Vector3.Lerp(b.position, g.hint, g.wh) : null); if (g.wr > 0) e.rotation = Quaternion.Slerp(e.rotation, g.r, g.wr); } } }
+    private void Ik()
+{
+    foreach (var (transform2, localPosition) in pulled)
+    {
+        if (transform2 != null)
+        {
+            transform2.localPosition = localPosition;
+        }
+    }
+    pulled.Clear();
+    if (!isHuman)
+    {
+        return;
+    }
+    for (int i = 0; i < runs.Length; i++)
+    {
+        if (!G.layers[i].ikPass)
+        {
+            continue;
+        }
+        Array.Clear(goals);
+        for (int j = 0; j < 4; j++)
+        {
+            goals[j].r = Quaternion.identity;
+        }
+        lookW = 0f;
+        Component[] array = gameObject.parts.ToArray();
+        for (int k = 0; k < array.Length; k++)
+        {
+            if (array[k] is MonoBehaviour { awake: not false } monoBehaviour)
+            {
+                Runtime.Send(monoBehaviour, "OnAnimatorIK", i);
+            }
+        }
+        if (lookW > 0f)
+        {
+            float num = Mathf.Lerp(180f, 0f, lookClamp);
+            Turn(HumanBodyBones.Spine, lookBody * 0.5f, num * 0.5f);
+            Turn(HumanBodyBones.Head, lookHead * (1f - lookBody * 0.5f), num);
+            Turn(HumanBodyBones.LeftEye, lookEyes, 30f);
+            Turn(HumanBodyBones.RightEye, lookEyes, 30f);
+        }
+        for (int l = 0; l < 4; l++)
+        {
+            Goal goal = goals[l];
+            if (goal.wp <= 0f && goal.wr <= 0f)
+            {
+                continue;
+            }
+            Transform transform3 = End((AvatarIKGoal)l);
+            (HumanBodyBones, HumanBodyBones) tuple = l switch
+            {
+                0 => (HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg), 
+                1 => (HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg), 
+                2 => (HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm), 
+                _ => (HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm), 
+            };
+            HumanBodyBones item = tuple.Item1;
+            HumanBodyBones item2 = tuple.Item2;
+            Transform boneTransform = GetBoneTransform(item);
+            Transform boneTransform2 = GetBoneTransform(item2);
+            if (!(boneTransform == null) && !(boneTransform2 == null) && !(transform3 == null))
+            {
+                if (goal.wp > 0f)
+                {
+                    Stretch(boneTransform, boneTransform2, transform3, Vector3.Lerp(transform3.position, goal.p, goal.wp), (l < 2) ? av.set.legStretch : av.set.armStretch);
+                }
+                if (goal.wp > 0f)
+                {
+                    TwoBone(boneTransform, boneTransform2, transform3, Vector3.Lerp(transform3.position, goal.p, goal.wp), (goal.wh > 0f) ? new Vector3?(Vector3.Lerp(boneTransform2.position, goal.hint, goal.wh)) : ((Vector3?)null));
+                }
+                if (goal.wr > 0f)
+                {
+                    transform3.rotation = Quaternion.Slerp(transform3.rotation, goal.r, goal.wr);
+                }
+            }
+        }
+    }
+    void Turn(HumanBodyBones b, float w, float max)
+    {
+        Transform boneTransform3 = GetBoneTransform(b);
+        if (!(boneTransform3 == null) && !(w <= 0f))
+        {
+            Vector3 b2 = look - boneTransform3.position;
+            if (!(b2.sqrMagnitude < 1E-06f))
+            {
+                Quaternion.FromToRotation(base.transform.forward, b2).ToAngleAxis(out var angle, out var axis);
+                if (angle > 180f)
+                {
+                    angle -= 360f;
+                }
+                angle = Mathf.Clamp(angle, 0f - max, max);
+                boneTransform3.rotation = Quaternion.AngleAxis(angle * w * lookW, axis) * boneTransform3.rotation;
+            }
+        }
+    }
+}
     /// Bends two bones so the third reaches a point.
     public static void TwoBone(Transform a, Transform b, Transform c, Vector3 to, Vector3? hint) { var keep = c.rotation; Vector3 pa = a.position, pb = b.position, pc = c.position; float ab = (pb - pa).magnitude, bc = (pc - pb).magnitude, d = Mathf.Clamp((to - pa).magnitude, MathF.Abs(ab - bc) + 1e-4f, ab + bc - 1e-4f); static float Ang(float x, float y, float z) => MathF.Acos(Mathf.Clamp((x * x + y * y - z * z) / Mathf.Max(1e-8f, 2 * x * y), -1, 1)); var ac = pc - pa; var bend = Vector3.Cross(pb - pa, pc - pb); if (bend.sqrMagnitude < 1e-8f) { bend = hint is { } h0 ? Vector3.Cross(h0 - pa, to - pa) : a.rotation * Vector3.right; } bend = bend.normalized; float now = Ang(ab, ac.magnitude, bc), want = Ang(ab, d, bc); float nowB = Ang(ab, bc, ac.magnitude), wantB = Ang(ab, bc, d); a.rotation = Quaternion.AngleAxis((now - want) * Mathf.Rad2Deg * -1, bend) * a.rotation; b.rotation = Quaternion.AngleAxis((nowB - wantB) * Mathf.Rad2Deg, bend) * b.rotation; var q = Quaternion.FromToRotation(c.position - a.position, to - a.position); a.rotation = q * a.rotation; if (hint is { } h) { var ax = (to - a.position).normalized; var v0 = b.position - a.position; v0 -= ax * Vector3.Dot(v0, ax); var v1 = h - a.position; v1 -= ax * Vector3.Dot(v1, ax); if (v0.sqrMagnitude > 1e-8f && v1.sqrMagnitude > 1e-8f) a.rotation = Quaternion.FromToRotation(v0, v1) * a.rotation; } c.rotation = keep; }
     internal static void Tick(float dt, bool physics) { foreach (var a in all.ToArray()) if (a.entered && a.updateMode == AnimatorUpdateMode.AnimatePhysics == physics) Runtime.Try(a, () => a.Update(a.updateMode == AnimatorUpdateMode.UnscaledTime ? Time.unscaledDeltaTime : dt)); }
+
+    private readonly Dictionary<string, float> sums = new Dictionary<string, float>();
+
+    private (Vector3 p, Quaternion r, AvatarTarget part, MatchTargetWeightMask w, float from, float to)? match;
+
+    private readonly Dictionary<Transform, Vector3> pulled = new Dictionary<Transform, Vector3>(ReferenceEqualityComparer.Instance);
+
+    private readonly Dictionary<Transform, Quaternion> stood = new Dictionary<Transform, Quaternion>(ReferenceEqualityComparer.Instance);
+
+    private AvatarTarget aim;
+
+    private float aimAt;
+
+    private List<(float t, (Transform t, Vector3 p, Quaternion r, Vector3 s)[] pose)> tape;
+
+    private int most;
+
+    private float tapeT;
+
+    public bool isMatchingTarget => match.HasValue;
+
+    public bool layersAffectMassCenter { get; set; }
+
+    public bool stabilizeFeet { get; set; }
+
+    public bool writeDefaultValuesOnDisable { get; set; }
+
+    public bool hasTransformHierarchy => true;
+
+    public bool isOptimizable => false;
+
+    public float gravityWeight => 1f;
+
+    public Vector3 bodyPosition
+    {
+        get
+        {
+            Transform hips = Hips;
+            if ((object)hips == null)
+            {
+                return transform.position;
+            }
+            Transform chest = Chest;
+            if ((object)chest == null)
+            {
+                return hips.position;
+            }
+            return Vector3.Lerp(hips.position, chest.position, 0.35f);
+        }
+        set
+        {
+            Transform hips = Hips;
+            if ((object)hips != null)
+            {
+                hips.position += value - bodyPosition;
+            }
+        }
+    }
+
+    public Quaternion bodyRotation
+    {
+        get
+        {
+            Transform hips = Hips;
+            if ((object)hips == null)
+            {
+                return transform.rotation;
+            }
+            return hips.rotation * Quaternion.Inverse(Rest(hips));
+        }
+        set
+        {
+            Transform hips = Hips;
+            if ((object)hips != null)
+            {
+                hips.rotation = value * Quaternion.Inverse(bodyRotation) * hips.rotation;
+            }
+        }
+    }
+
+    private Transform Hips => GetBoneTransform(HumanBodyBones.Hips);
+
+    private Transform Chest => GetBoneTransform(HumanBodyBones.Chest) ?? GetBoneTransform(HumanBodyBones.Spine);
+
+    public Vector3 targetPosition { get; private set; }
+
+    public Quaternion targetRotation { get; private set; } = Quaternion.identity;
+
+    public float leftFeetBottomHeight => Sole(HumanBodyBones.LeftFoot);
+
+    public float rightFeetBottomHeight => Sole(HumanBodyBones.RightFoot);
+
+    public float feetPivotActive { get; set; }
+
+    public float pivotWeight
+    {
+        get
+        {
+            Transform boneTransform = GetBoneTransform(HumanBodyBones.LeftFoot);
+            if ((object)boneTransform != null)
+            {
+                Transform boneTransform2 = GetBoneTransform(HumanBodyBones.RightFoot);
+                if ((object)boneTransform2 != null)
+                {
+                    float y = transform.InverseTransformPoint(boneTransform.position).y;
+                    float y2 = transform.InverseTransformPoint(boneTransform2.position).y;
+                    return Mathf.Clamp01(0.5f + (y - y2) * 5f);
+                }
+            }
+            return 0.5f;
+        }
+    }
+
+    public Vector3 pivotPosition
+    {
+        get
+        {
+            Transform boneTransform = GetBoneTransform(HumanBodyBones.LeftFoot);
+            if ((object)boneTransform != null)
+            {
+                Transform boneTransform2 = GetBoneTransform(HumanBodyBones.RightFoot);
+                if ((object)boneTransform2 != null)
+                {
+                    return Vector3.Lerp(boneTransform.position, boneTransform2.position, pivotWeight);
+                }
+            }
+            return transform.position;
+        }
+    }
+
+    public AnimatorRecorderMode recorderMode { get; private set; }
+
+    public float recorderStartTime
+    {
+        get
+        {
+            List<(float, (Transform, Vector3, Quaternion, Vector3)[])> list = tape;
+            if (list == null || list.Count <= 0)
+            {
+                return -1f;
+            }
+            return tape[0].t;
+        }
+        set
+        {
+        }
+    }
+
+    public float recorderStopTime
+    {
+        get
+        {
+            List<(float, (Transform, Vector3, Quaternion, Vector3)[])> list = tape;
+            if (list == null || list.Count <= 0)
+            {
+                return -1f;
+            }
+            List<(float t, (Transform t, Vector3 p, Quaternion r, Vector3 s)[] pose)> list2 = tape;
+            return list2[list2.Count - 1].t;
+        }
+        set
+        {
+        }
+    }
+
+    public float playbackTime { get; set; }
+
+    private void Curves()
+    {
+        foreach (var (key, f) in sums)
+        {
+            if (vals.TryGetValue(key, out var value) && value.type == AnimatorControllerParameterType.Float)
+            {
+                value.f = f;
+            }
+        }
+    }
+
+    public void InterruptMatchTarget(bool complete = true)
+    {
+        match = null;
+    }
+
+    public void MatchTarget(Vector3 p, Quaternion r, AvatarTarget part, MatchTargetWeightMask w, float startNormalizedTime, float targetNormalizedTime = 1f, bool completeMatch = true)
+    {
+        if (!match.HasValue)
+        {
+            match = (p, r, part, w, startNormalizedTime, targetNormalizedTime);
+        }
+    }
+
+    private void Match(float dt)
+    {
+        (Vector3, Quaternion, AvatarTarget, MatchTargetWeightMask, float, float)? tuple = match;
+        if (!tuple.HasValue)
+        {
+            return;
+        }
+        (Vector3, Quaternion, AvatarTarget, MatchTargetWeightMask, float, float) valueOrDefault = tuple.GetValueOrDefault();
+        AnimatorStateInfo currentAnimatorStateInfo = GetCurrentAnimatorStateInfo(0);
+        float num = currentAnimatorStateInfo.normalizedTime;
+        if (num > 1f && valueOrDefault.Item6 <= 1f)
+        {
+            num -= MathF.Floor(num);
+        }
+        if (num < valueOrDefault.Item5)
+        {
+            return;
+        }
+        float num2 = dt * Rate(runs[0].now.s) / Mathf.Max(1E-05f, currentAnimatorStateInfo.length);
+        float num3 = valueOrDefault.Item6 - num;
+        Vector3 position;
+        Quaternion rotation;
+        if (valueOrDefault.Item3 == AvatarTarget.Root)
+        {
+            position = base.transform.position;
+            rotation = base.transform.rotation;
+        }
+        else
+        {
+            Transform transform = ((valueOrDefault.Item3 != AvatarTarget.Body) ? End(valueOrDefault.Item3 switch
+            {
+                AvatarTarget.LeftFoot => AvatarIKGoal.LeftFoot, 
+                AvatarTarget.RightFoot => AvatarIKGoal.RightFoot, 
+                AvatarTarget.LeftHand => AvatarIKGoal.LeftHand, 
+                _ => AvatarIKGoal.RightHand, 
+            }) : GetBoneTransform(HumanBodyBones.Hips));
+            Transform transform2 = transform;
+            if (transform2 == null)
+            {
+                match = null;
+                return;
+            }
+            position = transform2.position;
+            rotation = transform2.rotation;
+        }
+        float num4 = ((num3 <= num2) ? 1f : (num2 / num3));
+        if (valueOrDefault.Item4.rotationWeight > 0f)
+        {
+            float num5 = Mathf.DeltaAngle(0f, (valueOrDefault.Item2 * Quaternion.Inverse(rotation)).eulerAngles.y);
+            base.transform.rotation = Quaternion.Euler(0f, num5 * num4 * valueOrDefault.Item4.rotationWeight, 0f) * base.transform.rotation;
+        }
+        base.transform.position += Vector3.Scale(valueOrDefault.Item1 - position, valueOrDefault.Item4.positionXYZWeight) * num4;
+        if (num3 <= num2)
+        {
+            match = null;
+        }
+    }
+
+    private void Stretch(Transform a, Transform b, Transform c, Vector3 to, float most)
+    {
+        if (most <= 0f)
+        {
+            return;
+        }
+        float num = (b.position - a.position).magnitude + (c.position - b.position).magnitude;
+        float magnitude = (to - a.position).magnitude;
+        if (!(magnitude <= num) && !(num < 1E-06f))
+        {
+            float num2 = Mathf.Min(magnitude / num + 0.001f, 1f + most);
+            Transform[] array = new Transform[2] { b, c };
+            foreach (Transform transform in array)
+            {
+                pulled.TryAdd(transform, transform.localPosition);
+                transform.localPosition *= num2;
+            }
+        }
+    }
+
+    public AnimatorControllerParameter GetParameter(int i)
+    {
+        return G.parameters[i];
+    }
+
+    public Vector3 GetIKHintPosition(AvatarIKHint g)
+    {
+        return goals[(int)g].hint;
+    }
+
+    public float GetIKHintPositionWeight(AvatarIKHint g)
+    {
+        return goals[(int)g].wh;
+    }
+
+    public float GetIKPositionWeight(AvatarIKGoal g)
+    {
+        return goals[(int)g].wp;
+    }
+
+    public float GetIKRotationWeight(AvatarIKGoal g)
+    {
+        return goals[(int)g].wr;
+    }
+
+    public bool IsParameterControlledByCurve(string n)
+    {
+        if (G != null)
+        {
+            return runs.Any((Run r) => r.now != null && Any(r.now, n));
+        }
+        return false;
+    }
+
+    private bool Any(Play_ p, string n)
+    {
+        List<Leaf> list = new List<Leaf>();
+        Leaves(p.s, list);
+        return list.Any((Leaf l) => l.c.curves.Any((ClipCurve c) => c.name == n));
+    }
+
+    public bool IsParameterControlledByCurve(int h)
+    {
+        return IsParameterControlledByCurve(N(h));
+    }
+
+    public AnimatorClipInfo[] GetNextAnimatorClipInfo(int l)
+    {
+        if (l >= runs.Length || runs[l].next == null)
+        {
+            return Array.Empty<AnimatorClipInfo>();
+        }
+        Play_ now = runs[l].now;
+        runs[l].now = runs[l].next;
+        try
+        {
+            return GetCurrentAnimatorClipInfo(l);
+        }
+        finally
+        {
+            runs[l].now = now;
+        }
+    }
+
+    public void PlayInFixedTime(string n, int layer = -1, float seconds = float.NegativeInfinity)
+    {
+        if (float.IsNegativeInfinity(seconds))
+        {
+            Play(n, layer);
+            return;
+        }
+        if (!begun)
+        {
+            Begin();
+        }
+        for (int i = ((layer >= 0) ? layer : 0); i < runs.Length; i++)
+        {
+            AnimatorState item = FindState(i, n).s;
+            if (item != null)
+            {
+                Play(n, i, 0f);
+                Play(n, i, seconds / Mathf.Max(0.0001f, Length(item)));
+                return;
+            }
+            if (layer >= 0)
+            {
+                break;
+            }
+        }
+        Play(n, layer);
+    }
+
+    public void PlayInFixedTime(int h, int layer = -1, float seconds = float.NegativeInfinity)
+    {
+        PlayInFixedTime(N(h) ?? "", layer, seconds);
+    }
+
+    private Quaternion Rest(Transform h)
+    {
+        if (!stood.TryGetValue(h, out var value))
+        {
+            value = (stood[h] = pose?.RestTurn(h) ?? Quaternion.identity);
+        }
+        return value;
+    }
+
+    public void SetBoneLocalRotation(HumanBodyBones b, Quaternion r)
+    {
+        Transform boneTransform = GetBoneTransform(b);
+        if ((object)boneTransform != null)
+        {
+            boneTransform.localRotation = r;
+        }
+    }
+
+    public void ApplyBuiltinRootMotion()
+    {
+        transform.position += deltaPosition;
+        transform.rotation *= deltaRotation;
+    }
+
+    public void SetTarget(AvatarTarget t, float normalizedTime)
+    {
+        aim = t;
+        aimAt = normalizedTime;
+        HumanBodyBones? humanBodyBones = t switch
+        {
+            AvatarTarget.LeftFoot => (HumanBodyBones?)HumanBodyBones.LeftFoot, 
+            AvatarTarget.RightFoot => HumanBodyBones.RightFoot, 
+            AvatarTarget.LeftHand => HumanBodyBones.LeftHand, 
+            AvatarTarget.RightHand => HumanBodyBones.RightHand, 
+            AvatarTarget.Body => HumanBodyBones.Hips, 
+            _ => null, 
+        };
+        Transform boneTransform;
+        if (humanBodyBones.HasValue)
+        {
+            HumanBodyBones valueOrDefault = humanBodyBones.GetValueOrDefault();
+            boneTransform = GetBoneTransform(valueOrDefault);
+        }
+        else
+        {
+            boneTransform = base.transform;
+        }
+        Transform transform = boneTransform;
+        if (!(transform == null))
+        {
+            targetPosition = transform.position;
+            targetRotation = transform.rotation;
+        }
+    }
+
+    private float Sole(HumanBodyBones b)
+    {
+        Transform boneTransform = GetBoneTransform(b);
+        if ((object)boneTransform == null)
+        {
+            return 0f;
+        }
+        return Mathf.Max(0f, (pose?.RestHeight(boneTransform)).GetValueOrDefault());
+    }
+
+    public void WriteDefaultValues()
+    {
+        pose?.Rest();
+        pose?.Write();
+    }
+
+    public void StartRecording(int frames = 0)
+    {
+        tape = new List<(float, (Transform, Vector3, Quaternion, Vector3)[])>();
+        most = frames;
+        tapeT = 0f;
+        recorderMode = AnimatorRecorderMode.Record;
+    }
+
+    public void StopRecording()
+    {
+        if (recorderMode == AnimatorRecorderMode.Record)
+        {
+            recorderMode = AnimatorRecorderMode.Offline;
+        }
+    }
+
+    public void StartPlayback()
+    {
+        List<(float, (Transform, Vector3, Quaternion, Vector3)[])> list = tape;
+        if (list == null || list.Count <= 0)
+        {
+            throw new InvalidOperationException("Nothing was recorded");
+        }
+        recorderMode = AnimatorRecorderMode.Playback;
+        playbackTime = recorderStartTime;
+    }
+
+    public void StopPlayback()
+    {
+        if (recorderMode == AnimatorRecorderMode.Playback)
+        {
+            recorderMode = AnimatorRecorderMode.Offline;
+        }
+    }
+
+    private bool Taped(float dt)
+    {
+        if (recorderMode != AnimatorRecorderMode.Playback)
+        {
+            return false;
+        }
+        int num = tape.FindIndex(((float t, (Transform t, Vector3 p, Quaternion r, Vector3 s)[] pose) x) => x.t >= playbackTime);
+        if (num < 0)
+        {
+            num = tape.Count - 1;
+        }
+        (float, (Transform, Vector3, Quaternion, Vector3)[]) tuple = tape[num];
+        (float, (Transform, Vector3, Quaternion, Vector3)[]) tuple2 = tape[Math.Max(0, num - 1)];
+        float t = ((tuple.Item1 > tuple2.Item1) ? Mathf.Clamp01((playbackTime - tuple2.Item1) / (tuple.Item1 - tuple2.Item1)) : 1f);
+        for (int num2 = 0; num2 < tuple.Item2.Length; num2++)
+        {
+            var (transform, b, b2, b3) = tuple.Item2[num2];
+            if (!transform.destroyed)
+            {
+                (Transform, Vector3, Quaternion, Vector3) tuple4 = tuple2.Item2[num2];
+                transform.localPosition = Vector3.Lerp(tuple4.Item2, b, t);
+                transform.localRotation = Quaternion.Slerp(tuple4.Item3, b2, t);
+                transform.localScale = Vector3.Lerp(tuple4.Item4, b3, t);
+            }
+        }
+        return true;
+    }
+
+    private void Tape(float dt)
+    {
+        if (recorderMode == AnimatorRecorderMode.Record)
+        {
+            tapeT += dt;
+            tape.Add((tapeT, (from t in GetComponentsInChildren<Transform>()
+                select (t: t, localPosition: t.localPosition, localRotation: t.localRotation, localScale: t.localScale)).ToArray()));
+            if (most > 0 && tape.Count > most)
+            {
+                tape.RemoveAt(0);
+            }
+        }
+    }
 }
 public enum PlayMode { StopSameLayer = 0, StopAll = 4 } public enum QueueMode { CompleteOthers, PlayNow }
 public sealed class AnimationState { public AnimationClip clip { get; internal set; } public string name { get; internal set; } public float time { get; set; } public float speed { get; set; } = 1; public float weight { get; set; } public bool enabled { get; set; } public WrapMode wrapMode { get; set; } public int layer { get; set; } public float length => clip.length; public float normalizedTime { get => time / Mathf.Max(1e-5f, length); set => time = value * length; } internal float goal, fade; internal float prev; }

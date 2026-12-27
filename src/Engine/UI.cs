@@ -1,4 +1,4 @@
-using Star3D.EventSystems; using Star3D.Events;
+using Star3D.EventSystems; using Star3D.Events; using System; using System.Collections.Generic;
 namespace Star3D {
     public struct UIVertex { public Vector3 position, normal; public Vector4 tangent; public Color32 color; /// x and y say where in the picture; z is 0 for pictures and more for letters; w is the page of letters.
         public Vector4 uv0; public Vector4 uv1, uv2, uv3; public static UIVertex simpleVert => new() { color = new(255, 255, 255, 255), normal = Vector3.back }; }
@@ -84,6 +84,58 @@ public class Outline : Shadow { private protected override void Make(VertexHelpe
     protected internal virtual void Handle() { var c = GetComponent<Canvas>(); if (!isActiveAndEnabled || c == null) { if (c != null) c.scaleFactor = 1; return; } c.referencePixelsPerUnit = referencePixelsPerUnit; if (c.renderMode == RenderMode.WorldSpace) { c.scaleFactor = 1; return; } var s = c.pixelRect.size; var r = referenceResolution; c.scaleFactor = uiScaleMode switch { ScaleMode.ScaleWithScreenSize => screenMatchMode switch { ScreenMatchMode.Expand => Math.Min(s.x / r.x, s.y / r.y), ScreenMatchMode.Shrink => Math.Max(s.x / r.x, s.y / r.y), _ => MathF.Pow(2, Mathf.Lerp(MathF.Log2(Math.Max(1, s.x) / Math.Max(1, r.x)), MathF.Log2(Math.Max(1, s.y) / Math.Max(1, r.y)), matchWidthOrHeight)) }, ScaleMode.ConstantPhysicalSize => (Screen.dpi > 0 ? Screen.dpi : fallbackScreenDPI) / physicalUnit switch { Unit.Centimeters => 2.54f, Unit.Millimeters => 25.4f, Unit.Inches => 1, Unit.Picas => 6, _ => 72 }, _ => scaleFactor }; } }
 /// The plain shapes new controls start with.
 public static class Skin { static readonly Dictionary<string, Sprite> made = new(); public static readonly string[] Names = ["UISprite", "Background", "InputFieldBackground", "Knob", "Checkmark", "DropdownArrow", "UIMask"];
-    public static Sprite Get(string n) { if (made.TryGetValue(n, out var s) && s != null) return s; if (Array.IndexOf(Names, n) < 0) return null; const int N = 64; bool nine = n is "UISprite" or "Background" or "InputFieldBackground" or "UIMask"; var t = new Texture2D(N, N) { name = n, wrapMode = TextureWrapMode.Clamp }; for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { float px = x + .5f - N / 2, py = y + .5f - N / 2, d = n switch { "Knob" => MathF.Sqrt(px * px + py * py) - 30, "Checkmark" => Math.Min(Line(px, py, -19, -1, -6, -14), Line(px, py, -6, -14, 20, 15)) - 4.5f, "DropdownArrow" => Math.Min(Line(px, py, -16, 8, 0, -8), Line(px, py, 0, -8, 16, 8)) - 4, _ => Round(px, py, 31, n == "Background" ? 14 : 12) }; float a = Mathf.Clamp01(.5f - d); float v = n == "InputFieldBackground" && d > -4 ? .72f : 1; t.SetPixel(x, y, new(v, v, v, a)); } t.Apply(); s = Sprite.Create(t, new(0, 0, N, N), new(.5f, .5f), 200, 0, 1, nine ? new(20, 20, 20, 20) : default); s.name = n; s.guid = "builtin/UI/" + n; return made[n] = s; }
+    public static Sprite Get(string n)
+{
+    if (made.TryGetValue(n, out var value) && value != null)
+    {
+        return value;
+    }
+    if (Array.IndexOf(Names, n) < 0)
+    {
+        return null;
+    }
+    bool flag;
+    switch (n)
+    {
+    case "UISprite":
+    case "Background":
+    case "InputFieldBackground":
+    case "UIMask":
+        flag = true;
+        break;
+    default:
+        flag = false;
+        break;
+    }
+    bool flag2 = flag;
+    Texture2D texture2D = new Texture2D(64, 64)
+    {
+        name = n,
+        wrapMode = TextureWrapMode.Clamp
+    };
+    for (int i = 0; i < 64; i++)
+    {
+        for (int j = 0; j < 64; j++)
+        {
+            float num = (float)j + 0.5f - 32f;
+            float num2 = (float)i + 0.5f - 32f;
+            float num3 = n switch
+            {
+                "Knob" => MathF.Sqrt(num * num + num2 * num2) - 30f, 
+                "Checkmark" => Math.Min(Line(num, num2, -19f, -1f, -6f, -14f), Line(num, num2, -6f, -14f, 20f, 15f)) - 4.5f, 
+                "DropdownArrow" => Math.Min(Line(num, num2, -16f, 8f, 0f, -8f), Line(num, num2, 0f, -8f, 16f, 8f)) - 4f, 
+                _ => Round(num, num2, 31f, (n == "Background") ? 14 : 12), 
+            };
+            float a = Mathf.Clamp01(0.5f - num3);
+            float num4 = ((n == "InputFieldBackground" && num3 > -4f) ? 0.72f : 1f);
+            texture2D.SetPixel(j, i, new Color(num4, num4, num4, a));
+        }
+    }
+    texture2D.Apply();
+    value = Sprite.Create(texture2D, new Rect(0f, 0f, 64f, 64f), new Vector2(0.5f, 0.5f), 200f, 0u, SpriteMeshType.FullRect, flag2 ? new Vector4(20f, 20f, 20f, 20f) : default(Vector4));
+    value.name = n;
+    value.guid = "builtin/UI/" + n;
+    return made[n] = value;
+}
     static float Round(float x, float y, float h, float r) { float a = MathF.Abs(x) - h + r, b = MathF.Abs(y) - h + r, u = Math.Max(a, 0), v = Math.Max(b, 0); return MathF.Sqrt(u * u + v * v) + Math.Min(Math.Max(a, b), 0) - r; } static float Line(float x, float y, float ax, float ay, float bx, float by) { float dx = bx - ax, dy = by - ay, t = Mathf.Clamp01(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)); float u = x - ax - dx * t, v = y - ay - dy * t; return MathF.Sqrt(u * u + v * v); } }
 }

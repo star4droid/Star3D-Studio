@@ -1,3 +1,4 @@
+using System;
 namespace Star3D;
 [Flags] public enum DrivenTransformProperties { None = 0, AnchoredPositionX = 2, AnchoredPositionY = 4, AnchoredPositionZ = 8, Rotation = 16, ScaleX = 32, ScaleY = 64, ScaleZ = 128, AnchorMinX = 256, AnchorMinY = 512, AnchorMaxX = 1024, AnchorMaxY = 2048, SizeDeltaX = 4096, SizeDeltaY = 8192, PivotX = 16384, PivotY = 32768, AnchoredPosition = 6, AnchoredPosition3D = 14, Scale = 224, AnchorMin = 768, AnchorMax = 3072, Anchors = 3840, SizeDelta = 12288, Pivot = 49152, All = -1 }
 /// Remembers which values of which boxes a layout decides.
@@ -27,4 +28,47 @@ public static class RectTransformUtility {
     public static Vector2 WorldToScreenPoint(Camera c, Vector3 w) => c == null ? new(w.x, w.y) : (Vector2)c.WorldToScreenPoint(w);
     public static Bounds CalculateRelativeRectTransformBounds(Transform root, Transform child) { Vector3 lo = Vector3.one * float.MaxValue, hi = -lo; bool any = false; var c = new Vector3[4]; var inv = root.worldToLocalMatrix; foreach (var r in child.gameObject.GetComponentsInChildren<RectTransform>()) { r.GetWorldCorners(c); foreach (var x in c) { var q = inv.MultiplyPoint3x4(x); lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); any = true; } } var b = new Bounds(); if (any) b.SetMinMax(lo, hi); return b; } public static Bounds CalculateRelativeRectTransformBounds(Transform t) => CalculateRelativeRectTransformBounds(t, t);
     public static void FlipLayoutOnAxis(RectTransform r, int axis, bool keepPos, bool deep) { if (r == null) return; if (deep) foreach (var k in r.kids.ToArray()) if (k is RectTransform q) FlipLayoutOnAxis(q, axis, false, true); var p = r.pivot; p[axis] = 1 - p[axis]; r.pivot = p; if (keepPos) return; var a = r.anchoredPosition; a[axis] = -a[axis]; r.anchoredPosition = a; var mn = r.anchorMin; var mx = r.anchorMax; (mn[axis], mx[axis]) = (1 - mx[axis], 1 - mn[axis]); r.anchorMin = mn; r.anchorMax = mx; }
+
+    public static Vector2 PixelAdjustPoint(Vector2 p, Transform t, Canvas c)
+    {
+        Vector2 vector = t.localToWorldMatrix.MultiplyPoint3x4(p);
+        vector = new Vector2(Mathf.Round(vector.x), Mathf.Round(vector.y));
+        return t.InverseTransformPoint(new Vector3(vector.x, vector.y, t.position.z));
+    }
+
+    public static Rect PixelAdjustRect(RectTransform r, Canvas c)
+    {
+        Vector2 vector = PixelAdjustPoint(r.rect.min, r, c);
+        Vector2 vector2 = PixelAdjustPoint(r.rect.max, r, c);
+        return new Rect(vector.x, vector.y, vector2.x - vector.x, vector2.y - vector.y);
+    }
+
+    private static Vector2 Flip(Vector2 v)
+    {
+        return new Vector2(v.y, v.x);
+    }
+
+    public static void FlipLayoutAxes(RectTransform r, bool keepPositioning, bool recursive)
+    {
+        if (recursive)
+        {
+            for (int i = 0; i < r.childCount; i++)
+            {
+                if (r.GetChild(i) is RectTransform r2)
+                {
+                    FlipLayoutAxes(r2, keepPositioning: false, recursive: true);
+                }
+            }
+        }
+        r.pivot = Flip(r.pivot);
+        r.sizeDelta = Flip(r.sizeDelta);
+        if (!keepPositioning)
+        {
+            r.anchoredPosition = Flip(r.anchoredPosition);
+            Vector2 anchorMin = Flip(r.anchorMin);
+            Vector2 anchorMax = Flip(r.anchorMax);
+            r.anchorMin = anchorMin;
+            r.anchorMax = anchorMax;
+        }
+    }
 }

@@ -1,11 +1,54 @@
-using System.Collections; using System.Globalization; using System.Text.Json; using System.Text.Json.Nodes;
+using System.Collections; using System.Globalization; using System.Text.Json; using System.Text.Json.Nodes; using System; using System.Collections.Generic; using System.Linq; using System.Runtime.CompilerServices; using Star3D.Playables; using System.Text.Encodings.Web;
 namespace Star3D;
 /// A component whose script is missing or doesn't compile. Its data is kept, so nothing is lost when the script comes back.
 public sealed class MissingScript : Component { public string typeName; internal JsonNode data; internal bool on = true; }
 public static class Types {
-    static readonly Dictionary<string, Type> built = new(); static Dictionary<string, Type> user = new(); static Types() { foreach (var t in typeof(Types).Assembly.GetTypes()) if (typeof(Object).IsAssignableFrom(t)) built[t.Name] = t; }
-    public static event Action changed; public static void SetUser(IEnumerable<Type> t) { var d = new Dictionary<string, Type>(); foreach (var x in t) if (typeof(Playables.PlayableBehaviour).IsAssignableFrom(x) || typeof(Object).IsAssignableFrom(x)) d[x.FullName] = x; user = d; changed?.Invoke(); }
+    static readonly Dictionary<string, Type> built = new(); static Dictionary<string, Type> user = new(); static Types()
+{
+    built = new Dictionary<string, Type>();
+    user = new Dictionary<string, Type>();
+    Every__BackingField = Array.Empty<Type>();
+    Type[] types = typeof(Types).Assembly.GetTypes();
+    foreach (Type type in types)
+    {
+        if (typeof(Object).IsAssignableFrom(type))
+        {
+            built[type.Name] = type;
+        }
+    }
+}
+    public static event Action changed; public static void SetUser(IEnumerable<Type> t)
+{
+    Every = t.ToArray();
+    Dictionary<string, Type> dictionary = new Dictionary<string, Type>();
+    foreach (Type item in t)
+    {
+        if (typeof(PlayableBehaviour).IsAssignableFrom(item) || typeof(Object).IsAssignableFrom(item))
+        {
+            dictionary[item.FullName] = item;
+        }
+    }
+    user = dictionary;
+    changed?.Invoke();
+}
     public static Type Find(string n) => user.TryGetValue(n, out var t) || built.TryGetValue(n, out t) ? t : null; public static string NameOf(Type t) => built.TryGetValue(t.Name, out var b) && b == t ? t.Name : t.FullName; public static IEnumerable<Type> Components => built.Values.Concat(user.Values).Where(t => typeof(Component).IsAssignableFrom(t) && !t.IsAbstract); public static IEnumerable<Type> User => user.Values;
+
+    [CompilerGenerated]
+    private static Type[] Every__BackingField;
+
+    public static Type[] Every
+    {
+        [CompilerGenerated]
+        get
+        {
+            return Every__BackingField;
+        }
+        [CompilerGenerated]
+        private set
+        {
+            Every__BackingField = value;
+        }
+    }
 }
 public class Prefab : Asset { string text; public string json { get => text; set => text = value; } GameObject root; bool loading; public GameObject Root { get { if (root is null && !loading) { loading = true; try { root = Load(); } finally { loading = false; } } return root; } } protected virtual GameObject Load() { var s = new Scene(); SceneFile.Fill(s, JsonNode.Parse(json).AsObject(), this); var g = s.roots[0]; foreach (var o in s.Everything().ToArray()) o.owner = null; g.assetGuid = guid; return g; } public void Reset(string j) { json = j; root = null; } }
 /// A file of plain text or raw bytes.
@@ -19,7 +62,17 @@ public static class Json {
         if (typeof(Object).IsAssignableFrom(t)) return v is Object { } o && o != null ? refs(o) : null; if (v == null) v = Field.New(t); if (Field.Element(t) is { } e) { var a = new JsonArray(); foreach (var x in (IList)v) a.Add(Write(x, e, refs)); return a; }
         switch (v) { case float f: return N(f); case double d: return double.IsFinite(d) ? JsonValue.Create(d) : JsonValue.Create(d.ToString(CultureInfo.InvariantCulture)); case bool b: return b; case string s: return s; case Enum x: return x.ToString(); case char c: return c.ToString(); case ulong u: return u.ToString(); case Vector2 p: return A(p.x, p.y); case Vector3 p: return A(p.x, p.y, p.z); case Vector4 p: return A(p.x, p.y, p.z, p.w); case Quaternion p: return A(p.x, p.y, p.z, p.w); case Color p: return A(p.r, p.g, p.b, p.a); case Rect p: return A(p.x, p.y, p.width, p.height); case Bounds p: return A(p.center.x, p.center.y, p.center.z, p.extents.x, p.extents.y, p.extents.z); case Vector2Int p: return new JsonArray(p.x, p.y); case Vector3Int p: return new JsonArray(p.x, p.y, p.z); case LayerMask m: return m.value; }
         if (t.IsPrimitive) return Convert.ToInt64(v); return Block(v, refs); }
-    public static JsonObject Block(object v, Func<Object, JsonNode> refs) { (v as Component)?.BeforeSave(); var o = new JsonObject(); foreach (var f in Field.Of(v.GetType())) o[f.Name] = Write(f.Read(v), f.Type, refs); return o; }
+    public static JsonObject Block(object v, Func<Object, JsonNode> refs)
+{
+    (v as Component)?.BeforeSave();
+    JsonObject jsonObject = new JsonObject();
+    Field[] array = Field.Of(v.GetType());
+    foreach (Field field in array)
+    {
+        jsonObject[field.Name] = (field.ByRef ? WriteRef(field.Read(v), field.Type, refs) : Write(field.Read(v), field.Type, refs));
+    }
+    return jsonObject;
+}
     public static object Read(JsonNode n, Type t, object old, Func<JsonNode, Type, Object> refs) {
         if (typeof(Object).IsAssignableFrom(t)) return n is JsonObject ? refs(n, t) : null;
         if (Field.Element(t) is { } e) { var a = n as JsonArray ?? new(); var l = t.IsArray ? (IList)Array.CreateInstance(e, a.Count) : (IList)Activator.CreateInstance(t); for (int i = 0; i < a.Count; i++) { var x = Read(a[i], e, null, refs); if (t.IsArray) l[i] = x; else l.Add(x); } return l; }
@@ -28,9 +81,113 @@ public static class Json {
         if (t.IsPrimitive) try { return Convert.ChangeType(n is JsonValue lv && lv.TryGetValue(out long l) ? l : decimal.Parse(n?.ToString() ?? "0", CultureInfo.InvariantCulture), t, CultureInfo.InvariantCulture); } catch { return Activator.CreateInstance(t); }
         var b = old ?? Field.New(t); if (n is JsonObject o) Fill(b, o, refs); return b; }
     /// Sets the fields that are present. A value that no longer fits its field keeps the default.
-    public static void Fill(object target, JsonObject o, Func<JsonNode, Type, Object> refs) { foreach (var f in Field.Of(target.GetType())) { if (!o.TryGetPropertyValue(f.Name, out var n) && (f.OldName == null || !o.TryGetPropertyValue(f.OldName, out n))) continue; try { f.Write(target, Read(n, f.Type, Field.IsBlock(f.Type) ? f.Read(target) : null, refs)); } catch (Exception e) { Debug.LogWarning($"{target.GetType().Name}.{f.Name} was not loaded: {e.Message}"); } } (target as Component)?.AfterLoad(); }
+    public static void Fill(object target, JsonObject o, Func<JsonNode, Type, Object> refs)
+{
+    Field[] array = Field.Of(target.GetType());
+    foreach (Field field in array)
+    {
+        if (!o.TryGetPropertyValue(field.Name, out JsonNode jsonNode) && (field.OldName == null || !o.TryGetPropertyValue(field.OldName, out jsonNode)))
+        {
+            continue;
+        }
+        try
+        {
+            if (field.ByRef)
+            {
+                field.Write(target, ReadRef(jsonNode, field.Type, refs));
+            }
+            else
+            {
+                field.Write(target, Read(jsonNode, field.Type, Field.IsBlock(field.Type) ? field.Read(target) : null, refs));
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"{target.GetType().Name}.{field.Name} was not loaded: {ex.Message}");
+        }
+    }
+    (target as Component)?.AfterLoad();
+}
     public static T Read<T>(JsonNode n, T into, Func<JsonNode, Type, Object> refs) { if (n is JsonObject o) Fill(into, o, refs); return into; }
     public static bool Same(JsonNode a, JsonNode b) => JsonNode.DeepEquals(a, b); public static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, IndentSize = 1, TypeInfoResolver = JsonSerializerOptions.Default.TypeInfoResolver, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static JsonNode WriteRef(object v, Type t, Func<Object, JsonNode> refs)
+    {
+        if (v == null)
+        {
+            return null;
+        }
+        Type type = Field.Element(t);
+        if ((object)type != null)
+        {
+            JsonArray jsonArray = new JsonArray();
+            {
+                foreach (object item in (IList)v)
+                {
+                    jsonArray.Add(WriteRef(item, type, refs));
+                }
+                return jsonArray;
+            }
+        }
+        return new JsonObject
+        {
+            ["$class"] = v.GetType().FullName,
+            ["data"] = Block(v, refs)
+        };
+    }
+
+    private static object ReadRef(JsonNode n, Type t, Func<JsonNode, Type, Object> refs)
+    {
+        Type type = Field.Element(t);
+        if ((object)type != null)
+        {
+            JsonArray jsonArray = (n as JsonArray) ?? new JsonArray();
+            IList list;
+            if (!t.IsArray)
+            {
+                list = (IList)Activator.CreateInstance(t);
+            }
+            else
+            {
+                IList list2 = Array.CreateInstance(type, jsonArray.Count);
+                list = list2;
+            }
+            IList list3 = list;
+            for (int i = 0; i < jsonArray.Count; i++)
+            {
+                object value = ReadRef(jsonArray[i], type, refs);
+                if (t.IsArray)
+                {
+                    list3[i] = value;
+                }
+                else
+                {
+                    list3.Add(value);
+                }
+            }
+            return list3;
+        }
+        if (n is JsonObject jsonObject)
+        {
+            string nm = (string?)jsonObject["$class"];
+            if (nm != null)
+            {
+                Type type2 = Types.Every.FirstOrDefault((Type x) => x.FullName == nm) ?? typeof(Json).Assembly.GetType(nm);
+                if (type2 == null || !t.IsAssignableFrom(type2))
+                {
+                    Debug.LogWarning("The class " + nm + " is gone, so its value was left out");
+                    return null;
+                }
+                object obj = Activator.CreateInstance(type2, nonPublic: true);
+                if (jsonObject["data"] is JsonObject o)
+                {
+                    Fill(obj, o, refs);
+                }
+                return obj;
+            }
+        }
+        return null;
+    }
 }
 public static class SceneFile {
     static long NewId(HashSet<long> used) { long id; do id = System.Random.Shared.NextInt64(1, 1L << 50); while (!used.Add(id)); return id; }
@@ -49,10 +206,7 @@ public static class SceneFile {
     static JsonObject Head(GameObject g) { var o = new JsonObject { ["name"] = g.name }; if (!g.activeSelf) o["active"] = false; if (g.tag != "Untagged") o["tag"] = g.tag; if (g.layer != 0) o["layer"] = g.layer; if (g.isStatic) o["static"] = true; return o; }
     static IEnumerable<GameObject> Tree(GameObject g) { yield return g; foreach (var k in g.transform.kids) if (!k.gameObject.hideSaved) foreach (var x in Tree(k.gameObject)) yield return x; }
     public static string Write(Scene s) => Save(s.roots, s.render).ToJsonString(Json.Pretty); public static string WritePrefab(GameObject g) => Save([g], null).ToJsonString(Json.Pretty);
-    static JsonObject Save(IEnumerable<GameObject> roots, RenderSettings rs) {
-        var all = roots.SelectMany(Tree).ToList(); var used = new HashSet<long>(); foreach (var g in all) foreach (var o in g.parts.Cast<Object>().Prepend(g)) if (o.fileId == 0 || !used.Add(o.fileId)) o.fileId = NewId(used);
-        var list = new JsonArray(); var top = roots.ToHashSet(); void Go(GameObject g) { list.Add(g.prefabGuid != null && Assets.Get(g.prefabGuid) is Prefab p ? Instance(g, p, top.Contains(g), k => Go(k)) : Plain(g, top.Contains(g))); if (g.prefabGuid == null || Assets.Get(g.prefabGuid) is not Prefab) foreach (var k in g.transform.kids) if (!k.gameObject.hideSaved) Go(k.gameObject); } foreach (var g in roots) Go(g);
-        var d = new JsonObject { ["version"] = 1 }; if (rs != null) d["render"] = Json.Block(rs, Ref); d["objects"] = list; return d; }
+    
     static JsonObject Plain(GameObject g, bool isRoot) { var o = Head(g); o.Insert(0, "id", g.fileId); if (!isRoot) o["parent"] = g.transform.parentRaw.gameObject.fileId; o["components"] = new JsonArray(g.parts.Select(c => (JsonNode)Part(c, Ref)).ToArray()); return o; }
     /// Saves an instance as the prefab's id plus only what differs from it.
     static JsonObject Instance(GameObject root, Prefab p, bool isRoot, Action<GameObject> extra) {
@@ -79,11 +233,279 @@ public static class SceneFile {
     static void ReadHead(GameObject g, JsonObject o) { if (o["name"] is { } n) g.name = (string)n; if (o["active"] is { } a) g.ActiveRaw = (bool)a; if (o["tag"] is { } t) g.tag = (string)t; if (o["layer"] is { } l) g.layer = (int)l; if (o["static"] is { } s) g.isStatic = (bool)s; }
     static void SetOn(Component c, bool v) { if (c is Behaviour b) b.enabled = v; else if (c is Renderer r) r.enabled = v; }
     static void ReadPart(GameObject g, JsonObject o, Dictionary<long, Object> map, List<(Component, JsonObject, Dictionary<long, Object>)> todo, Dictionary<long, Object> local) { var tn = (string)o["type"]; var t = Types.Find(tn); Component c; bool on = (bool?)o["enabled"] ?? true; if (t != null && typeof(Transform).IsAssignableFrom(t)) c = g.transform; else if (t == null || !typeof(Component).IsAssignableFrom(t) || t.IsAbstract) { c = new MissingScript { typeName = tn, data = o["data"]?.DeepClone(), on = on }; g.Attach(c); } else { try { c = (Component)Activator.CreateInstance(t); } catch (Exception e) { Debug.LogException(e); return; } g.Attach(c); SetOn(c, on); } c.fileId = (long?)o["id"] ?? 0; if (c.fileId != 0) map[c.fileId] = c; if (c is not MissingScript && o["data"] is JsonObject d) todo.Add((c, d, local)); }
+
+    private static JsonObject Save(IEnumerable<GameObject> roots, SceneRender rs)
+    {
+        List<GameObject> list = roots.SelectMany(Tree).ToList();
+        HashSet<long> hashSet = new HashSet<long>();
+        foreach (GameObject item in list)
+        {
+            foreach (Object item2 in item.parts.Cast<Object>().Prepend(item))
+            {
+                if (item2.fileId == 0L || !hashSet.Add(item2.fileId))
+                {
+                    item2.fileId = NewId(hashSet);
+                }
+            }
+        }
+        JsonArray list2 = new JsonArray();
+        HashSet<GameObject> top = roots.ToHashSet();
+        foreach (GameObject root in roots)
+        {
+            Go(root);
+        }
+        JsonObject jsonObject = new JsonObject { ["version"] = 1 };
+        if (rs != null)
+        {
+            jsonObject["render"] = Json.Block(rs, Ref);
+        }
+        jsonObject["objects"] = list2;
+        return jsonObject;
+        void Go(GameObject g)
+        {
+            list2.Add((g.prefabGuid != null && Assets.Get(g.prefabGuid) is Prefab p) ? Instance(g, p, top.Contains(g), (GameObject k) =>
+            {
+                Go(k);
+            }) : Plain(g, top.Contains(g)));
+            if (g.prefabGuid == null || !(Assets.Get(g.prefabGuid) is Prefab))
+            {
+                foreach (Transform kid in g.transform.kids)
+                {
+                    if (!kid.gameObject.hideSaved)
+                    {
+                        Go(kid.gameObject);
+                    }
+                }
+            }
+        }
+    }
 }
 static class Cloner {
     static IEnumerable<GameObject> Tree(GameObject g) { yield return g; foreach (var k in g.transform.kids) if (!k.gameObject.hideSaved) foreach (var x in Tree(k.gameObject)) yield return x; }
-    internal static Object Copy(GameObject src, Scene s, out Dictionary<Object, Object> map) { var m = new Dictionary<Object, Object>(); GameObject Make(GameObject g, Transform parent) { var n = new GameObject(g.name, parent is null ? s : null, g.transform.GetType()) { tag = g.tag, layer = g.layer, isStatic = g.isStatic, prefabGuid = g.prefabGuid, prefabId = g.prefabId }; n.ActiveRaw = g.activeSelf; n.owner = s; m[g] = n; m[g.transform] = n.transform; n.transform.prefabId = g.transform.prefabId; if (parent is not null) { n.transform.parentRaw = parent; parent.kids.Add(n.transform); } foreach (var c in g.parts) if (c is not Transform) { var q = c is MissingScript ms ? new MissingScript { typeName = ms.typeName, data = ms.data?.DeepClone(), on = ms.on } : (Component)Activator.CreateInstance(c.GetType()); q.prefabId = c.prefabId; n.Attach(q); m[c] = q; if (c is Behaviour b) ((Behaviour)q).enabled = b.enabled; else if (c is Renderer r) ((Renderer)q).enabled = r.enabled; } foreach (var k in g.transform.kids) if (!k.gameObject.hideSaved) Make(k.gameObject, n.transform); return n; }
-        var root = Make(src, null); foreach (var (a, b) in m) if (a is Component ca and not MissingScript) { ca.BeforeSave(); foreach (var f in Field.Of(a.GetType())) f.Write(b, Deep(f.Read(a), f.Type, m)); ((Component)b).AfterLoad(); } foreach (var x in m.Values) if (x is Transform xt) xt.Loaded(); map = m; return root; }
-    static object Deep(object v, Type t, Dictionary<Object, Object> m) { if (v == null) return null; if (v is Object o) return m.TryGetValue(o, out var r) ? r : o; if (Field.Element(t) is { } e) { var l = (IList)v; if (t.IsArray) { var a = Array.CreateInstance(e, l.Count); for (int i = 0; i < l.Count; i++) a.SetValue(Deep(l[i], e, m), i); return a; } var n = (IList)Activator.CreateInstance(t); foreach (var x in l) n.Add(Deep(x, e, m)); return n; } if (Field.IsBlock(t)) { var b = Field.New(t); foreach (var f in Field.Of(t)) f.Write(b, Deep(f.Read(v), f.Type, m)); return b; } return v; }
-    internal static Object Clone(Object o, Vector3? p, Quaternion? r, Transform parent) { if (o == null) throw new ArgumentException("The object you want to instantiate is null."); if (o is Material mt) return new Material(mt); if (o is ScriptableObject so) { var n = (ScriptableObject)Activator.CreateInstance(so.GetType()); foreach (var f in Field.Of(so.GetType())) f.Write(n, Deep(f.Read(so), f.Type, new())); n.name = so.name + "(Clone)"; return n; } var src = o as GameObject ?? (o as Component)?.gameObject; if (src == null) return o; var g = (GameObject)Copy(src, SceneManager.current, out var map); g.name = src.name + "(Clone)"; if (Runtime.isPlaying) foreach (var x in map.Values) x.prefabId = 0; if (src.assetGuid != null && !Runtime.isPlaying) { g.prefabGuid = src.assetGuid; foreach (var (a, b) in map) { b.prefabId = a.fileId; if (b is GameObject inner && !ReferenceEquals(inner, g)) inner.prefabGuid = null; } } if (parent != null) g.transform.SetParent(parent, false); if (p != null) g.transform.position = p.Value; if (r != null) g.transform.rotation = r.Value; g.RefreshTree(); return map[o]; }
+    internal static Object Copy(GameObject src, Scene s, out Dictionary<Object, Object> map)
+{
+    Dictionary<Object, Object> m = new Dictionary<Object, Object>();
+    GameObject result = Make(src, null);
+    foreach (var (obj3, obj4) in m)
+    {
+        if (obj3 is Component component && !(component is MissingScript))
+        {
+            component.BeforeSave();
+            Field[] array = Field.Of(obj3.GetType());
+            foreach (Field field in array)
+            {
+                field.Write(obj4, field.ByRef ? DeepRef(field.Read(obj3), field.Type, m) : Deep(field.Read(obj3), field.Type, m));
+            }
+            ((Component)obj4).AfterLoad();
+        }
+    }
+    foreach (Object value in m.Values)
+    {
+        if (value is Transform transform)
+        {
+            transform.Loaded();
+        }
+    }
+    map = m;
+    return result;
+    GameObject Make(GameObject g, Transform parent)
+    {
+        GameObject gameObject = new GameObject(g.name, ((object)parent == null) ? s : null, g.transform.GetType())
+        {
+            tag = g.tag,
+            layer = g.layer,
+            isStatic = g.isStatic,
+            prefabGuid = g.prefabGuid,
+            prefabId = g.prefabId
+        };
+        gameObject.ActiveRaw = g.activeSelf;
+        gameObject.owner = s;
+        m[g] = gameObject;
+        m[g.transform] = gameObject.transform;
+        gameObject.transform.prefabId = g.transform.prefabId;
+        if ((object)parent != null)
+        {
+            gameObject.transform.parentRaw = parent;
+            parent.kids.Add(gameObject.transform);
+        }
+        foreach (Component part in g.parts)
+        {
+            if (!(part is Transform))
+            {
+                Component component2 = ((part is MissingScript missingScript) ? new MissingScript
+                {
+                    typeName = missingScript.typeName,
+                    data = missingScript.data?.DeepClone(),
+                    on = missingScript.on
+                } : ((Component)Activator.CreateInstance(part.GetType())));
+                component2.prefabId = part.prefabId;
+                gameObject.Attach(component2);
+                m[part] = component2;
+                if (part is Behaviour behaviour)
+                {
+                    ((Behaviour)component2).enabled = behaviour.enabled;
+                }
+                else if (part is Renderer renderer)
+                {
+                    ((Renderer)component2).enabled = renderer.enabled;
+                }
+            }
+        }
+        foreach (Transform kid in g.transform.kids)
+        {
+            if (!kid.gameObject.hideSaved)
+            {
+                Make(kid.gameObject, gameObject.transform);
+            }
+        }
+        return gameObject;
+    }
+}
+    private static object Deep(object v, Type t, Dictionary<Object, Object> m)
+{
+    if (v == null)
+    {
+        return null;
+    }
+    if (v is Object obj)
+    {
+        if (!m.TryGetValue(obj, out var value))
+        {
+            return obj;
+        }
+        return value;
+    }
+    Type type = Field.Element(t);
+    if ((object)type != null)
+    {
+        IList list = (IList)v;
+        if (t.IsArray)
+        {
+            Array array = Array.CreateInstance(type, list.Count);
+            for (int i = 0; i < list.Count; i++)
+            {
+                array.SetValue(Deep(list[i], type, m), i);
+            }
+            return array;
+        }
+        IList list2 = (IList)Activator.CreateInstance(t);
+        {
+            foreach (object item in list)
+            {
+                list2.Add(Deep(item, type, m));
+            }
+            return list2;
+        }
+    }
+    if (Field.IsBlock(t))
+    {
+        object obj2 = Field.New(t);
+        Field[] array2 = Field.Of(t);
+        foreach (Field field in array2)
+        {
+            field.Write(obj2, field.ByRef ? DeepRef(field.Read(v), field.Type, m) : Deep(field.Read(v), field.Type, m));
+        }
+        return obj2;
+    }
+    return v;
+}
+    internal static Object Clone(Object o, Vector3? p, Quaternion? r, Transform parent)
+{
+    if (o == null)
+    {
+        throw new ArgumentException("The object you want to instantiate is null.");
+    }
+    if (o is Material m)
+    {
+        return new Material(m);
+    }
+    if (o is ScriptableObject scriptableObject)
+    {
+        ScriptableObject scriptableObject2 = (ScriptableObject)Activator.CreateInstance(scriptableObject.GetType());
+        Field[] array = Field.Of(scriptableObject.GetType());
+        foreach (Field field in array)
+        {
+            field.Write(scriptableObject2, field.ByRef ? DeepRef(field.Read(scriptableObject), field.Type, new Dictionary<Object, Object>()) : Deep(field.Read(scriptableObject), field.Type, new Dictionary<Object, Object>()));
+        }
+        scriptableObject2.name = scriptableObject.name + "(Clone)";
+        return scriptableObject2;
+    }
+    GameObject gameObject = (o as GameObject) ?? (o as Component)?.gameObject;
+    if (gameObject == null)
+    {
+        return o;
+    }
+    GameObject gameObject2 = (GameObject)Copy(gameObject, SceneManager.current, out var map);
+    gameObject2.name = gameObject.name + "(Clone)";
+    if (Runtime.isPlaying)
+    {
+        foreach (Object value in map.Values)
+        {
+            value.prefabId = 0L;
+        }
+    }
+    if (gameObject.assetGuid != null && !Runtime.isPlaying)
+    {
+        gameObject2.prefabGuid = gameObject.assetGuid;
+        foreach (var (obj3, obj4) in map)
+        {
+            obj4.prefabId = obj3.fileId;
+            if (obj4 is GameObject gameObject3 && (object)gameObject3 != gameObject2)
+            {
+                gameObject3.prefabGuid = null;
+            }
+        }
+    }
+    if (parent != null)
+    {
+        gameObject2.transform.SetParent(parent, keepWorld: false);
+    }
+    if (p.HasValue)
+    {
+        gameObject2.transform.position = p.Value;
+    }
+    if (r.HasValue)
+    {
+        gameObject2.transform.rotation = r.Value;
+    }
+    gameObject2.RefreshTree();
+    return map[o];
+}
+
+    private static object DeepRef(object v, Type t, Dictionary<Object, Object> m)
+    {
+        if (v == null)
+        {
+            return null;
+        }
+        Type type = Field.Element(t);
+        if ((object)type != null)
+        {
+            IList list = (IList)v;
+            if (t.IsArray)
+            {
+                Array array = Array.CreateInstance(type, list.Count);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    array.SetValue(DeepRef(list[i], type, m), i);
+                }
+                return array;
+            }
+            IList list2 = (IList)Activator.CreateInstance(t);
+            {
+                foreach (object item in list)
+                {
+                    list2.Add(DeepRef(item, type, m));
+                }
+                return list2;
+            }
+        }
+        object obj = Activator.CreateInstance(v.GetType(), nonPublic: true);
+        Field[] array2 = Field.Of(v.GetType());
+        foreach (Field field in array2)
+        {
+            field.Write(obj, field.ByRef ? DeepRef(field.Read(v), field.Type, m) : Deep(field.Read(v), field.Type, m));
+        }
+        return obj;
+    }
 }

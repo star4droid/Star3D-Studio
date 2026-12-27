@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+using System.Runtime.CompilerServices; using System; using System.Collections.Generic; using System.Linq;
 namespace Star3D;
 [Flags] public enum RigidbodyConstraints { None = 0, FreezePositionX = 2, FreezePositionY = 4, FreezePositionZ = 8, FreezeRotationX = 16, FreezeRotationY = 32, FreezeRotationZ = 64, FreezePosition = 14, FreezeRotation = 112, FreezeAll = 126 }
 public enum RigidbodyInterpolation { None, Interpolate, Extrapolate }
@@ -28,35 +28,585 @@ public enum CollisionDetectionMode { Discrete, Continuous, ContinuousDynamic, Co
     public Vector3 position { get => ptr != 0 && transform.version == seen ? p1 : transform.position; set { transform.position = value; if (ptr != 0) Pull(); } } public Quaternion rotation { get => ptr != 0 && transform.version == seen ? q1 : transform.rotation; set { transform.rotation = value; if (ptr != 0) Pull(); } }
     public Vector3 linearVelocity { get { if (ptr == 0) return startV; Px.px_velocity(ptr, out var v, out _); return v; } set { if (ptr == 0) { startV = value; pendingV = true; } else Px.px_set_velocity(ptr, value); } } public Vector3 velocity { get => linearVelocity; set => linearVelocity = value; } public Vector3 angularVelocity { get { if (ptr == 0) return startW; Px.px_velocity(ptr, out _, out var v); return v; } set { if (ptr == 0) { startW = value; pendingW = true; } else Px.px_set_angular(ptr, value); } }
     public Vector3 worldCenterOfMass => position + rotation * centerOfMass; public Vector3 GetPointVelocity(Vector3 p) => linearVelocity + Vector3.Cross(angularVelocity, p - worldCenterOfMass); public Vector3 GetRelativePointVelocity(Vector3 p) => GetPointVelocity(transform.TransformPoint(p));
-    public void AddForce(Vector3 f, ForceMode mode = default) { if (ptr == 0) return; Fresh(); Px.px_force(ptr, f, (int)mode); } public void AddForce(float x, float y, float z, ForceMode mode = default) => AddForce(new Vector3(x, y, z), mode); public void AddRelativeForce(Vector3 f, ForceMode mode = default) => AddForce(rotation * f, mode); public void AddRelativeForce(float x, float y, float z, ForceMode mode = default) => AddRelativeForce(new Vector3(x, y, z), mode);
-    public void AddTorque(Vector3 f, ForceMode mode = default) { if (ptr == 0) return; Fresh(); Px.px_torque(ptr, f, (int)mode); } public void AddTorque(float x, float y, float z, ForceMode mode = default) => AddTorque(new Vector3(x, y, z), mode); public void AddRelativeTorque(Vector3 f, ForceMode mode = default) => AddTorque(rotation * f, mode); public void AddRelativeTorque(float x, float y, float z, ForceMode mode = default) => AddRelativeTorque(new Vector3(x, y, z), mode);
+    public void AddForce(Vector3 f, ForceMode mode = ForceMode.Force)
+{
+    if (ptr != 0)
+    {
+        Pushed(f, mode, turn: false);
+        Fresh();
+        Px.px_force(ptr, in f, (int)mode);
+    }
+} public void AddForce(float x, float y, float z, ForceMode mode = default) => AddForce(new Vector3(x, y, z), mode); public void AddRelativeForce(Vector3 f, ForceMode mode = default) => AddForce(rotation * f, mode); public void AddRelativeForce(float x, float y, float z, ForceMode mode = default) => AddRelativeForce(new Vector3(x, y, z), mode);
+    public void AddTorque(Vector3 f, ForceMode mode = ForceMode.Force)
+{
+    if (ptr != 0)
+    {
+        Pushed(f, mode, turn: true);
+        Fresh();
+        Px.px_torque(ptr, in f, (int)mode);
+    }
+} public void AddTorque(float x, float y, float z, ForceMode mode = default) => AddTorque(new Vector3(x, y, z), mode); public void AddRelativeTorque(Vector3 f, ForceMode mode = default) => AddTorque(rotation * f, mode); public void AddRelativeTorque(float x, float y, float z, ForceMode mode = default) => AddRelativeTorque(new Vector3(x, y, z), mode);
     public void AddForceAtPosition(Vector3 f, Vector3 p, ForceMode mode = default) { if (ptr == 0) return; Fresh(); Px.px_force_at(ptr, f, p, (int)mode); }
     public void AddExplosionForce(float force, Vector3 at, float radius, float up = 0, ForceMode mode = default) { if (ptr == 0 || kin) return; var c = at; c.y -= up; var near = ClosestPointOnBounds(at); float far = (near - at).magnitude; if (radius > 0 && far > radius) return; var d = near - c; if (d.sqrMagnitude < 1e-10f) d = worldCenterOfMass - c; if (d.sqrMagnitude < 1e-10f) d = Vector3.up; AddForceAtPosition(d.normalized * force * (radius > 0 ? 1 - Mathf.Clamp01(far / radius) : 1), near, mode); }
     public void MovePosition(Vector3 p) { if (kin && ptr != 0) target = (p, target?.q ?? rotation); else position = p; } public void MoveRotation(Quaternion q) { if (kin && ptr != 0) target = (target?.p ?? position, q); else rotation = q; } public void Move(Vector3 p, Quaternion q) { MovePosition(p); MoveRotation(q); }
     public void Sleep() { if (ptr != 0) Px.px_sleep(ptr, 1); } public void WakeUp() { if (ptr != 0) Px.px_sleep(ptr, 0); } public bool IsSleeping() => ptr != 0 && Px.px_sleeping(ptr) == 1;
     public Vector3 ClosestPointOnBounds(Vector3 p) { if (cols.Count == 0) return position; var best = p; float d = float.MaxValue; foreach (var c in cols) { var q = c.ClosestPointOnBounds(p); float e = (q - p).sqrMagnitude; if (e < d) { d = e; best = q; } } return best; }
     public unsafe bool SweepTest(Vector3 dir, out RaycastHit hit, float dist = Mathf.Infinity, QueryTriggerInteraction q = default) { hit = default; bool any = false; if (ptr == 0) return false; foreach (var c in cols) { if (c.isTrigger || c.Form(out int kind, out var size, out _, out var lp, out var lr) == false || kind > 2) continue; Px.Hit h; if (Px.px_sweep(kind, size, position + rotation * lp, rotation * lr, dir.normalized, dist, uint.MaxValue, q == QueryTriggerInteraction.Collide || q == 0 && Physics.queriesHitTriggers ? 1 : 0, &h, 1, ptr) == 1 && (!any || h.d < hit.distance)) { hit = new(h); any = true; } } return any; }
+
+    private LayerMask exL;
+
+    private LayerMask inL;
+
+    private Vector3 sumF;
+
+    private Vector3 sumT;
+
+    private int sumAt = -1;
+
+    private float maxV = 1E+16f;
+
+    internal static readonly List<Rigidbody> limited = new List<Rigidbody>();
+
+    [Header("Layer Overrides")]
+    [Show]
+    [Tooltip("Meets these layers even where the collision table says no")]
+    public LayerMask includeLayers
+    {
+        get
+        {
+            return inL;
+        }
+        set
+        {
+            inL = value;
+            foreach (Collider col in cols)
+            {
+                col.Refilter();
+            }
+        }
+    }
+
+    [Show]
+    [Tooltip("Passes through these layers")]
+    public LayerMask excludeLayers
+    {
+        get
+        {
+            return exL;
+        }
+        set
+        {
+            exL = value;
+            foreach (Collider col in cols)
+            {
+                col.Refilter();
+            }
+        }
+    }
+
+    public bool automaticInertiaTensor
+    {
+        get
+        {
+            return autoIn;
+        }
+        set
+        {
+            autoIn = value;
+            M();
+        }
+    }
+
+    public float maxLinearVelocity
+    {
+        get
+        {
+            return maxV;
+        }
+        set
+        {
+            maxV = Mathf.Max(0f, value);
+            if (maxV < 1E+15f)
+            {
+                if (!limited.Contains(this))
+                {
+                    limited.Add(this);
+                }
+            }
+            else
+            {
+                limited.Remove(this);
+            }
+        }
+    }
+
+    private void Pushed(Vector3 f, ForceMode k, bool turn)
+    {
+        if (k == ForceMode.Force || k == ForceMode.Acceleration)
+        {
+            if (sumAt != World.steps)
+            {
+                sumAt = World.steps;
+                sumF = (sumT = default);
+            }
+            if (k == ForceMode.Acceleration && !turn)
+            {
+                f *= mass;
+            }
+            if (turn)
+            {
+                sumT += f;
+            }
+            else
+            {
+                sumF += f;
+            }
+        }
+    }
+
+    public Vector3 GetAccumulatedForce(float step = 0f)
+    {
+        if (sumAt != World.steps)
+        {
+            return default;
+        }
+        return sumF;
+    }
+
+    public Vector3 GetAccumulatedTorque(float step = 0f)
+    {
+        if (sumAt != World.steps)
+        {
+            return default;
+        }
+        return sumT;
+    }
+
+    internal static void Limit()
+    {
+        for (int num = limited.Count - 1; num >= 0; num--)
+        {
+            Rigidbody rigidbody = limited[num];
+            if (rigidbody.destroyed)
+            {
+                limited.RemoveAt(num);
+            }
+            else if (rigidbody.ptr != 0 && !rigidbody.kin)
+            {
+                Vector3 vector = rigidbody.linearVelocity;
+                if (vector.sqrMagnitude > rigidbody.maxV * rigidbody.maxV)
+                {
+                    rigidbody.linearVelocity = vector.normalized * rigidbody.maxV;
+                }
+            }
+        }
+    }
+
+    public RaycastHit[] SweepTestAll(Vector3 d, float distance = float.PositiveInfinity, QueryTriggerInteraction q = QueryTriggerInteraction.UseGlobal)
+    {
+        List<RaycastHit> list = new List<RaycastHit>();
+        foreach (Collider col in cols)
+        {
+            if (!col.isTrigger)
+            {
+                Bounds bounds = col.bounds;
+                RaycastHit[] array;
+                if (col is SphereCollider)
+                {
+                    array = Physics.SphereCastAll(bounds.center, bounds.extents.x, d, distance, -1, q);
+                }
+                else if (col is CapsuleCollider k)
+                {
+                    array = Caps(k, d, distance, q);
+                }
+                else
+                {
+                    array = ((!(col is BoxCollider boxCollider)) ? Physics.BoxCastAll(bounds.center, bounds.extents, d, Quaternion.identity, distance, -1, q) : Physics.BoxCastAll(boxCollider.transform.TransformPoint(boxCollider.center), Vector3.Scale(boxCollider.size, boxCollider.transform.lossyScale) / 2f, d, boxCollider.transform.rotation, distance, -1, q));
+                }
+                IEnumerable<RaycastHit> source = array;
+                list.AddRange(source.Where((RaycastHit x) => (object)x.rigidbody != this));
+            }
+        }
+        return (from h in list
+            group h by h.collider into g
+            select g.MinBy((RaycastHit h) => h.distance) into h
+            orderby h.distance
+            select h).ToArray();
+    }
+
+    private static RaycastHit[] Caps(CapsuleCollider k, Vector3 d, float dist, QueryTriggerInteraction q)
+    {
+        Vector3 lossyScale = k.transform.lossyScale;
+        Vector3 vector;
+        if (k.direction != 0)
+        {
+            vector = ((k.direction == 1) ? Vector3.up : Vector3.forward);
+        }
+        else
+        {
+            vector = Vector3.right;
+        }
+        float height = k.height;
+        float x;
+        if (k.direction != 0)
+        {
+            x = ((k.direction == 1) ? lossyScale.y : lossyScale.z);
+        }
+        else
+        {
+            x = lossyScale.x;
+        }
+        float num = height * MathF.Abs(x);
+        float num2 = k.radius * Mathf.Max(MathF.Abs((k.direction == 0) ? lossyScale.y : lossyScale.x), MathF.Abs((k.direction == 2) ? lossyScale.y : lossyScale.z));
+        Vector3 vector2 = k.transform.TransformPoint(k.center);
+        Vector3 vector3 = k.transform.rotation * vector * Mathf.Max(0f, num / 2f - num2);
+        return Physics.CapsuleCastAll(vector2 - vector3, vector2 + vector3, num2, d, dist, -1, q);
+    }
 }
 /// A shape the simulation sees. Colliders under a Rigidbody join it; the others stand still.
 public abstract class Collider : Behaviour {
     internal nint shape, own; Rigidbody body; int seen = -1; Vector3 lp, sz; Quaternion lr; internal bool pairs; bool trig; PhysicsMaterial mat; float offset = -1; int bits = -1, lay = -1; nint matPtr;
     [Show] public bool isTrigger { get => trig; set { if (trig == value) return; trig = value; if (shape != 0) Reattach(); } } [Show] public PhysicsMaterial sharedMaterial { get => mat; set { mat = value; Refilter(); } } public PhysicsMaterial material { get { if (mat == null || mat.guid != null) mat = mat == null ? new() : new(mat.name) { dynamicFriction = mat.dynamicFriction, staticFriction = mat.staticFriction, bounciness = mat.bounciness, frictionCombine = mat.frictionCombine, bounceCombine = mat.bounceCombine }; return mat; } set => sharedMaterial = value; } public float contactOffset { get => offset < 0 ? Physics.defaultContactOffset : offset; set { offset = value; Refilter(); } }
     public Rigidbody attachedRigidbody => World.open && shape != 0 ? body : FindBody(); internal Rigidbody attachedNow => body; internal bool ptrGone => shape == 0;
-    internal Rigidbody FindBody() { for (var t = transform; t is not null; t = t.parentRaw) foreach (var c in t.gameObject.parts) if (c is Rigidbody r && !r.destroyed) return r; return null; }
+    internal Rigidbody FindBody()
+{
+    Transform parentRaw = transform;
+    while ((object)parentRaw != null)
+    {
+        foreach (Component part in parentRaw.gameObject.parts)
+        {
+            if (part is Rigidbody { destroyed: false } rigidbody)
+            {
+                return rigidbody;
+            }
+            if (part is ArticulationBody articulationBody && !part.destroyed && articulationBody.enabled)
+            {
+                return null;
+            }
+        }
+        parentRaw = parentRaw.parentRaw;
+    }
+    return null;
+}
     /// Shape of this collider, placed in its body's space: kind, size, mesh, position, rotation. False when there is nothing to build.
     internal abstract bool Form(out int kind, out Vector3 size, out nint mesh, out Vector3 p, out Quaternion q);
-    internal nint Actor => body is { } b && b.ptr != 0 ? b.ptr : own;
-    protected void Rel(Vector3 center, out Vector3 p, out Quaternion q) { var t = transform; var w = t.TransformPoint(center); if (body is { } b && b.ptr != 0) { if (ReferenceEquals(b.transform, t)) { p = Vector3.Scale(center, t.lossyScale); q = Quaternion.identity; return; } var i = Quaternion.Inverse(b.transform.rotation); p = i * (w - b.transform.position); q = i * t.rotation; } else { p = Quaternion.Inverse(t.rotation) * (w - t.position); q = Quaternion.identity; } }
+    internal nint Actor
+{
+    get
+    {
+        Rigidbody rigidbody = body;
+        if ((object)rigidbody == null || rigidbody.ptr == 0)
+        {
+            ArticulationBody articulationBody = art;
+            if ((object)articulationBody == null || articulationBody.ptr == 0)
+            {
+                return own;
+            }
+            return articulationBody.ptr;
+        }
+        return rigidbody.ptr;
+    }
+}
+    protected void Rel(Vector3 center, out Vector3 p, out Quaternion q)
+{
+    Transform transform = base.transform;
+    Vector3 vector = transform.TransformPoint(center);
+    Transform transform2 = Base;
+    if ((object)transform2 != null)
+    {
+        if ((object)transform2 == transform)
+        {
+            p = Vector3.Scale(center, transform.lossyScale);
+            q = Quaternion.identity;
+        }
+        else
+        {
+            Quaternion quaternion = Quaternion.Inverse(transform2.rotation);
+            p = quaternion * (vector - transform2.position);
+            q = quaternion * transform.rotation;
+        }
+    }
+    else
+    {
+        p = Quaternion.Inverse(transform.rotation) * (vector - transform.position);
+        q = Quaternion.identity;
+    }
+}
     protected Vector3 Scale { get { var s = transform.lossyScale; return new(MathF.Abs(s.x), MathF.Abs(s.y), MathF.Abs(s.z)); } }
-    bool Wants => World.Listens(gameObject) || body is { } b && World.Listens(b.gameObject);
+    private bool Wants
+{
+    get
+    {
+        if (!World.Listens(gameObject))
+        {
+            Rigidbody rigidbody = body;
+            if ((object)rigidbody == null || !World.Listens(rigidbody.gameObject))
+            {
+                ArticulationBody articulationBody = art;
+                if ((object)articulationBody != null)
+                {
+                    return World.Listens(articulationBody.gameObject);
+                }
+                return false;
+            }
+        }
+        return true;
+    }
+}
     int Bits => (trig ? 1 : 0) | (Wants ? 2 : 0) | (body is { collisionDetectionMode: CollisionDetectionMode.Continuous or CollisionDetectionMode.ContinuousDynamic } ? 4 : 0) | (pairs ? 8 : 0) | (body is { detectCollisions: false } ? 16 : 0);
-    internal override void Enter() { if (!World.open || shape != 0) return; body = FindBody(); if (body is { } b && b.ptr == 0) { if (b.entered) b.Enter(); if (shape != 0) return; if (b.ptr == 0) body = null; } if (body == null) own = Px.px_actor(0, transform.position, transform.rotation, 0); if (!Form(out int k, out sz, out var mesh, out lp, out lr)) { if (own != 0) { Px.px_release(own); own = 0; } World.Add(this); return; } bits = Bits; lay = gameObject.layer; matPtr = (mat ?? PhysicsMaterial.Plain).Ptr; if (k == 4 && body is { isKinematic: false } && !trig) { Debug.LogError($"'{name}': a Mesh Collider on a moving Rigidbody has to be Convex, or the Rigidbody has to be Kinematic", this); if (own != 0) { Px.px_release(own); own = 0; } World.Add(this); return; } shape = Px.px_shape(Actor, k, sz, mesh, lp, lr, matPtr, bits, lay, contactOffset, (ulong)GetInstanceID()); seen = transform.version; World.Add(this); if (body != null) { body.cols.Add(this); body.ShapesChanged(); } if (shape == 0) { int z = -1; Debug.LogWarning($"'{name}': the collider's shape could not be built. " + World.Trouble(ref z), this); } }
-    internal override void Leave() { var b = body; Drop(); if (b != null) { b.cols.Remove(this); b.ShapesChanged(); if (b.ptr != 0) b.WakeUp(); } body = null; }
-    internal virtual void Drop() { if (World.open) { if (shape != 0 && Actor != 0) Px.px_shape_free(Actor, shape); if (own != 0) Px.px_release(own); World.Gone(this); } shape = own = 0; if (!World.open) body = null; } internal void Reattach() { if (!World.open || !entered) return; Leave(); Enter(); } internal override void Changed() { if (World.open && entered) Reshape(true); }
+    internal override void Enter()
+{
+    if (!World.open || shape != 0)
+    {
+        return;
+    }
+    body = FindBody();
+    Rigidbody rigidbody = body;
+    if ((object)rigidbody != null && rigidbody.ptr == 0)
+    {
+        if (rigidbody.entered)
+        {
+            rigidbody.Enter();
+        }
+        if (shape != 0)
+        {
+            return;
+        }
+        if (rigidbody.ptr == 0)
+        {
+            body = null;
+        }
+    }
+    art = (((object)body == null) ? FindArt() : null);
+    ArticulationBody articulationBody = art;
+    if ((object)articulationBody != null && articulationBody.ptr == 0)
+    {
+        art.Build();
+        if (shape != 0)
+        {
+            return;
+        }
+        if (art.ptr == 0)
+        {
+            art = null;
+        }
+    }
+    if (body == null && (object)art == null)
+    {
+        own = Px.px_actor(0, transform.position, transform.rotation, 0uL);
+    }
+    if (!Form(out var kind, out sz, out var mesh, out lp, out lr))
+    {
+        if (own != 0)
+        {
+            Px.px_release(own);
+            own = 0;
+        }
+        World.Add(this);
+        return;
+    }
+    bits = Bits;
+    lay = gameObject.layer;
+    matPtr = (mat ?? PhysicsMaterial.Plain).Ptr;
+    if (kind == 4)
+    {
+        Rigidbody rigidbody2 = body;
+        if ((((object)rigidbody2 != null && !rigidbody2.isKinematic) || (object)art != null) && !trig)
+        {
+            Debug.LogError("'" + name + "': a Mesh Collider on a moving Rigidbody has to be Convex, or the Rigidbody has to be Kinematic", this);
+            if (own != 0)
+            {
+                Px.px_release(own);
+                own = 0;
+            }
+            World.Add(this);
+            return;
+        }
+    }
+    shape = Px.px_shape(Actor, kind, in sz, mesh, in lp, in lr, matPtr, bits, lay, contactOffset, (ulong)GetInstanceID());
+    exS = (inS = 0u);
+    prS = 0;
+    if (shape != 0 && ((int)outL != 0 || (int)inL != 0 || ((object)body != null && ((int)body.excludeLayers != 0 || (int)body.includeLayers != 0))))
+    {
+        Refilter();
+    }
+    seen = transform.version;
+    World.Add(this);
+    if (body != null)
+    {
+        body.cols.Add(this);
+        body.ShapesChanged();
+    }
+    if ((object)art != null)
+    {
+        art.cols.Add(this);
+        art.massDirty = true;
+    }
+    if (shape == 0)
+    {
+        int num = -1;
+        Debug.LogWarning("'" + name + "': the collider's shape could not be built. " + World.Trouble(ref num), this);
+    }
+}
+    internal override void Leave()
+{
+    Rigidbody rigidbody = body;
+    ArticulationBody articulationBody = art;
+    Drop();
+    if ((object)articulationBody != null)
+    {
+        articulationBody.cols.Remove(this);
+        articulationBody.massDirty = true;
+    }
+    art = null;
+    if (rigidbody != null)
+    {
+        rigidbody.cols.Remove(this);
+        rigidbody.ShapesChanged();
+        if (rigidbody.ptr != 0)
+        {
+            rigidbody.WakeUp();
+        }
+    }
+    body = null;
+}
+    internal virtual void Drop()
+{
+    if (World.open)
+    {
+        if (shape != 0 && Actor != 0)
+        {
+            Px.px_shape_free(Actor, shape);
+        }
+        if (own != 0)
+        {
+            Px.px_release(own);
+        }
+        World.Gone(this);
+    }
+    shape = (own = 0);
+    if (!World.open)
+    {
+        body = null;
+        art = null;
+    }
+} internal void Reattach() { if (!World.open || !entered) return; Leave(); Enter(); } internal override void Changed() { if (World.open && entered) Reshape(true); }
     /// Applies a new size or centre, keeping the shape where possible.
-    internal void Reshape(bool force = false) { if (!World.open || !entered) return; if (shape == 0) { if (force) Reattach(); return; } if (!Form(out int k, out var s, out var mesh, out var p, out var q)) { Reattach(); return; } if (!force && s == sz && p == lp && Same(q, lr)) return; if (Px.px_shape_geo(shape, k, s, mesh, p, q) == 0) { Reattach(); return; } if (s != sz || force) body?.ShapesChanged(); sz = s; lp = p; lr = q; if (force) Refilter(); } static bool Same(Quaternion a, Quaternion b) => MathF.Abs(a.x - b.x) + MathF.Abs(a.y - b.y) + MathF.Abs(a.z - b.z) + MathF.Abs(a.w - b.w) < 1e-6f;
-    internal void Refilter() { if (shape == 0) return; int b = Bits, l = gameObject.layer; var m = (mat ?? PhysicsMaterial.Plain).Ptr; bool re = b != bits || l != lay || pairs; bits = b; lay = l; matPtr = m; Px.px_shape_set(shape, m, b, l, contactOffset); if (re) Px.px_refilter(Actor); }
-    internal virtual void Follow() { if (shape == 0) return; if (gameObject.layer != lay) Refilter(); if (mat != null && mat.Ptr != matPtr) Refilter(); var t = transform; if (t.version == seen) return; seen = t.version; var f = FindBody(); if (!ReferenceEquals(f, body) && (f == null || f.ptr != 0)) { Reattach(); return; } if (own != 0) Px.px_set_pose(own, t.position, t.rotation, 0); Reshape(); }
+    internal void Reshape(bool force = false)
+{
+    if (!World.open || !entered)
+    {
+        return;
+    }
+    int kind;
+    Vector3 size;
+    nint mesh;
+    Vector3 p;
+    Quaternion q;
+    if (shape == 0)
+    {
+        if (force)
+        {
+            Reattach();
+        }
+    }
+    else if (!Form(out kind, out size, out mesh, out p, out q))
+    {
+        Reattach();
+    }
+    else
+    {
+        if (!force && size == sz && p == lp && Same(q, lr))
+        {
+            return;
+        }
+        if (Px.px_shape_geo(shape, kind, in size, mesh, in p, in q) == 0)
+        {
+            Reattach();
+            return;
+        }
+        if ((size != sz) | force)
+        {
+            body?.ShapesChanged();
+            if ((object)art != null)
+            {
+                art.massDirty = true;
+            }
+        }
+        sz = size;
+        lp = p;
+        lr = q;
+        if (force)
+        {
+            Refilter();
+        }
+    }
+} static bool Same(Quaternion a, Quaternion b) => MathF.Abs(a.x - b.x) + MathF.Abs(a.y - b.y) + MathF.Abs(a.z - b.z) + MathF.Abs(a.w - b.w) < 1e-6f;
+    internal void Refilter()
+{
+    if (shape != 0)
+    {
+        int num = Bits;
+        int layer = gameObject.layer;
+        nint ptr = (mat ?? PhysicsMaterial.Plain).Ptr;
+        bool flag = num != bits || layer != lay || pairs;
+        bits = num;
+        lay = layer;
+        matPtr = ptr;
+        Px.px_shape_set(shape, ptr, num, layer, contactOffset);
+        uint num2 = (uint)((int)outL | (int)(body?.excludeLayers ?? ((LayerMask)0)));
+        uint num3 = (uint)((int)inL | (int)(body?.includeLayers ?? ((LayerMask)0)));
+        if (num2 != exS || num3 != inS || prio != prS)
+        {
+            exS = num2;
+            inS = num3;
+            prS = prio;
+            flag = true;
+            Px.px_shape_masks(shape, num2, num3, prio);
+        }
+        if (flag)
+        {
+            Px.px_refilter(Actor);
+        }
+    }
+}
+    internal virtual void Follow()
+{
+    if (shape == 0)
+    {
+        return;
+    }
+    if (gameObject.layer != lay)
+    {
+        Refilter();
+    }
+    if (mat != null && mat.Ptr != matPtr)
+    {
+        Refilter();
+    }
+    Transform transform = base.transform;
+    if (transform.version == seen)
+    {
+        return;
+    }
+    seen = transform.version;
+    Rigidbody rigidbody = FindBody();
+    if ((object)rigidbody != body && (rigidbody == null || rigidbody.ptr != 0))
+    {
+        Reattach();
+        return;
+    }
+    if ((object)body == null && (object)FindArt() != art)
+    {
+        Reattach();
+        return;
+    }
+    if (own != 0)
+    {
+        Px.px_set_pose(own, transform.position, transform.rotation, 0);
+    }
+    Reshape();
+}
     public virtual Bounds bounds { get { if (shape != 0) { Px.px_bounds(Actor, shape, out var a, out var b); var r = new Bounds(); r.SetMinMax(a, b); return r; } return Local().Transformed(transform.localToWorldMatrix); } } internal virtual Bounds Local() => new(Vector3.zero, Vector3.one);
     public Vector3 ClosestPoint(Vector3 p) { if (shape == 0) return p; return Px.px_closest(Actor, shape, p, out var r) < 0 ? ClosestPointOnBounds(p) : r; } public Vector3 ClosestPointOnBounds(Vector3 p) { var b = bounds; return Vector3.Max(b.min, Vector3.Min(b.max, p)); }
     public bool Raycast(Ray r, out RaycastHit hit, float dist) { hit = default; if (shape == 0 || Px.px_shape_ray(Actor, shape, r.origin, r.direction, dist, out var h) == 0) return false; hit = new(h); return true; }
@@ -66,6 +616,116 @@ public abstract class Collider : Behaviour {
     /// The box around what an object shows, in its own space; with everything under it when asked.
     internal static Bounds? Seen(GameObject g, bool deep) { Bounds? all = null; void One(GameObject o) { Bounds? b = null; foreach (var c in o.parts) { if (c is MeshFilter { sharedMesh: { } m } && m != null) b = m.bounds; else if (c is SkinnedMeshRenderer { sharedMesh: not null } k) b = k.localBounds; else if (c is SpriteRenderer { sprite: not null } s) { var q = s.localBounds; q.size = new(q.size.x, q.size.y, Mathf.Max(q.size.z, .2f)); b = q; } } if (b is not { } x) return; if (!ReferenceEquals(o, g)) x = x.Transformed(g.transform.worldToLocalMatrix * o.transform.localToWorldMatrix); if (all is { } y) { y.Encapsulate(x); all = y; } else all = x; } One(g); void Under(Transform t) { foreach (var k in t.kids) if (k.gameObject.activeSelf) { One(k.gameObject); Under(k); } } if (deep) Under(g.transform); return all; }
     public void FitToObject() { if (Seen(gameObject, true) is { } b) Fit(b); }
+
+    private ArticulationBody art;
+
+    private LayerMask outL;
+
+    private LayerMask inL;
+
+    private int prio;
+
+    private uint exS;
+
+    private uint inS;
+
+    private int prS;
+
+    public ArticulationBody attachedArticulationBody
+    {
+        get
+        {
+            if (!World.open || shape == 0)
+            {
+                return FindArt();
+            }
+            return art;
+        }
+    }
+
+    private Transform Base
+    {
+        get
+        {
+            Rigidbody rigidbody = body;
+            if ((object)rigidbody == null || rigidbody.ptr == 0)
+            {
+                ArticulationBody articulationBody = art;
+                if ((object)articulationBody == null || articulationBody.ptr == 0)
+                {
+                    return null;
+                }
+                return art.transform;
+            }
+            return body.transform;
+        }
+    }
+
+    [Show]
+    [Tooltip("Decides when two colliders do not agree: the higher number wins")]
+    public int layerOverridePriority
+    {
+        get
+        {
+            return prio;
+        }
+        set
+        {
+            prio = value;
+            Refilter();
+        }
+    }
+
+    [Show]
+    [Tooltip("Meets these layers even where the collision table says no")]
+    public LayerMask includeLayers
+    {
+        get
+        {
+            return inL;
+        }
+        set
+        {
+            inL = value;
+            Refilter();
+        }
+    }
+
+    [Show]
+    [Tooltip("Passes through these layers")]
+    public LayerMask excludeLayers
+    {
+        get
+        {
+            return outL;
+        }
+        set
+        {
+            outL = value;
+            Refilter();
+        }
+    }
+
+    internal ArticulationBody FindArt()
+    {
+        Transform parentRaw = transform;
+        while ((object)parentRaw != null)
+        {
+            foreach (Component part in parentRaw.gameObject.parts)
+            {
+                if (part is Rigidbody && !part.destroyed)
+                {
+                    return null;
+                }
+                if (part is ArticulationBody articulationBody && !part.destroyed && articulationBody.enabled)
+                {
+                    return articulationBody;
+                }
+            }
+            parentRaw = parentRaw.parentRaw;
+        }
+        return null;
+    }
 }
 public sealed class BoxCollider : Collider {
     Vector3 c, s = Vector3.one; [Show] public Vector3 center { get => c; set { c = value; Reshape(); } } [Show] public Vector3 size { get => s; set { s = value; Reshape(); } }
