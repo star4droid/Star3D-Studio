@@ -577,7 +577,7 @@ public static class Mathf {
     }
 }
 /// Column-major, like GL. m[row, column].
-[StructLayout(LayoutKind.Sequential)] public struct Matrix4x4 {
+[Serializable, StructLayout(LayoutKind.Sequential)] public struct Matrix4x4 {
     public float m00, m10, m20, m30, m01, m11, m21, m31, m02, m12, m22, m32, m03, m13, m23, m33;
     public static Matrix4x4 identity => new() { m00 = 1, m11 = 1, m22 = 1, m33 = 1 };
     public static Matrix4x4 TRS(Vector3 t, Quaternion q, Vector3 s) { float x2 = q.x * 2, y2 = q.y * 2, z2 = q.z * 2, xx = q.x * x2, yy = q.y * y2, zz = q.z * z2, xy = q.x * y2, xz = q.x * z2, yz = q.y * z2, wx = q.w * x2, wy = q.w * y2, wz = q.w * z2; return new() { m00 = (1 - yy - zz) * s.x, m10 = (xy + wz) * s.x, m20 = (xz - wy) * s.x, m01 = (xy - wz) * s.y, m11 = (1 - xx - zz) * s.y, m21 = (yz + wx) * s.y, m02 = (xz + wy) * s.z, m12 = (yz - wx) * s.z, m22 = (1 - xx - yy) * s.z, m03 = t.x, m13 = t.y, m23 = t.z, m33 = 1 }; }

@@ -392,6 +392,7 @@ public static class Runtime {
     Later.Clear();
     Schedule.all.Clear();
     Notices.Forget();
+    Star3D.Tilemaps.Tilemap.Forget();
     Addressables.Refresh();
     LocalizationSettings.Forget();
     CinemachineImpulseSource.live.Clear();

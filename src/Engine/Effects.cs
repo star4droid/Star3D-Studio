@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices; using System; using System.Collections.Generic; using System.Diagnostics; using System.Linq; using System.Runtime.CompilerServices; using System.Threading.Tasks; using Star3D.Rendering; using Star3D.Rendering.Universal; using Star3D.Tilemaps; using Star3D.U2D; using Star3D.UI; using Star3D.Video;
 namespace Star3D;
 /// Prints a material onto whatever is inside its box, looking along the object's forward direction.
-public sealed class DecalProjector : Behaviour { [Show] public Material material { get; set; } [Show] public Vector3 size { get; set; } = Vector3.one; [Show, Range(0, 1)] public float fadeFactor { get; set; } = 1; [Show, Min(0), Tooltip("How far it can be seen, 0 for always")] public float drawDistance { get; set; } [Show, Range(0, 180), Tooltip("Surfaces turned away more than this are left out")] public float endAngleFade { get; set; } = 80; [Show] public int sortingOrder { get; set; } internal static readonly List<DecalProjector> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); public Matrix4x4 Room_ => Room; internal Matrix4x4 Room => transform.localToWorldMatrix * Matrix4x4.Scale(size); public Bounds bounds => new Bounds(Vector3.zero, Vector3.one).Transformed(Room); }
+public sealed class DecalProjector : Behaviour { [Show] public Material material { get; set; } [Show] public Vector3 size { get; set; } = Vector3.one; [Show, Range(0, 1)] public float fadeFactor { get; set; } = 1; [Show, Min(0), Tooltip("How far it can be seen, 0 for always")] public float drawDistance { get; set; } [Show, Range(0, 180), Tooltip("Surfaces turned away more than this are left out")] public float endAngleFade { get; set; } = 80; [Show, Range(0, 180), Tooltip("Surfaces turned away more than this begin to fade")] public float startAngleFade { get; set; } = 70; [Show, Range(0, 1), ShowIf("drawDistance"), Tooltip("From which part of the draw distance on it fades")] public float fadeScale { get; set; } = .85f; public enum DecalScaleMode { ScaleInvariant, InheritFromHierarchy } [Show, Tooltip("Whether the scale of the object also makes the picture bigger")] public DecalScaleMode scaleMode { get; set; } = DecalScaleMode.InheritFromHierarchy; [Show, Tooltip("Where the middle of the box is, seen from the object")] public Vector3 pivot { get; set; } [Show, Tooltip("How often the picture repeats")] public Vector2 uvScale { get; set; } = Vector2.one; [Show, Tooltip("How far the picture is moved")] public Vector2 uvBias { get; set; } public bool IsValid() => material != null; internal override void Added() { base.Added(); scaleMode = DecalScaleMode.ScaleInvariant; } [Show] public int sortingOrder { get; set; } internal static readonly List<DecalProjector> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); public Matrix4x4 Room_ => Room; internal Matrix4x4 Room => (scaleMode == DecalScaleMode.ScaleInvariant ? Matrix4x4.TRS(transform.position, transform.rotation, Vector3.one) : transform.localToWorldMatrix) * Matrix4x4.TRS(pivot, Quaternion.identity, size); public Bounds bounds => new Bounds(Vector3.zero, Vector3.one).Transformed(Room); }
 public enum FlareShape { Picture, Glow, Ring, Polygon, Streak, Burst }
 [Serializable] public sealed class FlareElement { public FlareShape shape = FlareShape.Glow; public Texture2D picture; [Tooltip("0 is on the lamp, 1 is the middle of the screen, 2 is the other side")] public float position; [Min(0)] public float size = .2f; public Vector2 stretch = Vector2.one; public Color color = Color.white; [Min(0)] public float intensity = 1; public float rotation; public bool turnWithScreen; }
 /// Reflections inside the lens when a bright thing is in view. They fade when something stands in front.
@@ -169,6 +169,7 @@ public static partial class RenderPipeline {
                 decalProjector2.transform.SetPositionAndRotation(item.transform.position, item.transform.rotation);
                 decalProjector2.material = item.material;
                 decalProjector2.endAngleFade = 90f;
+                decalProjector2.startAngleFade = 80f;
                 items.Add(new Item
                 {
                     decal = decalProjector2,
@@ -231,7 +232,7 @@ public static partial class RenderPipeline {
         float num = decal.fadeFactor;
         if (decal.drawDistance > 0f)
         {
-            num *= Mathf.Clamp01((decal.drawDistance - (it.b.center - v.eye).magnitude) / (decal.drawDistance * 0.15f));
+            num *= Mathf.Clamp01((decal.drawDistance - (it.b.center - v.eye).magnitude) / Mathf.Max(1e-4f, decal.drawDistance * (1f - decal.fadeScale)));
         }
         float num2 = MathF.Cos(decal.endAngleFade * ((float)Math.PI / 180f));
         GL.Set(shaderProgram["uMode"], 2);
@@ -240,9 +241,9 @@ public static partial class RenderPipeline {
         GL.Set(shaderProgram["uDZ"], 11);
         GL.BindTexture(11, sceneZ);
         GL.Set(shaderProgram["uDS"], sceneV);
-        GL.Set(shaderProgram["uDF"], new Vector4(num, num2, Mathf.Min(1f, num2 + 0.15f)));
+        GL.Set(shaderProgram["uDF"], new Vector4(num, num2, Mathf.Max(num2 + 0.001f, MathF.Cos(Mathf.Min(decal.startAngleFade, decal.endAngleFade) * ((float)Math.PI / 180f)))));
         Material mat = it.mat;
-        GL.Set(shaderProgram["uDST"], new Vector4(mat.tiling.x, mat.tiling.y, mat.offset.x, mat.offset.y));
+        GL.Set(shaderProgram["uDST"], new Vector4(mat.tiling.x * decal.uvScale.x, mat.tiling.y * decal.uvScale.y, mat.offset.x + decal.uvBias.x, mat.offset.y + decal.uvBias.y));
         Transform transform = decal.transform;
         GL.Set(shaderProgram["uDX"], transform.right);
         GL.Set(shaderProgram["uDY"], transform.up);
