@@ -1388,7 +1388,7 @@ public sealed class GUIStyleState
     }
 }
 
-public sealed class PhysicsShapeGroup2D
+public sealed partial class PhysicsShapeGroup2D
 {
     internal readonly List<Collider2D.Piece> l = new List<Collider2D.Piece>();
 
@@ -9791,7 +9791,7 @@ public enum CursorLockMode
     Confined
 }
 
-public sealed class CustomCollider2D : Collider2D
+public sealed partial class CustomCollider2D : Collider2D
 {
     private readonly List<Piece> own = new List<Piece>();
 

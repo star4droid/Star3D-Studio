@@ -10,7 +10,7 @@ public class PhysicsMaterial : Asset {
     static int Mode(PhysicsMaterialCombine c) => c switch { PhysicsMaterialCombine.Multiply => 2, PhysicsMaterialCombine.Minimum => 1, PhysicsMaterialCombine.Maximum => 3, _ => 0 };
     internal nint Ptr { get { var now = (staticFriction, dynamicFriction, bounciness, frictionCombine, bounceCombine); float s = Mathf.Max(0, staticFriction), d = Mathf.Max(0, dynamicFriction), b = Mathf.Clamp01(bounciness); if (ptr == 0) ptr = Px.px_material(s, d, b, Mode(frictionCombine), Mode(bounceCombine)); else if (now != sent) Px.px_material_set(ptr, s, d, b, Mode(frictionCombine), Mode(bounceCombine)); sent = now; return ptr; } }
 }
-public struct RaycastHit {
+public partial struct RaycastHit {
     internal ulong id; public Vector3 point { get; set; } public Vector3 normal { get; set; } public float distance { get; set; } public int triangleIndex { get; internal set; } internal float u, v; public Vector3 barycentricCoordinate => new(1 - u - v, u, v);
     public readonly Collider collider => World.Col(id); public readonly int colliderInstanceID => (int)id; public readonly Rigidbody rigidbody => collider?.attachedRigidbody; public readonly Transform transform => collider is { } c && c != null ? c.attachedRigidbody is { } r && r != null ? r.transform : c.transform : null;
     public readonly Vector2 textureCoord { get { if (collider is not MeshCollider { sharedMesh: { } m } || triangleIndex < 0) return default; var t = m.triangles; var q = m.uv; int i = triangleIndex * 3; if (i + 2 >= t.Length || q.Length == 0) return default; return q[t[i]] * (1 - u - v) + q[t[i + 1]] * u + q[t[i + 2]] * v; } }
@@ -363,7 +363,7 @@ public static class PhysicsGizmos { public static bool Draw(Component c)
     return true;
 } }
 /// Queries and settings of the 3D physics.
-public static unsafe class Physics {
+public static unsafe partial class Physics {
     public const int IgnoreRaycastLayer = 4, DefaultRaycastLayers = ~4, AllLayers = -1; static Vector3 g = new(0, -9.81f, 0); internal static readonly uint[] matrix = Enumerable.Repeat(uint.MaxValue, 32).ToArray();
     public static Vector3 gravity { get => g; set { g = value; if (World.open) Px.px_gravity(value); } } public static float bounceThreshold { get; set; } = 2; public static float defaultContactOffset { get; set; } = .01f; public static float sleepThreshold { get; set; } = .005f; public static int defaultSolverIterations { get; set; } = 6; public static int defaultSolverVelocityIterations { get; set; } = 1; public static float defaultMaxAngularSpeed { get; set; } = 7; public static bool queriesHitTriggers { get; set; } = true; public static bool autoSyncTransforms { get; set; } public static bool autoSimulation { get; set; } = true;
     public static void SyncTransforms() => World.Sync(); public static void Simulate(float dt) => World.Step(dt); internal static void PushLayers() { if (World.open) fixed (uint* m = matrix) Px.px_layers(m); }

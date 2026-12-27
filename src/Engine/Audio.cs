@@ -11,7 +11,7 @@ static unsafe class Snd {
 }
 public enum AudioClipLoadType { Auto, DecompressOnLoad, Streaming } public enum AudioDataLoadState { Unloaded, Loading, Loaded, Failed } public enum AudioRolloffMode { Logarithmic, Linear, Custom } public enum AudioVelocityUpdateMode { Auto, Fixed, Dynamic } public enum FFTWindow { Rectangular, Triangle, Hamming, Hanning, Blackman, BlackmanHarris }
 [Serializable] public class AudioImport { public AudioClipLoadType loadType; [Tooltip("Half the memory, and the right choice for sounds placed in the world")] public bool forceToMono; [Tooltip("0 keeps the file's own rate"), Min(0)] public int maxSampleRate; }
-public unsafe class AudioClip : Asset {
+public unsafe partial class AudioClip : Asset {
     internal nint h; int ch = 1, rate = 44100; long frames, bytes; internal byte[] file; public AudioImport settings = new(); public bool Bad { get; private set; } bool tried;
     public AudioClip() { } internal AudioClip(byte[] f) => file = f; ~AudioClip() { if (h != 0) Snd.a_clip_free(h); }
     internal bool Ready { get { if (h != 0) return true; lock (gate) return Load(); } } bool Load() { if (h != 0) return true; if (tried || file == null) return false; tried = true; bool stream = settings.loadType == AudioClipLoadType.Streaming || settings.loadType == AudioClipLoadType.Auto && file.Length > (IsWav ? 12_000_000 : 900_000); nint made; fixed (byte* p = file) made = Snd.a_clip(p, file.Length, stream ? 1 : 0, settings.forceToMono ? 1 : 0, settings.maxSampleRate); if (made != 0) { Snd.a_clip_info(made, out ch, out rate, out frames, out bytes); Streams = stream; h = made; } if (h == 0) { Bad = true; Debug.LogWarning($"'{name}' is not a sound the engine can read (wav, mp3, ogg or flac)"); return false; } Look(); Streams = stream; return true; } bool IsWav => file.Length > 12 && file[0] == 'R' && file[1] == 'I'; public bool Streams { get; private set; }
@@ -34,7 +34,7 @@ public unsafe class AudioClip : Asset {
 
     public delegate void PCMSetPositionCallback(int position);
 }
-public static class AudioSettings { public static double dspTime => Snd.a_clock(); public static int outputSampleRate => Snd.a_rate(); public static string backend => Marshal.PtrToStringAnsi(Snd.a_backend()); 
+public static partial class AudioSettings { public static double dspTime => Snd.a_clock(); public static int outputSampleRate => Snd.a_rate(); public static string backend => Marshal.PtrToStringAnsi(Snd.a_backend()); 
     public static AudioSpeakerMode speakerMode => AudioSpeakerMode.Stereo;
 
     public static AudioConfiguration GetConfiguration()
@@ -82,7 +82,7 @@ public sealed unsafe class AudioListener : Behaviour {
     public static void GetOutputData(float[] s, int channel) { fixed (float* p = s) Snd.a_output(p, s.Length, channel); } public static void GetSpectrumData(float[] s, int channel, FFTWindow w) { var t = new float[s.Length * 2]; GetOutputData(t, channel); Sound.Spectrum(s, t, w); }
 }
 /// Plays a clip from its object's place, or straight to the ears.
-public sealed unsafe class AudioSource : Behaviour {
+public sealed unsafe partial class AudioSource : Behaviour {
     [Show] public AudioClip clip { get => c; set { if (ReferenceEquals(c, value)) return; c = value; if (voice >= 0) Drop(); } } [Show] public AudioMixerGroup outputAudioMixerGroup { get; set; } [Show] public bool mute { get; set; } [Show] public bool bypassEffects { get; set; } [Show] public bool playOnAwake { get; set; } = true; [Show] public bool loop { get; set; } [Show, Range(0, 256), Tooltip("0 is the most important")] public int priority { get; set; } = 128;
     [Show, Range(0, 1)] public float volume { get => vol; set => vol = Mathf.Clamp01(value); } [Show, Range(-3, 3)] public float pitch { get; set; } = 1; [Show, Range(-1, 1), Tooltip("Left or right, for sounds that are not in the world")] public float panStereo { get; set; } [Show, Range(0, 1), Tooltip("0 plays straight to the ears, 1 comes from the object's place")] public float spatialBlend { get; set; } [Show, Range(0, 1.1f)] public float reverbZoneMix { get; set; } = 1;
     [Show, Range(0, 5)] public float dopplerLevel { get; set; } = 1; [Show, Range(0, 360)] public float spread { get; set; } [Show] public AudioRolloffMode rolloffMode { get; set; } [Show, Min(0)] public float minDistance { get; set; } = 1; [Show, Min(.01f)] public float maxDistance { get; set; } = 500; [Show] public AnimationCurve customRolloff { get; set; } = AnimationCurve.EaseInOut(0, 1, 1, 0); public AudioVelocityUpdateMode velocityUpdateMode { get; set; } public bool ignoreListenerVolume { get; set; }
