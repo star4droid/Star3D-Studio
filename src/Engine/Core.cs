@@ -47,7 +47,8 @@ public sealed class GameObject : Object {
     internal readonly List<Component> parts = new(); bool active = true; internal bool persistent; internal Scene owner; public string tag { get; set; } = "Untagged"; public int layer { get; set; } public bool isStatic { get; set; }
     /// The prefab this object came from, and the id of the matching object inside it.
     public string prefabGuid; /// Set on the root object of a loaded prefab file.
-    public string assetGuid; public bool editorHidden, editorLocked;
+    public string assetGuid; public bool editorHidden, editorLocked; /// Made by a component that makes it again by itself, so it isn't saved, copied or listed.
+    public bool hideSaved;
     public Transform transform { get; private set; } public Scene scene => owner;
     public GameObject() : this("GameObject") { } public GameObject(string name) : this(name, SceneManager.current) { } public GameObject(string name, params Type[] c) : this(name) { foreach (var t in c) AddComponent(t); }
     internal GameObject(string n, Scene s, Type transformType = null) { name = n; transform = transformType == null ? new Transform() : (Transform)Activator.CreateInstance(transformType); transform.gameObject = this; parts.Add(transform); if (s != null) { owner = s; s.roots.Add(this); } }
