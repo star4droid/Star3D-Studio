@@ -489,9 +489,11 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
                 switch (h.shapeType)
                 {
                 case ParticleSystemShapeType.Cone:
+                case ParticleSystemShapeType.ConeShell:
+                case ParticleSystemShapeType.ConeVolumeShell:
                 case ParticleSystemShapeType.ConeVolume:
                 {
-                    float num8 = ((h.shapeType == ParticleSystemShapeType.ConeVolume) ? h.length : 1.5f);
+                    float num8 = ((h.shapeType is ParticleSystemShapeType.ConeVolume or ParticleSystemShapeType.ConeVolumeShell) ? h.length : 1.5f);
                     float num9 = h.radius + MathF.Tan(Mathf.Min(h.angle, 85f) * ((float)Math.PI / 180f)) * num8;
                     Ring(0f, h.radius);
                     Ring(num8, num9);
@@ -504,20 +506,29 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
                 }
                 case ParticleSystemShapeType.Sphere:
                 case ParticleSystemShapeType.SphereShell:
+                case ParticleSystemShapeType.HemisphereShell:
                 case ParticleSystemShapeType.Hemisphere:
                     Gizmos.DrawWireSphere(Vector3.zero, h.radius);
                     break;
                 case ParticleSystemShapeType.Box:
+                case ParticleSystemShapeType.BoxEdge:
                 case ParticleSystemShapeType.BoxShell:
                     Gizmos.DrawWireCube(Vector3.zero, Vector3.one);
                     break;
                 case ParticleSystemShapeType.Rectangle:
                     Gizmos.DrawWireCube(Vector3.zero, new Vector3(1f, 1f, 0f));
                     break;
+                case ParticleSystemShapeType.Donut:
+                    Ring(0f, h.radius + h.donutRadius);
+                    Ring(0f, Mathf.Max(0f, h.radius - h.donutRadius));
+                    Ring(h.donutRadius, h.radius);
+                    Ring(0f - h.donutRadius, h.radius);
+                    break;
+                case ParticleSystemShapeType.CircleEdge:
                 case ParticleSystemShapeType.Circle:
                     Ring(0f, h.radius);
                     break;
-                case ParticleSystemShapeType.Edge:
+                case ParticleSystemShapeType.SingleSidedEdge:
                     Gizmos.DrawLine(new Vector3(0f - h.radius, 0f, 0f), new Vector3(h.radius, 0f, 0f));
                     break;
                 }

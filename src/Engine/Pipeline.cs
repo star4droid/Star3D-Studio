@@ -1671,8 +1671,10 @@ public static partial class RenderPipeline {
                     continue;
                 }
                 Bounds b2 = flowRenderer.bounds;
+                flowRenderer.asked = Time.frameCount;
                 if (flowRenderer.isVisible = Inside(in b2))
                 {
+                    flowRenderer.drawnAt = Time.frameCount;
                     for (int i = 0; i < flowRenderer.Parts; i++)
                     {
                         Item it = new Item
@@ -1683,7 +1685,7 @@ public static partial class RenderPipeline {
                             mat = flowRenderer.PartMaterial(i),
                             m = Matrix4x4.identity,
                             b = b2,
-                            dist = Depth(in v, flowRenderer.transform.position),
+                            dist = Depth(in v, flowRenderer.transform.position) + flowRenderer.Fudge,
                             receive = flowRenderer.receiveShadows,
                             bone = -1,
                             key = SortKey(flowRenderer.sortingLayerID, flowRenderer.sortingOrder)
@@ -2328,7 +2330,7 @@ public static partial class RenderPipeline {
                 }
                 else if ((object)it6.flow != null)
                 {
-                    DrawFlow(in it6, in view);
+                    DrawFlow(in it6, in view, in vp, rs);
                     cur = null;
                     num9++;
                 }
