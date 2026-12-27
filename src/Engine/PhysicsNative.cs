@@ -34,6 +34,7 @@ static unsafe class Px {
     [DllImport(D)] internal static extern nint px_mesh(Vector3* v, int nv, int* t, int nt);
     [DllImport(D)] internal static extern nint px_convex(Vector3* v, int nv);
     [DllImport(D)] internal static extern void px_mesh_free(nint m);
+    [DllImport(D)] internal static extern nint px_field(int* s, int rows, int cols);
     [DllImport(D)] internal static extern nint px_shape(nint a, int kind, in Vector3 size, nint mesh, in Vector3 p, in Quaternion q, nint m, int bits, int layer, float offset, ulong id);
     [DllImport(D)] internal static extern void px_shape_free(nint a, nint s);
     [DllImport(D)] internal static extern int px_shape_geo(nint s, int kind, in Vector3 size, nint mesh, in Vector3 p, in Quaternion q);
