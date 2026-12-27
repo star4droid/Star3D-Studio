@@ -15,10 +15,11 @@ public class StudioApplication : AvaloniaAndroidApplication<Star3D.Editor.App> {
 [Activity(Exported = false, Theme = "@style/Studio", LaunchMode = LaunchMode.SingleTask, WindowSoftInputMode = SoftInput.AdjustResize, ResizeableActivity = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.Density | ConfigChanges.FontScale | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.UiMode | ConfigChanges.Locale | ConfigChanges.LayoutDirection)]
 public class MainActivity : AvaloniaMainActivity {
-    protected override void OnCreate(Bundle state) { ((StudioApplication)Application).Ready(); base.OnCreate(state); if (OperatingSystem.IsAndroidVersionAtLeast(28)) { var a = Window.Attributes; a.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges; Window.Attributes = a; } }
+    protected override void OnCreate(Bundle state) { ((StudioApplication)Application).Ready(); base.OnCreate(state); hard = new Hardware(this); if (OperatingSystem.IsAndroidVersionAtLeast(28)) { var a = Window.Attributes; a.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges; Window.Attributes = a; } }
     public override void OnConfigurationChanged(Configuration c) { base.OnConfigurationChanged(c); Star3D.Editor.App.TextScale(c.FontScale); }
-    protected override void OnResume() { base.OnResume(); Star3D.Sound.Active(true); new Handler(Looper.MainLooper).PostDelayed(Stops.Fine, 5000); pulse ??= new Handler(Looper.MainLooper); pulse.RemoveCallbacksAndMessages(null); Beat(0); }
+    protected override void OnResume() { base.OnResume(); hard?.Front(true); hard?.Check(); Star3D.Sound.Active(true); new Handler(Looper.MainLooper).PostDelayed(Stops.Fine, 5000); pulse ??= new Handler(Looper.MainLooper); pulse.RemoveCallbacksAndMessages(null); Beat(0); }
+    Hardware hard; public override bool DispatchKeyEvent(KeyEvent e) => hard?.Key(e) == true || base.DispatchKeyEvent(e); public override bool DispatchGenericMotionEvent(MotionEvent e) => hard?.Motion(e) == true || base.DispatchGenericMotionEvent(e);
     Handler pulse; /// Some phones drop what the surface shows while nothing changes, so it is drawn again now and then, and quickly after coming back.
     void Beat(int n) { Star3D.Editor.App.Pulse(n); Again(Window?.DecorView); pulse.PostDelayed(() => Beat(n + 1), n < 8 ? 120 : 600); } static void Again(View v) { if (v == null) return; v.Invalidate(); if (v is ViewGroup g) for (int i = 0; i < g.ChildCount; i++) Again(g.GetChildAt(i)); }
-    protected override void OnPause() { Star3D.Sound.Active(false); pulse?.RemoveCallbacksAndMessages(null); Star3D.Editor.App.Leaving(); base.OnPause(); }
+    protected override void OnPause() { hard?.Front(false); Star3D.Sound.Active(false); pulse?.RemoveCallbacksAndMessages(null); Star3D.Editor.App.Leaving(); base.OnPause(); }
 }

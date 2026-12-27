@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-feature android:glEsVersion="0x00030001" android:required="true"/>
+  <uses-permission android:name="android.permission.VIBRATE"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
   <application android:label="Star3D Studio" android:icon="@mipmap/icon" android:supportsRtl="true" android:allowBackup="false" android:largeHeap="true" android:hardwareAccelerated="true"/>
 </manifest>
