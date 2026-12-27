@@ -3168,7 +3168,7 @@ internal sealed partial class FormView : UserControl
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EditorWindow, FormView> shown = new();
     /// Gives an event that a script made to a window, as if a finger or a key had made it.
-    public static bool Sent(EditorWindow w, Star3D.Event e) { if (!shown.TryGetValue(w, out var v)) return false; if (v.free == null) v.GoFree(); return v.free.Take(e); }
+    public static bool Sent(EditorWindow w, Star3D.Event e) { if (!shown.TryGetValue(w, out var v)) return false; if (v.free == null) { v.GoFree(); v.UpdateLayout(); } return v.free.Take(e); }
 
     public void Show()
     {
