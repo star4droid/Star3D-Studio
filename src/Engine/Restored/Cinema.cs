@@ -795,7 +795,7 @@ public sealed class CinemachineSplineCart : MonoBehaviour
     {
         if (!(Spline == null) && Spline.Spline.Count != 0)
         {
-            Spline.Evaluate(SplinePosition, out var p, out var way, out var up);
+            Spline.See(SplinePosition, out var p, out var way, out var up);
             transform.position = p;
             if (FollowRotation && way.sqrMagnitude > 1E-09f)
             {

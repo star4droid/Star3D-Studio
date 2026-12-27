@@ -198,11 +198,7 @@ static unsafe class World {
     }
     steps++;
     Sync();
-    WheelCollider[] array = wheels.ToArray();
-    for (int i = 0; i < array.Length; i++)
-    {
-        array[i].Simulate(dt);
-    }
+    foreach (var g in wheels.GroupBy(w => w.FindBody()).Where(g => g.Key is { } b && b != null && b.ptr != 0).ToArray()) WheelCollider.Simulate(g.Key, g.ToList(), dt);
     foreach (Rigidbody value3 in bodies.Values)
     {
         value3.Before();
