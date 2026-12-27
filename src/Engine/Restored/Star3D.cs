@@ -3268,6 +3268,8 @@ public static partial class Graphics
 {
     internal struct Shot
     {
+        public float tint;
+
         public Mesh mesh;
 
         public int sub;
@@ -3305,13 +3307,18 @@ public static partial class Graphics
         }
     }
 
-    private static Material Dress(Material m, MaterialPropertyBlock b)
+    private static Material Dress(Material m, MaterialPropertyBlock b, out float tint)
     {
+        tint = 0f;
         if (m == null)
         {
             m = Material.Default;
         }
         if (b == null || b.isEmpty)
+        {
+            return m;
+        }
+        if (b.Tint(m, out tint))
         {
             return m;
         }
@@ -3329,7 +3336,8 @@ public static partial class Graphics
                 mesh = mesh,
                 sub = sub,
                 layer = layer,
-                mat = Dress(mat, b),
+                mat = Dress(mat, b, out float tint),
+                tint = tint,
                 m = m,
                 cam = cam,
                 cast = (cast != ShadowCastingMode.Off),
@@ -3351,7 +3359,8 @@ public static partial class Graphics
 
     public static void DrawMeshInstanced(Mesh mesh, int sub, Material mat, Matrix4x4[] m, int count = -1, MaterialPropertyBlock b = null, ShadowCastingMode cast = ShadowCastingMode.On, bool receive = true, int layer = 0, Camera cam = null)
     {
-        Material mat2 = Dress(mat, b);
+        Material mat2 = Dress(mat, b, out float tint);
+        var many = b?.Colours();
         if (count < 0)
         {
             count = m.Length;
@@ -3364,6 +3373,7 @@ public static partial class Graphics
                 sub = sub,
                 layer = layer,
                 mat = mat2,
+                tint = many != null && i < many.Length ? MaterialPropertyBlock.Pack(many[i]) : tint,
                 m = m[i],
                 cam = cam,
                 cast = (cast != ShadowCastingMode.Off),
@@ -8213,6 +8223,67 @@ public sealed partial class MaterialPropertyBlock
     internal int stamp;
 
     public bool isEmpty => v.Count == 0;
+
+    /// A colour in one number that goes with each copy, so that copies of different colours are drawn together.
+    internal static float Pack(Vector4 c)
+    {
+        Color l = new Color(c.x, c.y, c.z, 1f).linear;
+        int Q(float f) => Mathf.RoundToInt(Mathf.Sqrt(Mathf.Clamp01(f)) * 255f);
+        return Math.Max(1, (Q(l.r) << 16) | (Q(l.g) << 8) | Q(l.b));
+    }
+
+    internal bool Tint(Material m, out float tint)
+    {
+        tint = 0f;
+        if (m.customShader != null)
+        {
+            return false;
+        }
+        Vector4? c = null;
+        foreach (var (key, value) in v)
+        {
+            if (key is not ("_BaseColor" or "_Color"))
+            {
+                return false;
+            }
+            if (value is Color q)
+            {
+                c = new Vector4(q.r, q.g, q.b, q.a);
+            }
+            else if (value is Vector4 w)
+            {
+                c = w;
+            }
+            else
+            {
+                return v.Count == 1;
+            }
+        }
+        if (c is not { } x || Mathf.Abs(x.w - m.color.a) > 0.002f || Mathf.Max(x.x, Mathf.Max(x.y, x.z)) > 1f)
+        {
+            return false;
+        }
+        tint = Pack(x);
+        return true;
+    }
+
+    internal Vector4[] Colours()
+    {
+        if (!v.TryGetValue("_BaseColor", out var o))
+        {
+            v.TryGetValue("_Color", out o);
+        }
+        if (o is not float[] f || f.Length % 4 != 0)
+        {
+            return null;
+        }
+        var r = new Vector4[f.Length / 4];
+        for (int i = 0; i < r.Length; i++)
+        {
+            r[i] = new Vector4(f[i * 4], f[i * 4 + 1], f[i * 4 + 2], f[i * 4 + 3]);
+        }
+        return r;
+    }
 
     public void Clear()
     {

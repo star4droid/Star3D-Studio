@@ -134,7 +134,7 @@ public static class Addressables
     private static T Get<T>(string f) where T : Object
     {
         Asset asset = Assets.Get(of.GuidOf(f), typeof(T));
-        if (asset is Prefab prefab && typeof(T) == typeof(GameObject))
+        if (asset is PrefabAsset prefab && typeof(T) == typeof(GameObject))
         {
             return prefab.Root as T;
         }

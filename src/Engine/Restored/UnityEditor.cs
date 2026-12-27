@@ -942,14 +942,14 @@ public static class PrefabUtility
     public static Object InstantiatePrefab(Object p, Transform parent = null)
     {
         object obj;
-        if (!(p is Prefab prefab))
+        if (!(p is PrefabAsset prefab))
         {
             if (p is GameObject o)
             {
                 string assetPath = AssetDatabase.GetAssetPath(o);
                 if (assetPath != null && assetPath.Length > 0)
                 {
-                    obj = Assets.Get(EditorHost.guidOf(assetPath)) as Prefab;
+                    obj = Assets.Get(EditorHost.guidOf(assetPath)) as PrefabAsset;
                     goto IL_0043;
                 }
             }
@@ -961,7 +961,7 @@ public static class PrefabUtility
         }
         goto IL_0043;
         IL_0043:
-        Prefab prefab2 = (Prefab)obj;
+        PrefabAsset prefab2 = (PrefabAsset)obj;
         GameObject gameObject = ((prefab2 != null) ? Object.Instantiate(prefab2.Root, parent) : Object.Instantiate((GameObject)p, parent));
         gameObject.name = p.name;
         return gameObject;
@@ -1958,7 +1958,7 @@ public static class AssetDatabase
             return null;
         }
         Asset asset = Assets.Get(text, t);
-        if (t == typeof(GameObject) && asset is Prefab prefab)
+        if (t == typeof(GameObject) && asset is PrefabAsset prefab)
         {
             return prefab.Root;
         }

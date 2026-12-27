@@ -588,7 +588,7 @@ public bool calculateNormals; public ModelMaterials materials = ModelMaterials.F
     }
 } [Serializable] public sealed class BonePick { public string human = "", bone = ""; } [Serializable] public sealed class MaterialSwap { public string name = ""; public Material material; }
 /// An imported model: a prefab whose objects come from the file, plus the meshes, materials, pictures and clips inside it.
-public sealed class ModelAsset : Prefab {
+public sealed class ModelAsset : PrefabAsset {
     public ModelSettings settings = new(); readonly Dictionary<string, Asset> parts = new(); public IReadOnlyDictionary<string, Asset> Parts { get { _ = Root; return parts; } } public ModelData source; public Avatar avatar; public string problem;
     public Asset Part(string key) { _ = Root; return parts.GetValueOrDefault(key); } static long Id(string s) { ulong h = 14695981039346656037; foreach (var c in s) h = (h ^ c) * 1099511628211; return (long)(h >> 14) + 1; }
     T Add<T>(string kind, string name, T a) where T : Asset { var k = kind + "/" + name; for (int i = 1; parts.ContainsKey(k); i++) k = $"{kind}/{name} {i}"; a.name = k[(kind.Length + 1)..]; a.guid = guid + "#" + k; a.assetPath = assetPath; parts[k] = a; return a; }

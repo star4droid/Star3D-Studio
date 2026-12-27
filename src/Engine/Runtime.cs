@@ -321,6 +321,8 @@ public static class Runtime {
         Msg(array[i], "OnApplicationQuit");
     }
     Unity.Netcode.NetworkManager.Forget();
+    Unity.Entities.Ecs.Forget();
+    Unity.Entities.Baking.Forget();
     Scene[] array2 = SceneManager.loaded.ToArray();
     for (int i = 0; i < array2.Length; i++)
     {
@@ -470,6 +472,7 @@ public static class Runtime {
         World.Start();
         World2D.Start();
         Sound.Begin();
+        Unity.Entities.DefaultWorldInitialization.Begin(Types.User.FirstOrDefault()?.Assembly);
         Starters(RuntimeInitializeLoadType.BeforeSceneLoad);
         Scene[] array = SceneManager.loaded.ToArray();
         foreach (Scene scene in array)
@@ -544,6 +547,7 @@ public static class Runtime {
         Host.RunLater();
         SceneManager.RunPending();
         Unity.Netcode.NetworkManager.EarlyAll();
+        Unity.Entities.DefaultWorldInitialization.Tick(dt, typeof(Unity.Entities.InitializationSystemGroup));
         Star3D.InputSystem.InputSystem.Update();
         PlayerInput.Watch();
         Sort();
@@ -622,6 +626,7 @@ public static class Runtime {
             }
         }
         Profiler.End();
+        Unity.Entities.DefaultWorldInitialization.Tick(dt, typeof(Unity.Entities.SimulationSystemGroup));
         Profiler.Begin("Coroutines");
         WebCamTexture.Tick();
         Schedule.Tick();
@@ -670,6 +675,7 @@ public static class Runtime {
         Profiler.Begin("Sound");
         Sound.Tick(Time.deltaTime);
         Profiler.End();
+        Unity.Entities.DefaultWorldInitialization.Tick(dt, typeof(Unity.Entities.PresentationSystemGroup));
         Unity.Netcode.NetworkManager.LateAll();
         GuiPaint.Run(live.Where((MonoBehaviour m) => m.info.methods.ContainsKey("OnGUI") && m.isActiveAndEnabled).ToList(), (MonoBehaviour m) =>
         {

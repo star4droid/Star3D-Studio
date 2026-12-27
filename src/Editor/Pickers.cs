@@ -152,11 +152,11 @@ static class Picker {
         string gd = p.GuidOf(item4);
         if (((t == typeof(GameObject)) | comp) && text == ".prefab")
         {
-            if (!comp || (Assets.Get(gd) as Prefab)?.Root?.GetComponent(t) != null)
+            if (!comp || (Assets.Get(gd) as PrefabAsset)?.Root?.GetComponent(t) != null)
             {
                 list.Add((Path.GetFileNameWithoutExtension(item4), item4, "package", () =>
                 {
-                    GameObject gameObject = (Assets.Get(gd) as Prefab)?.Root;
+                    GameObject gameObject = (Assets.Get(gd) as PrefabAsset)?.Root;
                     return (!comp) ? ((Object)gameObject) : ((Object)(gameObject?.GetComponent(t)));
                 }, gd));
             }
@@ -251,11 +251,11 @@ static class Picker {
         {
             if (t == typeof(GameObject))
             {
-                list.Add((fileNameWithoutExtension2, item8, "package", () => (Assets.Get(gd2) as Prefab)?.Root, gd2));
+                list.Add((fileNameWithoutExtension2, item8, "package", () => (Assets.Get(gd2) as PrefabAsset)?.Root, gd2));
             }
             else
             {
-                if (!typeof(Asset).IsAssignableFrom(t) || t.IsAssignableFrom(typeof(Prefab)) || !(t != typeof(ScriptableObject)) || !(t.Assembly == typeof(Asset).Assembly) || !(Assets.Get(gd2) is ModelAsset modelAsset))
+                if (!typeof(Asset).IsAssignableFrom(t) || t.IsAssignableFrom(typeof(PrefabAsset)) || !(t != typeof(ScriptableObject)) || !(t.Assembly == typeof(Asset).Assembly) || !(Assets.Get(gd2) is ModelAsset modelAsset))
                 {
                     continue;
                 }
@@ -547,6 +547,6 @@ static class PrefabOps {
     public static void Make(GameObject g, string folder = "Assets/Prefabs") { Directory.CreateDirectory(Project.Current.Full(folder)); EditorState.Do(L.T("Make prefab"), () => { var j = SceneFile.WritePrefab(g); var p = Project.Current.CreateFile(folder, g.name, ".prefab", j); g.prefabGuid = Project.Current.GuidOf(p); void Link(GameObject x) { x.prefabId = x.fileId; foreach (var c in x.GetComponents<Component>()) c.prefabId = c.fileId; if (x != g) x.prefabGuid = null; foreach (Transform k in x.transform) Link(k.gameObject); } Link(g); Ui.Toast(p); }); EditorState.RaiseSelection(); }
     public static void Unpack(GameObject g) => EditorState.Do(L.T("Unpack prefab"), () => { g.prefabGuid = null; foreach (var t in g.GetComponentsInChildren<Transform>(true)) { t.gameObject.prefabId = 0; foreach (var c in t.gameObject.GetComponents<Component>()) c.prefabId = 0; } });
     /// Writes this instance's differences into the prefab file, keeping the file's ids so other instances stay linked.
-    public static void Apply(GameObject g) { if (Assets.Get(g.prefabGuid) is not Prefab p) return; EditorState.Do(L.T("Apply to prefab"), () => { var all = g.GetComponentsInChildren<Transform>(true).SelectMany(t => t.gameObject.GetComponents<Component>().Cast<Star3D.Object>().Prepend(t.gameObject)).ToArray(); var keep = all.ToDictionary(o => o, o => (o.fileId, o.prefabId)); var guid = g.prefabGuid; g.prefabGuid = null; var pos = g.transform.localPosition; var rot = g.transform.localEulerAngles; var root = p.Root.transform; g.transform.localPosition = root.localPosition; g.transform.localEulerAngles = root.localEulerAngles; foreach (var o in all) { if (o.prefabId == 0) o.prefabId = o.fileId = System.Random.Shared.NextInt64(1, 1L << 50); else o.fileId = o.prefabId; } var j = SceneFile.WritePrefab(g); g.prefabGuid = guid; g.transform.localPosition = pos; g.transform.localEulerAngles = rot; foreach (var o in all) { var id = o.fileId; o.fileId = keep[o].fileId; o.prefabId = id; } p.Reset(j); Project.Current.SaveAsset(p); }); EditorState.SwapAssets(); }
-    public static void Revert(GameObject g) { if (Assets.Get(g.prefabGuid) is not Prefab p) return; EditorState.Do(L.T("Revert to prefab"), () => { var pos = g.transform.localPosition; var rot = g.transform.localEulerAngles; var n = Star3D.Object.Instantiate(p.Root); n.name = g.name; n.transform.SetParent(g.transform.parent, false); n.transform.localPosition = pos; n.transform.localEulerAngles = rot; n.transform.SetSiblingIndex(g.transform.GetSiblingIndex()); Star3D.Object.DestroyImmediate(g); EditorState.Select(n); }); }
+    public static void Apply(GameObject g) { if (Assets.Get(g.prefabGuid) is not PrefabAsset p) return; EditorState.Do(L.T("Apply to prefab"), () => { var all = g.GetComponentsInChildren<Transform>(true).SelectMany(t => t.gameObject.GetComponents<Component>().Cast<Star3D.Object>().Prepend(t.gameObject)).ToArray(); var keep = all.ToDictionary(o => o, o => (o.fileId, o.prefabId)); var guid = g.prefabGuid; g.prefabGuid = null; var pos = g.transform.localPosition; var rot = g.transform.localEulerAngles; var root = p.Root.transform; g.transform.localPosition = root.localPosition; g.transform.localEulerAngles = root.localEulerAngles; foreach (var o in all) { if (o.prefabId == 0) o.prefabId = o.fileId = System.Random.Shared.NextInt64(1, 1L << 50); else o.fileId = o.prefabId; } var j = SceneFile.WritePrefab(g); g.prefabGuid = guid; g.transform.localPosition = pos; g.transform.localEulerAngles = rot; foreach (var o in all) { var id = o.fileId; o.fileId = keep[o].fileId; o.prefabId = id; } p.Reset(j); Project.Current.SaveAsset(p); }); EditorState.SwapAssets(); }
+    public static void Revert(GameObject g) { if (Assets.Get(g.prefabGuid) is not PrefabAsset p) return; EditorState.Do(L.T("Revert to prefab"), () => { var pos = g.transform.localPosition; var rot = g.transform.localEulerAngles; var n = Star3D.Object.Instantiate(p.Root); n.name = g.name; n.transform.SetParent(g.transform.parent, false); n.transform.localPosition = pos; n.transform.localEulerAngles = rot; n.transform.SetSiblingIndex(g.transform.GetSiblingIndex()); Star3D.Object.DestroyImmediate(g); EditorState.Select(n); }); }
 }
