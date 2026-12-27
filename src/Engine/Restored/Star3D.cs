@@ -9456,7 +9456,7 @@ public static class PictureFiles
     }
 }
 
-[AttributeUsage(AttributeTargets.Field)]
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class InspectorNameAttribute(string displayName) : PropertyAttribute
 {
     public readonly string displayName = displayName;

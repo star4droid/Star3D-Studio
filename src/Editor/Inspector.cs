@@ -91,6 +91,7 @@ sealed partial class InspectorPanel : UserControl {
         }
     }
 }
+    static string Label(Field f, object o) => f.Get<InspectorNameAttribute>() is { } a ? L.T(a.displayName) : o == null ? Label(f.Name) : Label(f.Name, o);
     static string Label(string n, object o) => L.Lang == "ar" && o is ParticleSystem && n == "emission" ? "الإطلاق" : L.Lang == "ar" && o is Star3D.InputSystem.PlayerInput && n == "actions" ? "الأوامر" : o is Material && n == "shader" ? L.T("Lighting model") : Label(n);
     private static string Label(string n)
 {
@@ -1067,7 +1068,7 @@ sealed partial class InspectorPanel : UserControl {
     return list.ToArray();
 }
     static Object Refs(System.Text.Json.Nodes.JsonNode n, Type t) { var a = Assets.Get((string)n["guid"], t); return a is Prefab p ? typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : p.Root : t.IsInstanceOfType(a) ? a : null; }
-    void Fields(Panel into, object[] targets, Type t, string label, Func<string, bool> pick = null) { foreach (var f in Field.Of(t)) { if (f.Hidden || pick != null && !pick(f.Name) || Idle(targets[0], f.Name)) continue; foreach (var h in f.Attributes.OfType<HeaderAttribute>()) into.Children.Add(new TextBlock { Text = L.T(h.header), FontWeight = FontWeight.SemiBold, FontSize = S.Pt(14), LineHeight = S.Pt(14) * 1.65, Foreground = C.Text, Margin = new(12, 10, 12, 2), TextWrapping = TextWrapping.Wrap }); if (f.Get<SpaceAttribute>() is { } sp) into.Children.Add(new Border { Height = sp.height }); var v = new Slot(() => targets.Select(f.Read), (x, whole) => { int shape = Shape(targets[0]); foreach (var o in targets) { f.Write(o, whole ? x : Copy(x, f.Type)); if (o is Component c) Runtime.Validate(c); } EditorState.Touch(); main.View.Redraw(); if (Shape(targets[0]) != shape) Dispatcher.UIThread.Post(Build); }, f.Type, f, label); if (targets.Length == 1 && targets[0] is Component own) { int at = live.Count; var row = new Avalonia.Controls.Decorator(); Control One() => Make(Label(f.Name, targets[0]), v); row.Child = One(); made[(own, f.Name)] = (row, One, live.Skip(at).ToList(), Shape(own)); into.Children.Add(row); } else into.Children.Add(Make(Label(f.Name, targets[0]), v)); } if (targets[0] is Material or ScriptableObject) { } }
+    void Fields(Panel into, object[] targets, Type t, string label, Func<string, bool> pick = null) { foreach (var f in Field.Of(t)) { if (f.Hidden || pick != null && !pick(f.Name) || Idle(targets[0], f.Name)) continue; foreach (var h in f.Attributes.OfType<HeaderAttribute>()) into.Children.Add(new TextBlock { Text = L.T(h.header), FontWeight = FontWeight.SemiBold, FontSize = S.Pt(14), LineHeight = S.Pt(14) * 1.65, Foreground = C.Text, Margin = new(12, 10, 12, 2), TextWrapping = TextWrapping.Wrap }); if (f.Get<SpaceAttribute>() is { } sp) into.Children.Add(new Border { Height = sp.height }); var v = new Slot(() => targets.Select(f.Read), (x, whole) => { int shape = Shape(targets[0]); foreach (var o in targets) { f.Write(o, whole ? x : Copy(x, f.Type)); if (o is Component c) Runtime.Validate(c); } EditorState.Touch(); main.View.Redraw(); if (Shape(targets[0]) != shape) Dispatcher.UIThread.Post(Build); }, f.Type, f, label); if (targets.Length == 1 && targets[0] is Component own) { int at = live.Count; var row = new Avalonia.Controls.Decorator(); Control One() => Make(Label(f, targets[0]), v); row.Child = One(); made[(own, f.Name)] = (row, One, live.Skip(at).ToList(), Shape(own)); into.Children.Add(row); } else into.Children.Add(Make(Label(f, targets[0]), v)); } if (targets[0] is Material or ScriptableObject) { } }
     static object Copy(object v, Type t) { if (v == null || t.IsValueType || v is string or Object) return v; var j = Json.Write(v, t, o => new System.Text.Json.Nodes.JsonObject { ["i"] = o.GetInstanceID() }); var map = new Dictionary<int, Object>(); void Go(object x) { if (x is Object o && o != null) map[o.GetInstanceID()] = o; else if (x is IList l) foreach (var y in l) Go(y); else if (x != null && Field.IsBlock(x.GetType())) foreach (var f in Field.Of(x.GetType())) Go(f.Read(x)); } Go(v); return Json.Read(j, t, null, (n, _) => map.GetValueOrDefault((int)n["i"])); }
     /// One editable value, possibly shared by several selected objects.
     public void Dispose() { timer.Stop(); live.Clear(); }
@@ -1780,7 +1781,7 @@ sealed partial class InspectorPanel : UserControl {
                         {
                             Saved = v.Saved
                         };
-                        stackPanel3.Children.Add(Make(Label(field.Name), v4));
+                        stackPanel3.Children.Add(Make(Label(field, v.Get), v4));
                     }
                 }
                 return stackPanel3;
@@ -1891,7 +1892,7 @@ sealed partial class InspectorPanel : UserControl {
                     {
                         Saved = v.Saved
                     };
-                    inner.Children.Add(Make(Label(field2.Name), v5));
+                    inner.Children.Add(Make(Label(field2, v.Get), v5));
                 }
                 stackPanel4.Children.Add(inner);
                 return stackPanel4;
@@ -2305,7 +2306,7 @@ sealed partial class InspectorPanel : UserControl {
                 {
                     Saved = slot.Saved
                 };
-                stackPanel.Children.Add(Make(Label(f.Name), v));
+                stackPanel.Children.Add(Make(Label(f, null), v));
             }
         }
         p.Children.Add(stackPanel);

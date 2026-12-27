@@ -509,7 +509,7 @@ sealed partial class InspectorPanel {
             {
                 if (!f.Hidden)
                 {
-                    stackPanel2.Children.Add(Make(Label(f.Name), new Slot(() => new object[1] { f.Read(o) }, (object x, bool _) =>
+                    stackPanel2.Children.Add(Make(Label(f, o), new Slot(() => new object[1] { f.Read(o) }, (object x, bool _) =>
                     {
                         f.Write(o, x);
                         v.Set(o);
