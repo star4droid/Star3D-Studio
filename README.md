@@ -12,8 +12,10 @@ A 3D and 2D game engine and editor that runs on an Android phone, in the style o
 | الرسم | OpenGL ES 3، مواد PBR، ظلال متدرجة، إضاءة مخبوزة، مؤثرات ما بعد الرسم، أرض Terrain، شيدر بالنص وبالعقد |
 | الفيزياء | PhysX 4.1 للثلاثي الأبعاد، وBox2D 3 للثنائي، وقماش |
 | الحركة | Animator، نماذج FBX/GLB/OBJ، ربط العظام IK، خط زمني Timeline، Cinemachine |
-| الواجهة | Canvas ونصوص TextMeshPro بالعربية وأزرار وقوائم وتخطيط تلقائي |
-| غير ذلك | صوت ومازج، فيديو، جسيمات، مسارات NavMesh، بلاطات 2D، نظام إدخال وأيدي تحكم |
+| الواجهة | Canvas ونصوص TextMeshPro بالعربية وأزرار وقوائم وتخطيط تلقائي، وUI Toolkit ‏(UXML وUSS) |
+| البناء داخل المحرر | نمذجة مثل ProBuilder ‏(وجوه وحواف ونقاط وUV)، بلاطات Tilemap بقواعد ومسدسات ومائلة، تلوين الأرض |
+| غير ذلك | صوت ومازج، فيديو، جسيمات، مسارات NavMesh، أطلس صور (Sprite Atlas)، نظام إدخال وأيدي تحكم، ECS وJobs |
+| من Unity | فتح مجلد مشروع Unity أو ملف unitypackage: المشاهد وPrefabs والمواد والحركات والسكربتات وشيدرات ShaderLab وShader Graph |
 | البرمجة | C# يُترجم على الهاتف، برمجة مرئية، مصحح أخطاء بنقاط توقف، مراقب أداء |
 | النشر | APK موقّع وAAB لمتجر Play، مفاتيح توقيع، مستويات جودة |
 
@@ -71,8 +73,10 @@ cd tests/Physics.Tests && dotnet run -c Release
 
 - يحتاج أندرويد 8 أو أحدث، ومعالج 64 بت (arm64)، وOpenGL ES 3.1.
 - الألعاب المصدّرة لأندرويد arm64 فقط.
-- شيدرات Unity المكتوبة بـ ShaderLab/HLSL لا تعمل. الشيدر هنا GLSL أو بالعقد.
-- إضافات Unity الجاهزة (DLL وحزم Asset Store التي تعتمد على محرر Unity) لا تعمل.
+- شيدرات ShaderLab/HLSL تُحوَّل إلى GLSL. لا يعمل منها ما يحتاج Geometry Shader أو Tessellation، ولا ما كُتب لـ HDRP.
+- نوافذ وأدوات المحرر المكتوبة بـ C# تعمل (EditorWindow وCustomEditor وPropertyDrawer وShaderGUI وEditorTool وMenuItem). لا يعمل ScriptedImporter ولا Search ولا Overlays.
+- ملفات DLL الجاهزة تعمل إن كانت C# خالصة ولا تطلب شيئاً غير موجود من Unity. المكتبات الأصلية (‎.so) لا تُنقل من مشروع Unity.
+- لا يوجد: VFX Graph، وخطوط رسم مكتوبة بسكربت (Scriptable Render Pipeline)، وXR، وفتح أكثر من مشهد معاً في المحرر.
 
 ## English
 

@@ -582,6 +582,10 @@ sealed class ProjectPanel : UserControl {
     string result;
     switch (Path.GetExtension(p).ToLowerInvariant())
     {
+    case ".so":
+    case ".dll":
+        result = "puzzle";
+        break;
     case ".cs":
         result = "file-code";
         break;

@@ -248,6 +248,7 @@ static class Publish {
         using (key)
         {
             Builder builder = new Builder(Seek(Kit, "player.kit"), Own?.Invoke());
+            foreach (var so in pj.Natives("arm64")) if (!builder.Natives.TryAdd(Path.GetFileName(so), pj.Full(so))) throw new InvalidDataException(L.T("Two libraries have the same name") + ": " + Path.GetFileName(so));
             if (store)
             {
                 builder.Aab(text7, info, text5, icons, key);
