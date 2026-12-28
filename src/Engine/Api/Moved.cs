@@ -331,7 +331,8 @@ public sealed partial class VisualEffect : Renderer {
 }
 namespace Star3D.Localization.Tables {
 /// Numbers for assets, so that a clip can hold them like any other value. 0 is none.
-public static class AssetTable { static readonly List<Object> l = new() { null }; static readonly Dictionary<Object, int> at = new(ReferenceEqualityComparer.Instance as IEqualityComparer<Object>); public static float Of(Object o) { if (o is null || o.destroyed) return 0; if (!at.TryGetValue(o, out int i)) { at[o] = i = l.Count; l.Add(o); } return i; } public static Object At(float v) => v >= 0 && v < l.Count ? l[(int)v] : null; }
+public static class AssetTable { /// The project is being closed: nothing of it may stay.
+    internal static void Clear() { l.RemoveRange(1, l.Count - 1); at.Clear(); } static readonly List<Object> l = new() { null }; static readonly Dictionary<Object, int> at = new(ReferenceEqualityComparer.Instance as IEqualityComparer<Object>); public static float Of(Object o) { if (o is null || o.destroyed) return 0; if (!at.TryGetValue(o, out int i)) { at[o] = i = l.Count; l.Add(o); } return i; } public static Object At(float v) => v >= 0 && v < l.Count ? l[(int)v] : null; }
 }
 namespace Star3D.InputSystem.UI {
 /// The name newer projects use for the same thing.

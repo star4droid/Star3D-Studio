@@ -5,6 +5,7 @@ static class Ops {
     public static GameObject New(string name, Transform parent, Main m, Action<GameObject> setup = null) { GameObject g = null; EditorState.Do(L.T("Create"), () => { g = new GameObject(Unique(name, parent)); if (parent != null) g.transform.SetParent(parent, false); else g.transform.position = m.View.DropPoint; setup?.Invoke(g); EditorState.Select(g); }); return g; } internal static string Unique(string n, Transform p) { var have = (p != null ? p.Cast<Transform>().Select(t => t.name) : EditorState.Scene.GetRootGameObjects().Select(g => g.name)).ToHashSet(); if (!have.Contains(n)) return n; for (int i = 1; ; i++) if (!have.Contains($"{n} ({i})")) return $"{n} ({i})"; }
     public static MenuItem2[] CreateMenu(Main m, Transform parent)
 {
+    if (EditorState.Scene == null) return []; // the project is still being opened
     List<MenuItem2> list = new List<MenuItem2>();
     list.Add(new MenuItem2(L.T((parent == null) ? "Create empty" : "Create empty child"), () =>
     {
