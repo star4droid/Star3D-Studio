@@ -688,7 +688,7 @@ public sealed class ModelAsset : PrefabAsset {
         where x.n.parent < 0 && !x.n.hidden
         select x).ToArray();
     int single = ((tops.Length == 1) ? tops[0].i : (-1));
-    bool fileRoot = !st.preserveHierarchy && single >= 0 && d.nodes[single].mesh < 0 && !d.nodes[single].bone && d.nodes[single].name == "Node" && d.nodes[single].t == Vector3.zero && Quaternion.Angle(d.nodes[single].r, Quaternion.identity) < 0.01f && d.nodes[single].s == Vector3.one; int only = -1; if (st.unityLayout && !st.preserveHierarchy && single >= 0) { if (!fileRoot) only = single; else { var under = Enumerable.Range(0, d.nodes.Count).Where(i => d.nodes[i].parent == single && !d.nodes[i].hidden).Take(2).ToArray(); if (under.Length == 1) only = under[0]; } }
+    bool fileRoot = !st.preserveHierarchy && single >= 0 && d.nodes[single].mesh < 0 && !d.nodes[single].bone && d.nodes[single].name == "Node" && d.nodes[single].t == Vector3.zero && Quaternion.Angle(d.nodes[single].r, Quaternion.identity) < 0.01f && d.nodes[single].s == Vector3.one; int only = -1; if (st.unityLayout && !st.preserveHierarchy && single >= 0 && !d.nodes[single].bone) { /* a skeleton stays below the model itself */ if (!fileRoot) only = single; else { var under = Enumerable.Range(0, d.nodes.Count).Where(i => d.nodes[i].parent == single && !d.nodes[i].hidden).Take(2).ToArray(); if (under.Length == 1 && !d.nodes[under[0]].bone) only = under[0]; } }
     GameObject root = new GameObject(name ?? "Model", (Scene)null, (Type)null)
     {
         fileId = 1L,

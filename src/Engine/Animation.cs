@@ -647,7 +647,9 @@ public sealed class Avatar : Asset {
     tpose = (Quaternion[])rig.wr.Clone();
     Vector3 vector3 = rig.wp[index[human["Hips"]]];
     float num = Mathf.Min(rig.wp[index[human["LeftFoot"]]].y, rig.wp[index[human["RightFoot"]]].y);
-    humanLegs = Mathf.Max(0.0001f, vector3.y - num);
+    // a model mostly stands on its own zero; one that hangs around its middle is measured from its feet
+    bool stands = num > -0.05f * vector3.y && num < 0.3f * vector3.y;
+    humanLegs = Mathf.Max(0.0001f, stands ? vector3.y : vector3.y - num);
     rig = new HumanRig(this, tpose);
     Axes = rig.Measure();
     humanScale = Axes.scale;
