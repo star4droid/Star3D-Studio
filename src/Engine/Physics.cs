@@ -198,7 +198,7 @@ static unsafe class World {
     }
     steps++;
     Sync();
-    foreach (var g in wheels.GroupBy(w => w.FindBody()).Where(g => g.Key is { } b && b != null && b.ptr != 0).ToArray()) WheelCollider.Simulate(g.Key, g.ToList(), dt);
+    if (wheels.Count > 0) foreach (var g in wheels.GroupBy(w => w.FindBody()).Where(g => g.Key is { } b && b != null && b.ptr != 0).ToArray()) WheelCollider.Simulate(g.Key, g.ToList(), dt);
     foreach (Rigidbody value3 in bodies.Values)
     {
         value3.Before();
@@ -211,7 +211,7 @@ static unsafe class World {
     {
         value5.Before();
     }
-    Px.px_step(dt);
+    Profiler.Begin("Physics engine"); Px.px_step(dt); Profiler.End();
     int num = Px.px_moved(out var m);
     for (int j = 0; j < num; j++)
     {
@@ -225,7 +225,7 @@ static unsafe class World {
             value2.Push(m[j].p, m[j].q);
         }
     }
-    Dispatch();
+    Profiler.Begin("Physics news"); Dispatch(); Profiler.End();
 }
     /// Bodies that smooth their motion are shown between their last two positions.
     internal static void Smooth(float t, float ahead) { if (!open) return; foreach (var b in bodies.Values) b.Show(t, ahead); }
