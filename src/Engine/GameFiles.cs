@@ -338,7 +338,7 @@ public abstract class GameFiles {
             if (IsImage(rel))
             {
                 JsonObject meta = Info(rel);
-                asset = TextureImport.Of(meta).Make(Read(rel), meta); if (asset is Texture2D pic) pic.FromFile(() => PathOf(guid) is { } still && TextureImport.Of(Info(still)).Make(Read(still), Info(still)) is Texture2D { } n && n.width == pic.width && n.height == pic.height ? n.Dots : null);
+                asset = TextureImport.Of(meta).Make(Read(rel), meta, later: true); if (asset is Texture2D pic) pic.FromFile(() => PathOf(guid) is { } still && TextureImport.Of(Info(still)).Make(Read(still), Info(still)) is Texture2D { } n && n.width == pic.width && n.height == pic.height ? n.Dots : null);
             }
             break;
         }

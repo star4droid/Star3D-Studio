@@ -237,7 +237,7 @@ internal sealed class TextureInspector : UserControl
             info.Text = ex2.Message;
             return;
         }
-        info.Text = $"\u200e{Math.Max(1, texture2D.width >> step)} × {Math.Max(1, texture2D.height >> step)}, " + (texture2D.isHdr ? "RGBA Half" : ((s.compression == TextureCompression.None) ? "RGBA 32 bit" : "ETC2")) + (s.Linear ? ", Linear" : ", sRGB") + ", " + mem(texture2D.GpuBytes) + ((step > 0) ? $", Mip {step}" : "");
+        info.Text = $"\u200e{Math.Max(1, texture2D.width >> step)} × {Math.Max(1, texture2D.height >> step)}, " + (texture2D.isHdr ? "RGBA Half" : ((s.compression == TextureCompression.None) ? "RGBA 32 bit" : $"ASTC {Astc.Side(s.compression)}×{Astc.Side(s.compression)}")) + (s.Linear ? ", Linear" : ", sRGB") + ", " + mem(texture2D.GpuBytes) + ((step > 0) ? $", Mip {step}" : "");
         static string mem(long b)
         {
             if (b > 1048576)

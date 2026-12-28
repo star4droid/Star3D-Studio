@@ -21,6 +21,7 @@ static class UnityBring {
         var p = Project.Current; if (EditorState.PrefabPath != null) EditorState.ClosePrefab(); m.AutoSave(); await Task.Delay(30); var here = new Here(m);
         if (settings) { ProjectInfo.Into(n => u.settings.GetValueOrDefault(n), p.Settings, GameSettings.now, u.Say); p.Use(Wrote(p)); }
         await u.Run(here, (w, at) => m.Working(w == null ? null : L.T("Taking in"), w == null ? null : L.T(w.Split(": ")[0]) + (w.Contains(": ") ? "  \u2066" + w[(w.IndexOf(": ") + 2)..] + "\u2069" : ""), at));
+        await PicturePacks.Make(here.written.Distinct().Where(p.Has).ToArray(), (f, at) => m.Working(L.T("Taking in"), L.T("Packing pictures") + "  \u2066" + f + "\u2069", at)); m.Working(null, null, 1);
         if (settings) { var sc = ProjectInfo.Scenes(n => u.settings.GetValueOrDefault(n), p.PathOf); if (fresh) SceneManager.buildScenes.Clear(); foreach (var s in sc) if (!SceneManager.buildScenes.Contains(s)) SceneManager.buildScenes.Add(s); }
         p.SaveSettings(); if (EditorState.Scene != null) EditorState.SwapAssets(); m.Refresh(); var files = here.written.Distinct().Where(p.Has).ToArray(); if (!p.Compiling) await m.Compile(); Report(m, u, files); return files;
     }

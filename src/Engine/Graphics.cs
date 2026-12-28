@@ -663,6 +663,10 @@ public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> agai
     internal void FromFile(Func<byte[]> f) { again = half == null ? f : null; againOf = stamp; } internal byte[] Dots => px; internal Half[] Halves => half;
     /// Takes a PNG without unpacking it: only its size is read now, and the rest when somebody needs the dots. Models bring many pictures that nothing shows.
     internal bool LoadLater(byte[] d) { if (d.Length < 33 || d[0] != 0x89 || d[1] != 'P' || d[2] != 'N' || d[3] != 'G' || d[12] != 'I' || d[13] != 'H' || d[24] > 8) return false; int w = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(d.AsSpan(16)), h = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(d.AsSpan(20)); if (w < 1 || h < 1 || w > 16384 || h > 16384) return false; (width, height) = (w, h); half = null; held = null; stamp++; bool l = lin; FromFile(() => { var n = new Texture2D(1, 1, l); return n.LoadImage(d) && n.width == w && n.height == h ? n.Dots : null; }); return true; }
+    /// The size of a PNG or JPEG, read from its first bytes. Nothing for kinds that have to be unpacked to be known, such as pictures with finer colours or ones that lie on their side.
+    internal static (int, int)? SizeOf(byte[] d) { if (d.Length < 33) return null; if (d[0] == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') { if (d[12] != 'I' || d[13] != 'H' || d[24] > 8) return null; int w = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(d.AsSpan(16)), h = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(d.AsSpan(20)); return w < 1 || h < 1 || w > 16384 || h > 16384 ? null : (w, h); }
+        if (d[0] != 0xFF || d[1] != 0xD8) return null; for (int i = 2; i + 9 < d.Length;) { if (d[i] != 0xFF) return null; int m = d[i + 1]; if (m == 0xFF) { i++; continue; } if (m is 0x01 or >= 0xD0 and <= 0xD9) { i += 2; continue; } int n = d[i + 2] << 8 | d[i + 3]; if (m == 0xE1 && n > 8 && d.AsSpan(i + 4, 4).SequenceEqual("Exif"u8)) return null; if (m is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC)) { int h = d[i + 5] << 8 | d[i + 6], w = d[i + 7] << 8 | d[i + 8]; return w < 1 || h < 1 || d[i + 9] == 4 ? null : (w, h); } i += 2 + n; } return null; }
+    internal void Expect(int w, int h) { (width, height) = (w, h); half = null; held = null; stamp++; }
     internal bool Holds => held != null; /// Sprites cut from this picture.
     public SpriteSheet sheet; List<Sprite> cut; public IReadOnlyList<Sprite> sprites
 {
@@ -869,7 +873,7 @@ public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> agai
             long num = (long)width * (long)height * ((half != null) ? 8 : 4);
             if (squeeze != TextureCompression.None && half == null)
             {
-                num = (long)((width + 3) / 4) * (long)((height + 3) / 4) * (Opaque() ? 8 : 16);
+                num = Astc.Size(width, height, Astc.Side(squeeze));
             }
             if (!mipmaps)
             {
@@ -1146,124 +1150,78 @@ public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> agai
         stamp++;
     }
 
-    private bool Opaque()
-    {
-        for (int i = 3; i < px.Length; i += 4)
-        {
-            if (px[i] != byte.MaxValue)
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
     public void Compress(bool highQuality)
     {
         squeeze = ((!highQuality) ? TextureCompression.Normal : TextureCompression.High);
         stamp++;
     }
 
-    private byte[] PackAll()
+    /// The picture and its smaller copies as the graphics chip reads them, with the size of the squares in front.
+    byte[] PackAll(int threads = 0)
     {
-        bool flag = Opaque();
-        byte[][] array = (mipmaps ? (chain ?? TextureImport.Mips(px, width, height, !lin)) : new byte[1][] { px });
-        MemoryStream memoryStream = new MemoryStream();
-        memoryStream.WriteByte(flag ? ((byte)1) : ((byte)0));
-        int num = width;
-        int num2 = height;
-        byte[][] array2 = array;
-        foreach (byte[] p in array2)
+        int side = Astc.Side(squeeze), w = width, h = height;
+        var m = new MemoryStream();
+        m.Write([0x53, (byte)side, (byte)side, 1]);
+        foreach (var p in mipmaps ? chain ?? TextureImport.Mips(px, width, height, !lin) : [px])
         {
-            memoryStream.Write(Etc2.Encode(p, num, num2, !flag, squeeze == TextureCompression.High));
-            num = Math.Max(1, num / 2);
-            num2 = Math.Max(1, num2 / 2);
+            m.Write(Astc.Pack(p, w, h, side, !lin, threads) ?? throw new InvalidDataException("the picture could not be packed"));
+            w = Math.Max(1, w / 2);
+            h = Math.Max(1, h / 2);
         }
-        return memoryStream.ToArray();
+        return m.ToArray();
+    }
+
+    string PackFile => key != null && packs != null ? Path.Combine(packs, key + ".astc") : null;
+
+    /// Packs the picture for the chip and keeps the result, unless that was done before. Any thread may ask.
+    internal bool Prepare(int threads)
+    {
+        if (squeeze == TextureCompression.None || half != null || PackFile is not { } f || File.Exists(f)) return false;
+        var d = PackAll(threads);
+        Directory.CreateDirectory(packs);
+        var part = f + "." + Environment.CurrentManagedThreadId;
+        File.WriteAllBytes(part, d);
+        File.Move(part, f, true);
+        if (again != null && againOf == stamp) held = null;
+        return true;
     }
 
     public (string name, byte[] data)? Packs()
     {
-        if (squeeze == TextureCompression.None || half != null || key == null)
-        {
-            return null;
-        }
-        string text = ((packs != null) ? Path.Combine(packs, key + ".etc") : null);
-        if (text != null && File.Exists(text))
-        {
-            return (key, File.ReadAllBytes(text));
-        }
-        return (key, PackAll());
+        if (squeeze == TextureCompression.None || half != null || key == null) return null;
+        return (key, PackFile is { } f && File.Exists(f) ? File.ReadAllBytes(f) : PackAll());
     }
 
     private bool Packed()
     {
-        if (squeeze == TextureCompression.None || !GL.es || px.Length < width * height * 4)
-        {
-            return false;
-        }
-        byte[] array = null;
-        string text = ((key != null && packs != null) ? Path.Combine(packs, key + ".etc") : null);
+        if (squeeze == TextureCompression.None || again == null && px.Length < width * height * 4) return false;
+        byte[] d = null;
         try
         {
-            if (key != null && GameFiles.Current is GamePack gamePack && gamePack.Has("//pack/" + key))
+            if (key != null && GameFiles.Current is GamePack gp && gp.Has("//pack/" + key)) d = gp.Read("//pack/" + key);
+            else if (PackFile is { } f && File.Exists(f)) d = File.ReadAllBytes(f);
+            else if (key != null) d = AssetBundle.Packed(key);
+            if (d == null)
             {
-                array = gamePack.Read("//pack/" + key);
-            }
-            else if (text != null && File.Exists(text))
-            {
-                array = File.ReadAllBytes(text);
-            }
-            else if (key != null) array = AssetBundle.Packed(key);
-        }
-        catch (IOException)
-        {
-        }
-        if (array == null)
-        {
-            array = PackAll();
-            if (text != null)
-            {
-                try
-                {
-                    Directory.CreateDirectory(packs);
-                    File.WriteAllBytes(text, array);
-                }
-                catch (IOException)
-                {
-                }
+                d = PackAll();
+                if (PackFile is { } to) { Directory.CreateDirectory(packs); File.WriteAllBytes(to, d); }
             }
         }
-        bool flag = array[0] == 1;
-        int num = width;
-        int num2 = height;
-        int num3 = 1;
-        int num4 = ((!mipmaps) ? 1 : (1 + (int)MathF.Log2(Math.Max(num, num2))));
-        for (int i = 0; i < num4; i++)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { if (d == null) return false; }
+        if (d.Length < 4 || d[0] != 0x53) return false;
+        int side = d[1], w = width, h = height, at = 4, levels = mipmaps ? 1 + (int)MathF.Log2(Math.Max(w, h)) : 1;
+        for (int i = 0; i < levels; i++)
         {
-            int num5 = (num + 3) / 4 * ((num2 + 3) / 4) * (flag ? 8 : 16);
-            if (num3 + num5 > array.Length)
-            {
-                return false;
-            }
-            int level = i;
-            int fmt;
-            if (flag)
-            {
-                fmt = (lin ? 37492 : 37493);
-            }
-            else
-            {
-                fmt = (lin ? 37496 : 37497);
-            }
-            GL.TexPacked(level, fmt, num, num2, array.AsSpan(num3, num5));
-            num3 += num5;
-            num = Math.Max(1, num / 2);
-            num2 = Math.Max(1, num2 / 2);
+            int n = Astc.Size(w, h, side);
+            if (at + n > d.Length) return false;
+            if (GL.Astc) GL.TexPacked(i, Astc.Format(side, !lin), w, h, d.AsSpan(at, n));
+            else GL.TexImage(i, lin ? 32856 : 35907, w, h, 6408, 5121, Astc.Unpack(d.AsSpan(at, n), w, h, side, !lin)); // an old chip gets the dots
+            at += n;
+            w = Math.Max(1, w / 2);
+            h = Math.Max(1, h / 2);
         }
         return true;
     }
-
     private void Chain()
     {
         int num = width;

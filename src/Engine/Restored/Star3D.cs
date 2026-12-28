@@ -6230,7 +6230,35 @@ public sealed class TextureImport
         }
     }
 
-    public Asset Make(byte[] file, JsonObject meta)
+    bool Waits(JsonObject meta) => textureShape == TextureShape.Texture2D && meta?["atlas"] is not JsonObject && !(generateMipMaps && (mipMapsPreserveCoverage || fadeoutToGray));
+
+    /// The size a picture has after the settings are applied.
+    (int w, int h) Fits(int num, int num2)
+    {
+        if (nonPowerOfTwo != TextureNpot.None && textureType != TextureImporterType.Sprite)
+        {
+            num = Pot(num);
+            num2 = Pot(num2);
+        }
+        if (Math.Max(num, num2) > maxSize)
+        {
+            float num3 = (float)maxSize / (float)Math.Max(num, num2);
+            num = Math.Max(1, Mathf.RoundToInt((float)num * num3));
+            num2 = Math.Max(1, Mathf.RoundToInt((float)num2 * num3));
+        }
+        return (num, num2);
+    }
+
+    void Squeeze(Texture2D t)
+    {
+        t.squeeze = compression;
+        if (compression != TextureCompression.None)
+        {
+            t.key = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(Json.Block(this, (Object _) => (JsonNode)null).ToJsonString() + t.width + "x" + t.height + print + "astc")));
+        }
+    }
+
+    public Asset Make(byte[] file, JsonObject meta, bool later = false)
     {
         Texture2D texture2D = new Texture2D(1, 1, Linear)
         {
@@ -6257,6 +6285,16 @@ public sealed class TextureImport
             {
                 Json.Read(n, texture2D.sheet, (JsonNode _, Type _) => (Object)null);
             }
+        }
+        if (later && Waits(meta) && Texture2D.SizeOf(file) is (int fw, int fh))
+        {
+            // only the size is needed for now; the dots are unpacked when something shows the picture, and never when it is kept ready for the chip
+            var (tw, th) = Fits(fw, fh);
+            texture2D.Expect(tw, th);
+            if (tw != fw || th != fh) texture2D.shrunk = (float)tw / (float)fw;
+            if (compression != TextureCompression.None) print = Convert.ToHexString(MD5.HashData(file));
+            Squeeze(texture2D);
+            return texture2D;
         }
         if (!texture2D.LoadImage(file))
         {
@@ -6298,19 +6336,7 @@ public sealed class TextureImport
 
     private void Work(Texture2D t)
     {
-        int num = t.width;
-        int num2 = t.height;
-        if (nonPowerOfTwo != TextureNpot.None && textureType != TextureImporterType.Sprite)
-        {
-            num = Pot(num);
-            num2 = Pot(num2);
-        }
-        if (Math.Max(num, num2) > maxSize)
-        {
-            float num3 = (float)maxSize / (float)Math.Max(num, num2);
-            num = Math.Max(1, Mathf.RoundToInt((float)num * num3));
-            num2 = Math.Max(1, Mathf.RoundToInt((float)num2 * num3));
-        }
+        var (num, num2) = Fits(t.width, t.height);
         if (t.isHdr)
         {
             if (num != t.width || num2 != t.height)
@@ -6422,11 +6448,7 @@ public sealed class TextureImport
         {
             t.chain = Mips(raw, num, num2, !Linear, mipMapsPreserveCoverage ? alphaCutoff : (-1f), fadeoutToGray ? fadeStart : (-1), fadeEnd);
         }
-        t.squeeze = compression;
-        if (compression != TextureCompression.None)
-        {
-            t.key = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(Json.Block(this, (Object _) => (JsonNode)null).ToJsonString() + t.width + "x" + t.height + print)));
-        }
+        Squeeze(t);
         t.Touched();
     }
 
@@ -7702,432 +7724,6 @@ public struct CombineInstance
     public Vector4 lightmapScaleOffset;
 
     public Vector4 realtimeLightmapScaleOffset;
-}
-
-public static class Etc2
-{
-    private static readonly int[] T = new int[16]
-    {
-        2, 8, 5, 17, 9, 29, 13, 42, 18, 60,
-        24, 80, 33, 106, 47, 183
-    };
-
-    private static readonly sbyte[] A = new sbyte[128]
-    {
-        -3, -6, -9, -15, 2, 5, 8, 14, -3, -7,
-        -10, -13, 2, 6, 9, 12, -2, -5, -8, -13,
-        1, 4, 7, 12, -2, -4, -6, -13, 1, 3,
-        5, 12, -3, -6, -8, -12, 2, 5, 7, 11,
-        -3, -7, -9, -11, 2, 6, 8, 10, -4, -7,
-        -8, -11, 3, 6, 7, 10, -3, -5, -8, -11,
-        2, 4, 7, 10, -2, -6, -8, -10, 1, 5,
-        7, 9, -2, -5, -8, -10, 1, 4, 7, 9,
-        -2, -4, -8, -10, 1, 3, 7, 9, -2, -5,
-        -7, -10, 1, 4, 6, 9, -3, -4, -7, -10,
-        2, 3, 6, 9, -1, -2, -3, -10, 0, 1,
-        2, 9, -4, -6, -8, -9, 3, 5, 7, 8,
-        -3, -5, -7, -9, 2, 4, 6, 8
-    };
-
-    public static byte[] Encode(byte[] p, int w, int h, bool alpha, bool high = false)
-    {
-        int bw = (w + 3) / 4;
-        int num = (h + 3) / 4;
-        int sz = (alpha ? 16 : 8);
-        byte[] o = new byte[bw * num * sz];
-        Parallel.For(0, num, (int by) =>
-        {
-            Span<int> span = stackalloc int[48];
-            Span<byte> span2 = stackalloc byte[16];
-            for (int i = 0; i < bw; i++)
-            {
-                for (int j = 0; j < 4; j++)
-                {
-                    for (int k = 0; k < 4; k++)
-                    {
-                        int num2 = (Math.Min(by * 4 + k, h - 1) * w + Math.Min(i * 4 + j, w - 1)) * 4;
-                        int num3 = j * 4 + k;
-                        span[num3 * 3] = p[num2];
-                        span[num3 * 3 + 1] = p[num2 + 1];
-                        span[num3 * 3 + 2] = p[num2 + 2];
-                        span2[num3] = p[num2 + 3];
-                    }
-                }
-                int num4 = (by * bw + i) * sz;
-                if (alpha)
-                {
-                    BinaryPrimitives.WriteUInt64BigEndian(o.AsSpan(num4), Eac(span2, high));
-                    num4 += 8;
-                }
-                BinaryPrimitives.WriteUInt64BigEndian(o.AsSpan(num4), Block(span, high));
-            }
-        });
-        return o;
-    }
-
-    private static int Sq(int v)
-    {
-        return v * v;
-    }
-
-    private static int Cl(int v)
-    {
-        if (v >= 0)
-        {
-            if (v <= 255)
-            {
-                return v;
-            }
-            return 255;
-        }
-        return 0;
-    }
-
-    private static int Half_(ReadOnlySpan<int> c, bool flip, int side, int r, int g, int b, out int tab, out uint bits, int stop)
-    {
-        int num = int.MaxValue;
-        tab = 0;
-        bits = 0u;
-        for (int i = 0; i < 8; i++)
-        {
-            int num2 = T[i * 2];
-            int num3 = T[i * 2 + 1];
-            int num4 = 0;
-            uint num5 = 0u;
-            for (int j = 0; j < 16; j++)
-            {
-                if (num4 >= num)
-                {
-                    break;
-                }
-                if ((flip ? ((j & 3) >> 1) : (j >> 3)) != side)
-                {
-                    continue;
-                }
-                int num6 = c[j * 3];
-                int num7 = c[j * 3 + 1];
-                int num8 = c[j * 3 + 2];
-                int num9 = int.MaxValue;
-                int num10 = 0;
-                for (int k = 0; k < 4; k++)
-                {
-                    int num11 = k switch
-                    {
-                        0 => num2, 
-                        1 => num3, 
-                        2 => -num2, 
-                        _ => -num3, 
-                    };
-                    int num12 = Sq(num6 - Cl(r + num11)) * 3 + Sq(num7 - Cl(g + num11)) * 6 + Sq(num8 - Cl(b + num11));
-                    if (num12 < num9)
-                    {
-                        num9 = num12;
-                        num10 = k;
-                    }
-                }
-                num4 += num9;
-                num5 |= (uint)((num10 >> 1 << 16 + j) | ((num10 & 1) << j));
-            }
-            if (num4 < num)
-            {
-                num = num4;
-                tab = i;
-                bits = num5;
-            }
-            if (num == 0)
-            {
-                break;
-            }
-        }
-        return num;
-    }
-
-    private static ulong Block(ReadOnlySpan<int> c, bool high)
-    {
-        ulong num = 0uL;
-        long err = long.MaxValue;
-        Span<int> span = stackalloc int[6];
-        for (int i = 0; i < 2; i++)
-        {
-            bool flag = i == 1;
-            span.Clear();
-            for (int j = 0; j < 16; j++)
-            {
-                int num2 = (flag ? ((j & 3) >> 1) : (j >> 3));
-                for (int k = 0; k < 3; k++)
-                {
-                    span[num2 * 3 + k] += c[j * 3 + k];
-                }
-            }
-            Span<int> span2 = stackalloc int[6];
-            for (int l = 0; l < 6; l++)
-            {
-                span2[l] = (span[l] * 31 + 1020) / 2040;
-            }
-            bool flag2 = true;
-            for (int m = 0; m < 3; m++)
-            {
-                int num3 = span2[3 + m] - span2[m];
-                if (num3 < -4 || num3 > 3)
-                {
-                    flag2 = false;
-                }
-            }
-            int num4 = ((!high) ? 1 : 27);
-            int mode;
-            for (mode = 0; mode < 2; mode++)
-            {
-                if ((mode == 0 && !flag2) || (((mode == 1) & flag2) && !high))
-                {
-                    continue;
-                }
-                long num5 = 0L;
-                Span<int> span3 = stackalloc int[6];
-                Span<int> span4 = stackalloc int[6];
-                uint num6 = 0u;
-                Span<int> span5 = stackalloc int[2];
-                bool flag3 = true;
-                for (int n = 0; (n < 2) & flag3; n++)
-                {
-                    int num7 = int.MaxValue;
-                    for (int num8 = 0; num8 < num4; num8++)
-                    {
-                        int num9 = ((mode == 0) ? 31 : 15);
-                        int num10 = ((mode == 0) ? span2[n * 3] : ((span[n * 3] * 15 + 1020) / 2040)) + ((num8 != 0) ? (num8 % 3 - 1) : 0);
-                        int num11 = ((mode == 0) ? span2[n * 3 + 1] : ((span[n * 3 + 1] * 15 + 1020) / 2040)) + ((num8 != 0) ? (num8 / 3 % 3 - 1) : 0);
-                        int num12 = ((mode == 0) ? span2[n * 3 + 2] : ((span[n * 3 + 2] * 15 + 1020) / 2040)) + ((num8 != 0) ? (num8 / 9 - 1) : 0);
-                        if (num10 < 0 || num11 < 0 || num12 < 0 || num10 > num9 || num11 > num9 || num12 > num9)
-                        {
-                            continue;
-                        }
-                        if (mode == 0 && n == 1)
-                        {
-                            int num3 = num10 - span4[0];
-                            if (num3 < -4 || num3 > 3)
-                            {
-                                continue;
-                            }
-                            num3 = num11 - span4[1];
-                            if (num3 < -4 || num3 > 3)
-                            {
-                                continue;
-                            }
-                            num3 = num12 - span4[2];
-                            if (num3 < -4 || num3 > 3)
-                            {
-                                continue;
-                            }
-                        }
-                        int num13 = Half_(c, flag, n, X(num10), X(num11), X(num12), out var tab, out var bits, num7);
-                        if (num13 < num7)
-                        {
-                            num7 = num13;
-                            span4[n * 3] = num10;
-                            span4[n * 3 + 1] = num11;
-                            span4[n * 3 + 2] = num12;
-                            span5[n] = tab;
-                            span3[n] = (int)bits;
-                        }
-                    }
-                    if (num7 == int.MaxValue)
-                    {
-                        flag3 = false;
-                        break;
-                    }
-                    num5 += num7;
-                    num6 |= (uint)span3[n];
-                }
-                if (flag3 && num5 < err)
-                {
-                    err = num5;
-                    num = ((ulong)(uint)(((mode == 0) ? ((span4[0] << 27) | (((span4[3] - span4[0]) & 7) << 24) | (span4[1] << 19) | (((span4[4] - span4[1]) & 7) << 16) | (span4[2] << 11) | (((span4[5] - span4[2]) & 7) << 8)) : ((span4[0] << 28) | (span4[3] << 24) | (span4[1] << 20) | (span4[4] << 16) | (span4[2] << 12) | (span4[5] << 8))) | ((span5[0] << 5) | (span5[1] << 2) | ((mode == 0) ? 2 : 0) | i)) << 32) | num6;
-                    if (err == 0L)
-                    {
-                        return num;
-                    }
-                }
-            }
-            int X(int v)
-            {
-                if (mode != 0)
-                {
-                    return v * 17;
-                }
-                return (v << 3) | (v >> 2);
-            }
-        }
-        return Plane(c, ref err, num);
-    }
-
-    private static ulong Plane(ReadOnlySpan<int> c, ref long err, ulong best)
-    {
-        Span<int> span = stackalloc int[3];
-        Span<int> span2 = stackalloc int[3];
-        Span<int> span3 = stackalloc int[3];
-        for (int i = 0; i < 3; i++)
-        {
-            float num = 0f;
-            float num2 = 0f;
-            float num3 = 0f;
-            for (int j = 0; j < 16; j++)
-            {
-                int num4 = j >> 2;
-                int num5 = j & 3;
-                float num6 = c[j * 3 + i];
-                num += num6;
-                num2 += num6 * ((float)num4 - 1.5f);
-                num3 += num6 * ((float)num5 - 1.5f);
-            }
-            float num7 = num2 / 20f;
-            float num8 = num3 / 20f;
-            float num9 = num / 16f - 1.5f * (num7 + num8);
-            int n = ((i == 1) ? 127 : 63);
-            span[i] = Q(num9);
-            span2[i] = Q(num9 + 4f * num7);
-            span3[i] = Q(num9 + 4f * num8);
-            int Q(float v)
-            {
-                return Math.Clamp((int)MathF.Round(v * (float)n / 255f), 0, n);
-            }
-        }
-        long num10 = 0L;
-        int k;
-        for (k = 0; k < 3; k++)
-        {
-            int num11 = X(span[k]);
-            int num12 = X(span2[k]);
-            int num13 = X(span3[k]);
-            int num14 = ((k == 0) ? 3 : ((k != 1) ? 1 : 6));
-            for (int l = 0; l < 16; l++)
-            {
-                num10 += Sq(c[l * 3 + k] - Cl((l >> 2) * (num12 - num11) + (l & 3) * (num13 - num11) + 4 * num11 + 2 >> 2)) * num14;
-            }
-        }
-        if (num10 >= err)
-        {
-            return best;
-        }
-        err = num10;
-        ulong q = 0uL;
-        P(span[0], 57);
-        P(span[1] >> 6, 56);
-        P(span[1] & 0x3F, 49);
-        P(span[2] >> 5, 48);
-        P((span[2] >> 3) & 3, 43);
-        P(span[2] & 7, 39);
-        P(span2[0] >> 1, 34);
-        P(1, 33);
-        P(span2[0] & 1, 32);
-        P(span2[1], 25);
-        P(span2[2], 19);
-        P(span3[0], 13);
-        P(span3[1], 6);
-        P(span3[2], 0);
-        if (Over(q, 56))
-        {
-            q |= 9223372036854775808uL;
-        }
-        if (Over(q, 48))
-        {
-            q |= 36028797018963968uL;
-        }
-        for (int m = 0; m < 16; m++)
-        {
-            ulong num15 = q | (ulong)((long)(m & 7) << 45) | (ulong)((long)(m >> 3) << 42);
-            if (Over(num15, 40))
-            {
-                return num15;
-            }
-        }
-        return best;
-        static bool Over(ulong num17, int at)
-        {
-            int num16 = (int)((num17 >> at + 3) & 0x1F);
-            int num18 = (int)((num17 >> at) & 7);
-            if (num18 > 3)
-            {
-                num18 -= 8;
-            }
-            int num19 = num16 + num18;
-            return num19 < 0 || num19 > 31;
-        }
-        void P(int v, int at)
-        {
-            q |= (ulong)(uint)v << at;
-        }
-        int X(int v)
-        {
-            if (k != 1)
-            {
-                return (v << 2) | (v >> 4);
-            }
-            return (v << 1) | (v >> 6);
-        }
-    }
-
-    private static ulong Eac(ReadOnlySpan<byte> a, bool high)
-    {
-        int num = 255;
-        int num2 = 0;
-        ReadOnlySpan<byte> readOnlySpan = a;
-        for (int i = 0; i < readOnlySpan.Length; i++)
-        {
-            byte val = readOnlySpan[i];
-            num = Math.Min(num, val);
-            num2 = Math.Max(num2, val);
-        }
-        if (num == num2)
-        {
-            return (ulong)(((long)num << 56) | 0x10000000000000L | 0xD000000000000L | 0x924924924924L);
-        }
-        int num3 = int.MaxValue;
-        ulong result = 0uL;
-        for (int j = 0; j < 16; j++)
-        {
-            int num4 = A[j * 8 + 7] - A[j * 8 + 3];
-            int num5 = Math.Clamp((num2 - num + num4 / 2) / num4, 1, 15);
-            for (int k = Math.Max(1, num5 - (high ? 1 : 0)); k <= Math.Min(15, num5 + 1); k++)
-            {
-                int num6 = Math.Clamp(num - A[j * 8 + 3] * k, 0, 255);
-                for (int l = (high ? (-2) : 0); l <= (high ? 2 : 0); l++)
-                {
-                    int num7 = Math.Clamp(num6 + l, 0, 255);
-                    int num8 = 0;
-                    ulong num9 = 0uL;
-                    for (int m = 0; m < 16; m++)
-                    {
-                        if (num8 >= num3)
-                        {
-                            break;
-                        }
-                        int num10 = int.MaxValue;
-                        int num11 = 0;
-                        for (int n = 0; n < 8; n++)
-                        {
-                            int num12 = Sq(a[m] - Cl(num7 + A[j * 8 + n] * k));
-                            if (num12 < num10)
-                            {
-                                num10 = num12;
-                                num11 = n;
-                            }
-                        }
-                        num8 += num10;
-                        num9 |= (ulong)((long)num11 << 45 - m * 3);
-                    }
-                    if (num8 < num3)
-                    {
-                        num3 = num8;
-                        result = (ulong)(((long)num7 << 56) | ((long)k << 52) | ((long)j << 48)) | num9;
-                        if (num8 == 0)
-                        {
-                            return result;
-                        }
-                    }
-                }
-            }
-        }
-        return result;
-    }
 }
 
 public static class GeometryUtility
@@ -10603,8 +10199,10 @@ public enum FogMode
 public enum TextureCompression
 {
     None,
-    Normal,
-    High
+    [InspectorName("Normal (6×6 dots)")] Normal,
+    [InspectorName("High (4×4 dots)")] High,
+    [InspectorName("Low (8×8 dots)")] Low,
+    [InspectorName("Fine (5×5 dots)")] Fine
 }
 
 public sealed class OcclusionPortal : Behaviour

@@ -654,6 +654,10 @@ public static unsafe partial class GL {
         clear((col ? 16384 : 0) | (dep ? 1280 : 0));
     }
 
+    static int astcEpoch = -1; static bool astc;
+    /// The chip reads pictures of this kind by itself.
+    internal unsafe static bool Astc { get { if (astcEpoch != epoch) { astcEpoch = epoch; var all = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)getString(0x1F03)) ?? ""; astc = all.Contains("texture_compression_astc_ldr") || all.Contains("GL_OES_texture_compression_astc"); } return astc; } }
+
     public unsafe static void TexPacked(int level, int fmt, int w, int h, ReadOnlySpan<byte> d)
     {
         fixed (byte* ptr = d)

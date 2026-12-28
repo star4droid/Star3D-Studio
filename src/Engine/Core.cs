@@ -135,7 +135,7 @@ public static partial class Time {
     }
 }
 public partial class Object {
-    static int next; int id = ++next; internal bool destroyed; /// Ids inside a scene or prefab file, and inside the prefab this came from.
+    static int next; int id = System.Threading.Interlocked.Increment(ref next); internal bool destroyed; /// Ids inside a scene or prefab file, and inside the prefab this came from.
     public long fileId, prefabId; string _name = "";
     public virtual string name { get => _name; set => _name = value ?? ""; }
     public int GetInstanceID() => id; public override string ToString() => $"{name} ({GetType().Name})"; public override int GetHashCode() => id; public override bool Equals(object other) => other is Object b ? this == b : other is null && this == null;
