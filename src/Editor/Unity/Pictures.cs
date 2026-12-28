@@ -1,0 +1,12 @@
+using Star3D.Rendering;
+namespace Star3D.Editor.UnityFiles;
+/// Pictures that stand in a file of Unity as plain numbers: Texture2D, Cubemap, Texture3D and Texture2DArray made by scripts and tools.
+static class Pictures {
+    public static readonly string[] Kinds = ["Texture2D", "Cubemap", "Texture3D", "Texture2DArray"];
+    /// The number of a picture itself is the same in every file of its kind.
+    public static byte[] Of(YDoc d, ISources say, string where) { var b = d.body; int f = (b.Has("m_TextureFormat") ? b["m_TextureFormat"] : b["m_Format"]).I; bool cube = d.type == "Cubemap"; var hex = b.Has("_typelessdata") ? b["_typelessdata"] : b["image data"]; string name = where + " " + b["m_Name"].S; if (hex.s is not { Length: > 1 } s) { say.Say(b["m_StreamData"]["size"].L > 0 ? "The dots of this picture are kept in another file that is not here" : "This picture is empty", name); return null; }
+        if (d.type is "Texture3D" or "Texture2DArray" && !b.Has("m_TextureFormat")) f = f switch { 8 => 4, 4 => 4, 48 or 52 => 17, 5 or 1 => 63, _ => f }; /* these write the kind of the chip */
+        if (!Enum.IsDefined((TextureFormat)f) || (TextureFormat)f is not (TextureFormat.RGBA32 or TextureFormat.RGB24 or TextureFormat.ARGB32 or TextureFormat.BGRA32 or TextureFormat.Alpha8 or TextureFormat.R8 or TextureFormat.R16 or TextureFormat.RG16 or TextureFormat.RGB565 or TextureFormat.RGBA4444 or TextureFormat.ARGB4444 or TextureFormat.RHalf or TextureFormat.RGHalf or TextureFormat.RGBAHalf or TextureFormat.RFloat or TextureFormat.RGFloat or TextureFormat.RGBAFloat)) { say.Say("Compressed pictures inside files of Unity are not read. In Unity make them again without compression", name); return null; }
+        byte[] px; try { px = Convert.FromHexString(s); } catch (FormatException) { say.Say("This picture is empty", name); return null; } var t = b["m_TextureSettings"]; TextureWrapMode W(string n) => (TextureWrapMode)(t.Has(n) ? t[n].I : t["m_WrapMode"].I);
+        return PictureFile.Write(new() { kind = d.type switch { "Cubemap" => TextureDimension.Cube, "Texture3D" => TextureDimension.Tex3D, "Texture2DArray" => TextureDimension.Tex2DArray, _ => TextureDimension.Tex2D }, width = b["m_Width"].I, height = cube ? b["m_Width"].I : b["m_Height"].I, depth = Math.Max(1, b["m_Depth"].I), mips = Math.Max(1, b["m_MipCount"].I), format = (TextureFormat)f, linear = b.Has("m_ColorSpace") && b["m_ColorSpace"].I == 0, filter = (FilterMode)t["m_FilterMode"].I, wrapU = W("m_WrapU"), wrapV = W("m_WrapV"), aniso = t["m_Aniso"].I }, px); }
+}

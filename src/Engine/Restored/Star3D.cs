@@ -4729,6 +4729,16 @@ public sealed partial class Cubemap : Texture
 
     private Texture2D pano;
 
+    private readonly TextureFormat asked;
+
+    private readonly bool mipChain;
+
+    /// Colours are stored for the eye. Pictures from files are; those a script makes hold plain numbers, as in Unity.
+    internal bool srgb;
+
+    /// Smaller sizes that were given one by one, the way the chip takes them. Without them they are worked out.
+    internal readonly Dictionary<(int face, int mip), Texture2D> lower = new();
+
     public Texture2D this[CubemapFace f]
     {
         get
@@ -4744,8 +4754,10 @@ public sealed partial class Cubemap : Texture
     public Cubemap(int size, TextureFormat textureFormat = TextureFormat.RGBA32, bool mipChain = true)
     {
         width = (height = size);
+        asked = textureFormat;
+        this.mipChain = mipChain;
         face = (from _ in Enumerable.Range(0, 6)
-            select new Texture2D(size, size)
+            select new Texture2D(size, size, textureFormat, false, true)
             {
                 wrapMode = TextureWrapMode.Clamp
             }).ToArray();
@@ -4831,7 +4843,7 @@ public sealed partial class Cubemap : Texture
         }
         int h = Math.Max(64, height * 2);
         int w = h * 2;
-        Texture2D p = new Texture2D(w, h)
+        Texture2D p = new Texture2D(w, h, face[0].isHdr ? TextureFormat.RGBAHalf : TextureFormat.RGBA32, true, !srgb)
         {
             name = name
         };
@@ -4868,16 +4880,13 @@ public sealed partial class Cubemap : Texture
         epoch = GL.epoch;
         sent = stamp;
         GL.BindTex(20, 34067, id);
+        bool own2 = lower.Count > 0;
         for (int i = 0; i < 6; i++)
         {
-            byte[] array = new byte[width * height * 4];
-            for (int j = 0; j < height; j++)
-            {
-                Buffer.BlockCopy(face[i].Raw, (height - 1 - j) * width * 4, array, j * width * 4, width * 4);
-            }
-            GL.CubeFace(i, width, array);
+            GL.CubeFace(i, 0, face[i], srgb);
+            for (int m = 1, w = width / 2; own2 && w > 0; m++, w /= 2) GL.CubeFace(i, m, lower.TryGetValue((i, m), out var l) ? l : new Texture2D(w, w), srgb);
         }
-        GL.MipmapOf(34067);
+        if (!own2) GL.MipmapOf(34067);
         GL.Param(34067, 10241, 9987);
         GL.Param(34067, 10240, 9729);
         GL.Param(34067, 10242, 33071);
@@ -6658,6 +6667,7 @@ public sealed class TextureImport
         }
         Cubemap cubemap = new Cubemap(num, t.isHdr ? TextureFormat.RGBAHalf : TextureFormat.RGBA32)
         {
+            srgb = true,
             name = t.name,
             filterMode = filterMode
         };

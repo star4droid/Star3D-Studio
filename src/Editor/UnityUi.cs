@@ -6,7 +6,7 @@ static class UnityBring {
     sealed class Here(Main m) : ITarget {
         readonly Project p = Project.Current; readonly HashSet<string> dirs = new(); public readonly List<string> written = new();
         public string PathOf(string guid) => p.PathOf(guid); public bool Has(string rel) => p.Has(rel); public void Write(string rel, byte[] d) { var f = p.Full(rel); var dir = Path.GetDirectoryName(f); if (dirs.Add(dir)) Directory.CreateDirectory(dir); File.WriteAllBytes(f, d); if (d.Length > 0) written.Add(rel); }
-        public void Meta(string rel, JsonObject j) => File.WriteAllText(p.Full(rel) + ".meta", j.ToJsonString(Json.Pretty)); public void Scan() => p.Scan(); public async Task Compile() => await m.Compile();
+        public void Meta(string rel, JsonObject j) => File.WriteAllText(p.Full(rel) + ".meta", j.ToJsonString(Json.Pretty)); public void Scan() => p.Scan(); public async Task Compile() { await m.Compile(); /* another one may have taken its place */ while (p.Compiling) await Task.Delay(60); }
     }
     sealed class Line { public string path, name; public int deep, count; public long size; public UnityImporter.Item item; }
     static bool busy; public static string Temp { get { var d = Path.Combine(App.StateDir, "in"); Directory.CreateDirectory(d); return d; } }

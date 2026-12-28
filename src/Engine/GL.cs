@@ -618,12 +618,21 @@ public static unsafe partial class GL {
         Graphics.DrawMesh(mesh, Matrix4x4.identity, Graphics.now ?? plainInk, 0, null, 0, null, castShadows: false, receiveShadows: false);
     }
 
-    internal unsafe static void CubeFace(int f, int size, byte[] d)
+    /// One side of a cube picture. The chip wants the top row first.
+    internal unsafe static void CubeFace(int f, int level, Texture2D t, bool srgb)
     {
-        fixed (byte* ptr = d)
+        int n = t.width;
+        if (t.Halves is { } h)
         {
-            texImage(34069 + f, 0, 35907, size, size, 0, 6408, 5121, ptr);
+            var o = new Half[h.Length];
+            for (int j = 0; j < n; j++) Array.Copy(h, (n - 1 - j) * n * 4, o, j * n * 4, n * 4);
+            fixed (Half* p = o) texImage(34069 + f, level, RGBA16F, n, n, 0, RGBA, HALF, p);
+            return;
         }
+        var d = t.Raw;
+        var b = new byte[n * n * 4];
+        for (int j = 0; j < n; j++) Buffer.BlockCopy(d, (n - 1 - j) * n * 4, b, j * n * 4, n * 4);
+        fixed (byte* p = b) texImage(34069 + f, level, srgb ? 35907 : 32856, n, n, 0, 6408, 5121, p);
     }
 
     internal unsafe static void TexVolume(int target, int w, int h, int d, byte[] px, int ifmt = 32856)
