@@ -1665,6 +1665,7 @@ public static partial class RenderPipeline {
             {
                 continue;
             }
+            if (item2 is VisualEffect { visualEffectAsset: not null }) continue;
             if (item2 is VisualEffect { bounds: var b } visualEffect)
             {
                 if (visualEffect.isVisible = v.only == null && !v.capture && Inside(in b))

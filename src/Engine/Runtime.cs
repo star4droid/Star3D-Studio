@@ -683,6 +683,7 @@ public static class Runtime {
         CinemachineBrain.TickAll(dt);
         Profiler.Begin("Particles");
         ParticleSystem.TickAll(dt, Time.unscaledDeltaTime);
+        VFX.VisualEffect.TickAll(dt);
         TrailRenderer.TickAll(dt);
         Profiler.End();
         if (!Dbg.Busy)

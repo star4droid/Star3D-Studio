@@ -71,6 +71,11 @@ public abstract class GameFiles {
         case ".md":
             asset = new TextAsset(Read(rel));
             break;
+        case ".vfx":
+        {
+            VFX.VisualEffectAsset vfx = new VFX.VisualEffectAsset(); vfx.Set(VFX.VfxGraph.FromJson(Text(rel), Ref)); asset = vfx;
+            break;
+        }
         case ".shadergraph":
         {
             Shader shader2 = new Shader
