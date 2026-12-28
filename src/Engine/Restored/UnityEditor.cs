@@ -4020,7 +4020,7 @@ public sealed class SceneView : EditorWindow
 
     public static void Forget()
     {
-        EditorTools.ToolManager.Forget(); MaterialPropertyDrawer.Forget();
+        EditorTools.ToolManager.Forget(); MaterialPropertyDrawer.Forget(); ShortcutManagement.ShortcutManager.Forget(); SceneVisibilityManager.Forget();
         beforeSceneGui = null;
         duringSceneGui = null;
     }
@@ -4500,6 +4500,8 @@ public static partial class EditorHost
     public static Action undo;
 
     public static Action<Star3D.Object> watch;
+
+    public static Func<string, string> words;
 
     public static Action redo;
 
