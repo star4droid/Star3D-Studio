@@ -235,7 +235,10 @@ public static partial class RenderPipeline {
 }
     static void Prepare() { if (epoch == GL.epoch) return; epoch = GL.epoch; ibo = GL.NewBuffer(); lineVao = GL.NewVao(); lineVbo = GL.NewBuffer(); emptyVao = GL.NewVao(); shadowSize = 0; localSize = 0; hdrFormat = 0; }
     static bool Shown(GameObject g) { for (var t = g.transform; t is not null; t = t.parent) if (!t.gameObject.activeSelf) return false; return true; } static Light studio; static Light Studio(Vector3 d) { if (studio is null || studio.destroyed) { studio = new Light { type = LightType.Directional, shadows = LightShadows.Soft }; new GameObject("studio", (Scene)null).Attach(studio); } studio.transform.rotation = Quaternion.LookRotation(d); return studio; }
-    static readonly List<Vector4> boneData = new(); static int boneTex, boneEpoch; static int BoneTex() { if (boneEpoch == GL.epoch) return boneTex; boneEpoch = GL.epoch; boneTex = GL.NewTexture(); GL.BindTexture(5, boneTex); GL.TexImage(0, 0x8814, 1, 1, GL.RGBA, GL.FLOAT, default); foreach (var (k, x) in new[] { (0x2801, 0x2600), (0x2800, 0x2600), (0x2802, 0x812F), (0x2803, 0x812F) }) GL.TexParam(k, x); return boneTex; } static void Bones() { int rows = (boneData.Count + 1022) / 1023; while (boneData.Count < rows * 1023) boneData.Add(default); GL.BindTexture(5, BoneTex()); GL.TexImage(0, 0x8814, 1023, rows, GL.RGBA, GL.FLOAT, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(boneData))); }
+    static readonly List<Vector4> boneData = new(); static readonly Dictionary<(Transform, int), List<(SkinnedMeshRenderer r, int at)>> boneSets = new();
+    /// Where the bones of this body are kept. The parts of one figure (head, arms, clothes) mostly hang on the same bones, so these are worked out once.
+    static int Skeleton(SkinnedMeshRenderer r) { int at = boneData.Count / 3; if (r.bones.Length > 0 && r.bones[0] is { } first) { var k = (first, r.BoneCount); if (!boneSets.TryGetValue(k, out var l)) boneSets[k] = l = new(); foreach (var (o, i) in l) if (r.SameBones(o)) return i; l.Add((r, at)); } r.Matrices(boneData); return at; }
+     static int boneTex, boneEpoch; static int BoneTex() { if (boneEpoch == GL.epoch) return boneTex; boneEpoch = GL.epoch; boneTex = GL.NewTexture(); GL.BindTexture(5, boneTex); GL.TexImage(0, 0x8814, 1, 1, GL.RGBA, GL.FLOAT, default); foreach (var (k, x) in new[] { (0x2801, 0x2600), (0x2800, 0x2600), (0x2802, 0x812F), (0x2803, 0x812F) }) GL.TexParam(k, x); return boneTex; } static void Bones() { int rows = (boneData.Count + 1022) / 1023; while (boneData.Count < rows * 1023) boneData.Add(default); GL.BindTexture(5, BoneTex()); GL.TexImage(0, 0x8814, 1023, rows, GL.RGBA, GL.FLOAT, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(boneData))); }
     static readonly Plane[] fr = new Plane[6]; static void Frustum(in Matrix4x4 m) { Vector4 a = m.GetRow(3); for (int i = 0; i < 6; i++) { var r = m.GetRow(i / 2); var p = (i & 1) == 0 ? a + r : a - r; Vector3 n = p; float l = n.magnitude; fr[i] = new() { normal = n / l, distance = p.w / l }; } } static bool Inside(in Bounds b, int planes = 6) { for (int i = 0; i < planes; i++) { var n = fr[i].normal; if (Vector3.Dot(n, b.center) + fr[i].distance + MathF.Abs(n.x) * b.extents.x + MathF.Abs(n.y) * b.extents.y + MathF.Abs(n.z) * b.extents.z < 0) return false; } return true; }
     static void Instances(List<Matrix4x4> l) { nint at = GL.Stream(ibo, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(l))); for (int i = 0; i < 4; i++) GL.Attrib(8 + i, 4, GL.FLOAT, false, 64, (int)at + i * 16, 1); }
     internal static void Texture(int unit, Texture t, Texture2D fallback) => GL.BindTexture(unit, (t == null ? fallback : t).Handle() is var h && h != 0 ? h : fallback.Handle());
@@ -1666,7 +1669,7 @@ public static partial class RenderPipeline {
         Matrix4x4 vp = v.proj * v.view;
         items.Clear();
         casters.Clear();
-        boneData.Clear();
+        boneData.Clear(); boneSets.Clear();
         Frustum((v.cam?.ownCull).GetValueOrDefault(vp));
         Baked();
         if (!v.capture && v.only == null && VisualEffect.effects.Count > 0)
@@ -1816,8 +1819,7 @@ public static partial class RenderPipeline {
             if ((object)item2.over == null && item2 is SkinnedMeshRenderer { BoneCount: >0 } skinnedMeshRenderer)
             {
                 b6 = skinnedMeshRenderer.bounds;
-                num = boneData.Count / 3;
-                skinnedMeshRenderer.Matrices(boneData);
+                num = Skeleton(skinnedMeshRenderer);
             }
             else
             {
@@ -2314,7 +2316,7 @@ public static partial class RenderPipeline {
             bool flag11 = editorGrid || overlay != null || Debug.lines.Count > 0 || Gizmos.lines.Count > 0 || Gizmos.sheets.Count > 0 || Gizmos.solids.Count > 0;
             bool num8 = (flag11 | flag9) || volumeProfile.ambientOcclusion.active || volumeProfile.depthOfField.active || volumeProfile.motionBlur.active;
             GL.Enable(3089, on: false);
-            Target target6 = target.inside ? target : Target.Get("flat", w, h, target.fmt);
+            Target target6 = target.inside || target.samples <= 1 ? target : Target.Get("flat", w, h, target.fmt);
             Target target7 = (num8 ? Target.Get("depth", w, h, 33190, 1, z: false, linear: false, depthTex: true) : null);
             GL.BindFbo(target.fbo, 36008);
             if (target6 != target) { GL.BindFbo(target6.fbo, 36009); GL.Blit(w, h); }
