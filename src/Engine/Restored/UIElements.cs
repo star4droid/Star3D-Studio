@@ -81,7 +81,7 @@ public sealed class UQueryBuilder<T>(List<T> l) where T : VisualElement
     }
 }
 
-public class Button : TextElement
+public partial class Button : TextElement
 {
     public event Action clicked;
 
@@ -122,11 +122,11 @@ public struct Length(float v, LengthUnit u = LengthUnit.Pixel)
     }
 }
 
-public sealed class ChangeEvent<T> : EventBase
+public sealed class ChangeEvent<T> : EventBase<ChangeEvent<T>>, IChangeEvent
 {
-    public T previousValue;
+    public T previousValue { get; set; }
 
-    public T newValue;
+    public T newValue { get; set; }
 
     public static ChangeEvent<T> GetPooled(T a, T b)
     {
@@ -138,7 +138,7 @@ public sealed class ChangeEvent<T> : EventBase
     }
 }
 
-public sealed class VisualTreeAsset : Asset
+public sealed partial class VisualTreeAsset : Asset
 {
     internal string source = "";
 
@@ -246,41 +246,7 @@ public sealed class VisualTreeAsset : Asset
             Debug.LogWarning("UXML: there is no element '" + localName + "'");
             return;
         }
-        VisualElement visualElement = (VisualElement)Activator.CreateInstance(type);
-        foreach (XAttribute item2 in x.Attributes())
-        {
-            string value2 = item2.Value;
-            switch (item2.Name.LocalName)
-            {
-            case "name":
-                visualElement.name = value2;
-                break;
-            case "class":
-            {
-                string[] array = value2.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                foreach (string c in array)
-                {
-                    visualElement.AddToClassList(c);
-                }
-                break;
-            }
-            case "style":
-                foreach (var (k, value3) in StyleSheet.Decl(value2, find, null))
-                {
-                    visualElement.style[k] = value3;
-                }
-                break;
-            case "tooltip":
-                visualElement.tooltip = value2;
-                break;
-            case "picking-mode":
-                visualElement.pickingMode = ((value2 == "Ignore") ? PickingMode.Ignore : PickingMode.Position);
-                break;
-            default:
-                visualElement.Attribute(item2.Name.LocalName, value2);
-                break;
-            }
-        }
+        VisualElement visualElement = UxmlMake.Create(type, x, this, find);
         into.Add(visualElement);
         foreach (XElement item3 in x.Elements())
         {
@@ -293,36 +259,8 @@ public sealed class VisualTreeAsset : Asset
     }
 }
 
-public abstract class Manipulator
-{
-    private VisualElement t;
 
-    public VisualElement target
-    {
-        get
-        {
-            return t;
-        }
-        set
-        {
-            if (t != null)
-            {
-                UnregisterCallbacksFromTarget();
-            }
-            t = value;
-            if (t != null)
-            {
-                RegisterCallbacksOnTarget();
-            }
-        }
-    }
-
-    protected abstract void RegisterCallbacksOnTarget();
-
-    protected abstract void UnregisterCallbacksFromTarget();
-}
-
-public class FloatField : TextField, INotifyValueChanged<float>
+public partial class FloatField : TextField, INotifyValueChanged<float>
 {
     public new float value
     {
@@ -361,107 +299,6 @@ public class FloatField : TextField, INotifyValueChanged<float>
     }
 }
 
-public class ScrollView : VisualElement
-{
-    private readonly VisualElement body = new VisualElement();
-
-    private Vector2 off;
-
-    private Vector2 speed;
-
-    private bool held;
-
-    public ScrollViewMode mode { get; set; }
-
-    public override VisualElement contentContainer => body ?? this;
-
-    public Vector2 scrollOffset
-    {
-        get
-        {
-            return off;
-        }
-        set
-        {
-            off = value;
-            Shift(default);
-        }
-    }
-
-    public VisualElement contentViewport => this;
-
-    public ScrollView()
-        : this(ScrollViewMode.Vertical)
-    {
-    }
-
-    public ScrollView(ScrollViewMode m)
-    {
-        mode = m;
-        AddToClassList("unity-scroll-view");
-        body.AddToClassList("unity-scroll-view__content");
-        PutIn(0, body);
-        RegisterCallback((PointerDownEvent _) =>
-        {
-            held = true;
-            speed = default;
-        });
-        RegisterCallback((PointerUpEvent _) =>
-        {
-            held = false;
-        });
-        RegisterCallback((PointerMoveEvent e) =>
-        {
-            if (held || pressed)
-            {
-                Vector2 vector = -e.deltaPosition;
-                Shift(vector);
-                if (Time.unscaledDeltaTime > 0f)
-                {
-                    speed = Vector2.Lerp(speed, vector / Time.unscaledDeltaTime, 0.5f);
-                }
-            }
-        });
-    }
-
-    internal void Shift(Vector2 d)
-    {
-        Vector2 vector = off + d;
-        vector.x = ((mode == ScrollViewMode.Vertical) ? 0f : Mathf.Clamp(vector.x, 0f, Mathf.Max(0f, body.rect.width - rect.width)));
-        vector.y = ((mode == ScrollViewMode.Horizontal) ? 0f : Mathf.Clamp(vector.y, 0f, Mathf.Max(0f, body.rect.height - rect.height)));
-        if (!(vector == off) || !(d != default(Vector2)))
-        {
-            off = vector;
-            body.style.translate = -off;
-        }
-    }
-
-    internal void Glide(float dt)
-    {
-        if (!held && !(speed.sqrMagnitude < 25f))
-        {
-            Shift(speed * dt);
-            speed *= MathF.Exp(-4f * dt);
-        }
-    }
-
-    public void ScrollTo(VisualElement e)
-    {
-        scrollOffset = new Vector2(off.x, e.rect.y - body.rect.y);
-    }
-
-    internal override void Attribute(string k, string v)
-    {
-        if (k == "mode")
-        {
-            mode = Enum.Parse<ScrollViewMode>(v);
-        }
-        else
-        {
-            base.Attribute(k, v);
-        }
-    }
-}
 
 public enum Overflow
 {
@@ -469,37 +306,10 @@ public enum Overflow
     Hidden
 }
 
-public sealed class PointerUpEvent : PointerEventBase
+public sealed class PointerUpEvent : PointerEventBase<PointerUpEvent>
 {
 }
 
-public abstract class EventBase
-{
-    internal bool stopped;
-
-    internal bool prevented;
-
-    public VisualElement target { get; internal set; }
-
-    public VisualElement currentTarget { get; internal set; }
-
-    public bool bubbles { get; internal set; } = true;
-
-    public void StopPropagation()
-    {
-        stopped = true;
-    }
-
-    public void StopImmediatePropagation()
-    {
-        stopped = true;
-    }
-
-    public void PreventDefault()
-    {
-        prevented = true;
-    }
-}
 
 public enum WhiteSpace
 {
@@ -520,7 +330,7 @@ public interface IVisualElementScheduledItem
     void Resume();
 }
 
-public sealed class StyleSheet : Asset
+public partial class StyleSheet : Asset
 {
     internal sealed class Sel
     {
@@ -661,6 +471,7 @@ public sealed class StyleSheet : Asset
                 {
                     vars[text2] = text3;
                 }
+                dictionary[text2] = text3;
             }
             else
             {
@@ -739,6 +550,7 @@ public sealed class StyleSheet : Asset
 
     private static void Put(Dictionary<string, object> d, string k, string v, Func<string, Asset> find)
     {
+        if (PutMore(d, k, v, find)) return;
         switch (k)
         {
         case "margin":
@@ -927,7 +739,7 @@ public sealed class StyleSheet : Asset
                 "hover" => e.hover, 
                 "active" => e.pressed, 
                 "checked" => e.isChecked, 
-                "focus" => e.focused, 
+                "focus" => e.focused, "focus-within" => e.Walk().Any(x => x.focused), "selected" => e.isChecked, "inactive" => !e.pressed, 
                 "disabled" => !e.enabledInHierarchy, 
                 "enabled" => e.enabledInHierarchy, 
                 "root" => e.parent == null, 
@@ -982,38 +794,8 @@ public sealed class StyleSheet : Asset
     }
 }
 
-public class VisualElement
+public partial class VisualElement : Focusable, ITransform
 {
-    public readonly struct ResolvedStyle(VisualElement e)
-    {
-        public float width => e.rect.width;
-
-        public float height => e.rect.height;
-
-        public float left => e.layout.x;
-
-        public float top => e.layout.y;
-
-        public Color backgroundColor => e.V<StyleColor>("background-color").value;
-
-        public Color color => e.V<StyleColor>("color").value;
-
-        public float opacity
-        {
-            get
-            {
-                StyleFloat styleFloat = e.V<StyleFloat>("opacity");
-                if (!styleFloat.set)
-                {
-                    return 1f;
-                }
-                return styleFloat.value;
-            }
-        }
-
-        public DisplayStyle display => e.V<StyleEnum<DisplayStyle>>("display").value;
-    }
-
     internal readonly List<VisualElement> kids = new List<VisualElement>();
 
     private readonly List<string> classes = new List<string>();
@@ -1042,8 +824,6 @@ public class VisualElement
 
     private bool on = true;
 
-    private readonly Dictionary<Type, List<Delegate>> calls = new Dictionary<Type, List<Delegate>>();
-
     public IStyle style { get; } = new IStyle();
 
     public string name { get; set; } = "";
@@ -1055,10 +835,6 @@ public class VisualElement
     public string viewDataKey { get; set; }
 
     public PickingMode pickingMode { get; set; }
-
-    public bool focusable { get; set; }
-
-    public int tabIndex { get; set; }
 
     public List<StyleSheet> styleSheets { get; } = new List<StyleSheet>();
 
@@ -1086,10 +862,6 @@ public class VisualElement
     public virtual VisualElement contentContainer => this;
 
     public VisualElement parent => up;
-
-    public VisualElement hierarchy => this;
-
-    public object panel => Doc;
 
     public int childCount => contentContainer.kids.Count;
 
@@ -1134,15 +906,11 @@ public class VisualElement
         }
     }
 
-    public Rect worldBound => rect;
 
     public Rect localBound => layout;
 
-    public Rect contentRect => new Rect(0f, 0f, rect.width, rect.height);
 
     public IReadOnlyDictionary<string, object> resolved => got;
-
-    public ResolvedStyle resolvedStyle => new ResolvedStyle(this);
 
     internal virtual string Words_ => null;
 
@@ -1168,6 +936,7 @@ public class VisualElement
 
     internal virtual void Attribute(string k, string v)
     {
+        if (More(k, v)) return;
         if (k == "enabled")
         {
             SetEnabled(v != "false");
@@ -1363,16 +1132,6 @@ public class VisualElement
         return new Rect(0f, 0f, rect.width, rect.height).Contains(p);
     }
 
-    public Vector2 WorldToLocal(Vector2 p)
-    {
-        return p - rect.position;
-    }
-
-    public Vector2 LocalToWorld(Vector2 p)
-    {
-        return p + rect.position;
-    }
-
     public T Q<T>(string name = null, string className = null) where T : VisualElement
     {
         foreach (VisualElement item in Walk())
@@ -1417,76 +1176,12 @@ public class VisualElement
         }
     }
 
-    public void RegisterCallback<T>(EventCallback<T> f, TrickleDown t = TrickleDown.NoTrickleDown) where T : EventBase
-    {
-        if (!calls.TryGetValue(typeof(T), out var value))
-        {
-            value = (calls[typeof(T)] = new List<Delegate>());
-        }
-        value.Add(f);
-    }
-
-    public void RegisterCallbackOnce<T>(EventCallback<T> f) where T : EventBase
-    {
-        EventCallback<T> g = null;
-        g = (T e) =>
-        {
-            UnregisterCallback(g);
-            f(e);
-        };
-        RegisterCallback(g);
-    }
-
-    public void UnregisterCallback<T>(EventCallback<T> f, TrickleDown t = TrickleDown.NoTrickleDown) where T : EventBase
-    {
-        if (calls.TryGetValue(typeof(T), out var value))
-        {
-            value.Remove(f);
-        }
-    }
-
-    public void SendEvent(EventBase e)
-    {
-        Send(e);
-    }
-
-    internal void Send<T>(T e) where T : EventBase
-    {
-        e.target = this;
-        VisualElement visualElement = this;
-        while (visualElement != null && !e.stopped)
-        {
-            e.currentTarget = visualElement;
-            visualElement.Own(e);
-            if (visualElement.calls.TryGetValue(e.GetType(), out var value))
-            {
-                Delegate[] array = value.ToArray();
-                foreach (Delegate obj in array)
-                {
-                    try
-                    {
-                        obj.DynamicInvoke(e);
-                    }
-                    catch (TargetInvocationException ex)
-                    {
-                        Debug.LogException(ex.InnerException ?? ex);
-                    }
-                }
-            }
-            visualElement = (e.bubbles ? visualElement.up : null);
-        }
-    }
-
-    private protected virtual void Own(EventBase e)
-    {
-    }
-
-    public virtual void Focus()
+    public override void Focus()
     {
         Doc?.Focus(this);
     }
 
-    public virtual void Blur()
+    public override void Blur()
     {
         UIDocument uIDocument = Doc;
         if ((object)uIDocument != null && uIDocument.focus == this)
@@ -1514,11 +1209,11 @@ public class VisualElement
     }
 }
 
-public sealed class PointerDownEvent : PointerEventBase
+public sealed class PointerDownEvent : PointerEventBase<PointerDownEvent>
 {
 }
 
-internal sealed class PanelBox : MaskableGraphic, IPointerDownHandler, IEventSystemHandler, IPointerUpHandler, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler, IDragHandler, IScrollHandler, IInitializePotentialDragHandler
+internal sealed partial class PanelBox : MaskableGraphic, IPointerDownHandler, IEventSystemHandler, IPointerUpHandler, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler, IPointerMoveHandler, IDragHandler, IScrollHandler, IInitializePotentialDragHandler
 {
     internal VisualElement e;
 
@@ -1538,7 +1233,7 @@ internal sealed class PanelBox : MaskableGraphic, IPointerDownHandler, IEventSys
 
     private bool moved;
 
-    public override Texture mainTexture => tex ?? Texture2D.whiteTexture;
+    public override Texture mainTexture => Texture2D.whiteTexture;
 
     protected override void OnPopulateMesh(VertexHelper h)
     {
@@ -1572,15 +1267,8 @@ internal sealed class PanelBox : MaskableGraphic, IPointerDownHandler, IEventSys
         }
         Vector2[] array = Ring(0f, 0f, 0f, 0f);
         bool flag = wide.x + wide.y + wide.z + wide.w > 0f;
-        if (tex == null)
-        {
-            Fan(array, fill, pic: false);
-        }
-        else
-        {
-            Fan(array, tint, pic: true);
-        }
-        if (!flag)
+        Fan(array, fill, pic: false);
+        if (!flag || edgesLater)
         {
             return;
         }
@@ -1666,124 +1354,9 @@ internal sealed class PanelBox : MaskableGraphic, IPointerDownHandler, IEventSys
         }
     }
 
-    private T Ev<T>(PointerEventData d) where T : PointerEventBase, new()
-    {
-        Vector2 vector = e.Doc.ToPanel(d.position);
-        Vector2 vector2 = e.Doc.ToPanel(d.position - d.delta);
-        return new T
-        {
-            position = vector,
-            localPosition = vector - e.rect.position,
-            deltaPosition = vector - vector2,
-            pointerId = d.pointerId,
-            clickCount = Math.Max(1, d.clickCount)
-        };
-    }
-
-    private void Mark(Action<VisualElement> f)
-    {
-        for (VisualElement parent = e; parent != null; parent = parent.parent)
-        {
-            f(parent);
-        }
-        e.Dirty();
-    }
-
-    public void OnInitializePotentialDrag(PointerEventData d)
-    {
-        d.useDragThreshold = false;
-    }
-
-    public void OnPointerDown(PointerEventData d)
-    {
-        moved = false;
-        Mark((VisualElement x) =>
-        {
-            x.pressed = true;
-        });
-        VisualElement parent = e;
-        while (parent != null && !parent.focusable)
-        {
-            parent = parent.parent;
-        }
-        e.Doc.Focus(parent);
-        e.Send(Ev<PointerDownEvent>(d));
-    }
-
-    public void OnPointerUp(PointerEventData d)
-    {
-        Mark((VisualElement x) =>
-        {
-            x.pressed = false;
-        });
-        if (e.Doc != null)
-        {
-            e.Send(Ev<PointerUpEvent>(d));
-        }
-    }
-
-    public void OnPointerClick(PointerEventData d)
-    {
-        if (!moved && e.Doc != null)
-        {
-            e.Send(Ev<ClickEvent>(d));
-        }
-    }
-
-    public void OnPointerEnter(PointerEventData d)
-    {
-        Mark((VisualElement x) =>
-        {
-            x.hover = true;
-        });
-        if (e.Doc != null)
-        {
-            PointerEnterEvent pointerEnterEvent = Ev<PointerEnterEvent>(d);
-            pointerEnterEvent.bubbles = false;
-            e.Send(pointerEnterEvent);
-        }
-    }
-
-    public void OnPointerExit(PointerEventData d)
-    {
-        Mark((VisualElement x) =>
-        {
-            x.hover = false;
-        });
-        if (e.Doc != null)
-        {
-            PointerLeaveEvent pointerLeaveEvent = Ev<PointerLeaveEvent>(d);
-            pointerLeaveEvent.bubbles = false;
-            e.Send(pointerLeaveEvent);
-        }
-    }
-
-    public void OnDrag(PointerEventData d)
-    {
-        if (!(e.Doc == null))
-        {
-            if ((d.position - d.pressPosition).magnitude > 12f * e.Doc.Scale)
-            {
-                moved = true;
-            }
-            e.Send(Ev<PointerMoveEvent>(d));
-        }
-    }
-
-    public void OnScroll(PointerEventData d)
-    {
-        for (VisualElement parent = e; parent != null; parent = parent.parent)
-        {
-            if (parent is ScrollView scrollView)
-            {
-                scrollView.Shift(new Vector2(0f, (0f - d.scrollDelta.y) * 30f));
-                break;
-            }
-        }
-    }
 }
 
-public class Box : VisualElement
+public partial class Box : VisualElement
 {
 }
 
@@ -1854,7 +1427,7 @@ public struct StyleLength
     }
 }
 
-public sealed class FocusInEvent : EventBase
+public sealed class FocusInEvent : FocusEventBase<FocusInEvent>
 {
 }
 
@@ -1864,11 +1437,11 @@ public enum DisplayStyle
     None
 }
 
-public sealed class DetachFromPanelEvent : EventBase
+public sealed class DetachFromPanelEvent : PanelChangedEventBase<DetachFromPanelEvent>
 {
 }
 
-public abstract class BaseField<T> : VisualElement, INotifyValueChanged<T>
+public abstract partial class BaseField<T> : BindableElement, INotifyValueChanged<T>
 {
     private T v;
 
@@ -1963,136 +1536,14 @@ public abstract class BaseField<T> : VisualElement, INotifyValueChanged<T>
     }
 }
 
-public delegate void EventCallback<T>(T e);
 
-public class TemplateContainer : VisualElement
+public partial class TemplateContainer : BindableElement
 {
     public VisualTreeAsset templateAsset { get; internal set; }
 }
 
-public class ListView : ScrollView
-{
-    private int built = -1;
 
-    public IList itemsSource { get; set; }
-
-    public Func<VisualElement> makeItem { get; set; }
-
-    public Action<VisualElement, int> bindItem { get; set; }
-
-    public float fixedItemHeight { get; set; } = 30f;
-
-    public SelectionType selectionType { get; set; } = SelectionType.Single;
-
-    public int selectedIndex { get; private set; } = -1;
-
-    public object selectedItem
-    {
-        get
-        {
-            if (selectedIndex < 0 || itemsSource == null || selectedIndex >= itemsSource.Count)
-            {
-                return null;
-            }
-            return itemsSource[selectedIndex];
-        }
-    }
-
-    public event Action<IEnumerable<object>> selectionChanged;
-
-    public event Action<IEnumerable<object>> itemsChosen;
-
-    public void Rebuild()
-    {
-        Clear();
-        built = itemsSource?.Count ?? 0;
-        for (int i = 0; i < built; i++)
-        {
-            int k = i;
-            VisualElement visualElement = makeItem?.Invoke() ?? new Label();
-            visualElement.style.height = fixedItemHeight;
-            visualElement.style.flexShrink = 0f;
-            visualElement.AddToClassList("unity-list-view__item");
-            if (bindItem != null)
-            {
-                bindItem(visualElement, i);
-            }
-            else if (visualElement is Label label)
-            {
-                label.text = itemsSource[i]?.ToString();
-            }
-            visualElement.RegisterCallback((ClickEvent _) =>
-            {
-                SetSelection(k);
-                itemsChosen?.Invoke(new object[1] { itemsSource[k] });
-            });
-            Add(visualElement);
-        }
-        Mark();
-    }
-
-    public void RefreshItems()
-    {
-        if (built != (itemsSource?.Count ?? 0))
-        {
-            Rebuild();
-            return;
-        }
-        for (int i = 0; i < built; i++)
-        {
-            bindItem?.Invoke(base[i], i);
-        }
-    }
-
-    public void SetSelection(int i)
-    {
-        if (selectionType == SelectionType.None)
-        {
-            return;
-        }
-        selectedIndex = i;
-        Mark();
-        Action<IEnumerable<object>> action = selectionChanged;
-        if (action != null)
-        {
-            IEnumerable<object> obj;
-            if (selectedItem != null)
-            {
-                IEnumerable<object> enumerable = new object[1] { selectedItem };
-                obj = enumerable;
-            }
-            else
-            {
-                IEnumerable<object> enumerable = Array.Empty<object>();
-                obj = enumerable;
-            }
-            action(obj);
-        }
-    }
-
-    public void ClearSelection()
-    {
-        SetSelection(-1);
-    }
-
-    private void Mark()
-    {
-        for (int i = 0; i < childCount; i++)
-        {
-            base[i].EnableInClassList("unity-list-view__item--selected", i == selectedIndex);
-        }
-    }
-
-    internal override void Built()
-    {
-        if (built < 0 && itemsSource != null)
-        {
-            Rebuild();
-        }
-    }
-}
-
-public class TextField : BaseField<string>
+public partial class TextField : BaseField<string>
 {
     internal readonly VisualElement input;
 
@@ -2203,11 +1654,11 @@ public class TextField : BaseField<string>
     }
 }
 
-public sealed class ClickEvent : PointerEventBase
+public sealed class ClickEvent : PointerEventBase<ClickEvent>
 {
 }
 
-public sealed class IStyle
+public sealed partial class IStyle
 {
     internal Action changed;
 
@@ -2871,57 +2322,6 @@ public sealed class IStyle
         }
     }
 
-    public Vector2 translate
-    {
-        get
-        {
-            object valueOrDefault = d.GetValueOrDefault("translate");
-            if (valueOrDefault is Vector2)
-            {
-                return (Vector2)valueOrDefault;
-            }
-            return default;
-        }
-        set
-        {
-            P("translate", value);
-        }
-    }
-
-    public float rotate
-    {
-        get
-        {
-            object valueOrDefault = d.GetValueOrDefault("rotate");
-            if (valueOrDefault is float)
-            {
-                return (float)valueOrDefault;
-            }
-            return 0f;
-        }
-        set
-        {
-            P("rotate", value);
-        }
-    }
-
-    public Vector2 scale
-    {
-        get
-        {
-            object valueOrDefault = d.GetValueOrDefault("scale");
-            if (valueOrDefault is Vector2)
-            {
-                return (Vector2)valueOrDefault;
-            }
-            return Vector2.one;
-        }
-        set
-        {
-            P("scale", value);
-        }
-    }
-
     private T G<T>(string k) where T : struct
     {
         object valueOrDefault = d.GetValueOrDefault(k);
@@ -2938,47 +2338,6 @@ public sealed class IStyle
     }
 }
 
-public class RepeatButton : Button
-{
-    private Action a;
-
-    private long d;
-
-    private long i;
-
-    public RepeatButton()
-    {
-    }
-
-    public RepeatButton(Action act, long delay, long interval)
-    {
-        SetAction(act, delay, interval);
-    }
-
-    public void SetAction(Action act, long delay, long interval)
-    {
-        a = act;
-        d = delay;
-        i = interval;
-    }
-
-    private protected override void Own(EventBase e)
-    {
-        if (!(e is PointerDownEvent) || a == null)
-        {
-            return;
-        }
-        a();
-        schedule.Execute(() =>
-        {
-            if (pressed)
-            {
-                a();
-            }
-        }).StartingIn(d).Every(Math.Max(16L, i))
-            .Until(() => !pressed);
-    }
-}
 
 public enum StyleKeyword
 {
@@ -2989,7 +2348,7 @@ public enum StyleKeyword
     Initial
 }
 
-public abstract class BaseSlider<T> : BaseField<T>
+public abstract partial class BaseSlider<T> : BaseField<T>
 {
     private readonly VisualElement track;
 
@@ -3093,40 +2452,8 @@ public abstract class BaseSlider<T> : BaseField<T>
     }
 }
 
-public struct StyleBackground
-{
-    internal bool set;
 
-    public Texture2D texture;
-
-    public Sprite sprite;
-
-    public StyleBackground(Texture2D t)
-    {
-        sprite = null;
-        set = true;
-        texture = t;
-    }
-
-    public StyleBackground(Sprite t)
-    {
-        texture = null;
-        set = true;
-        sprite = t;
-    }
-
-    public static implicit operator StyleBackground(Texture2D t)
-    {
-        return new StyleBackground(t);
-    }
-
-    public static implicit operator StyleBackground(Sprite t)
-    {
-        return new StyleBackground(t);
-    }
-}
-
-public class SliderInt : BaseSlider<int>
+public partial class SliderInt : BaseSlider<int>
 {
     public SliderInt()
     {
@@ -3163,86 +2490,7 @@ public enum FlexDirection
     RowReverse
 }
 
-public class ProgressBar : BaseField<float>
-{
-    private readonly VisualElement fill;
 
-    private readonly Label t;
-
-    public float lowValue { get; set; }
-
-    public float highValue { get; set; } = 100f;
-
-    public string title
-    {
-        get
-        {
-            return t.text;
-        }
-        set
-        {
-            t.text = value;
-        }
-    }
-
-    public ProgressBar()
-    {
-        VisualElement visualElement = In("unity-progress-bar__background");
-        fill = new VisualElement();
-        fill.AddToClassList("unity-progress-bar__progress");
-        visualElement.Add(fill);
-        t = new Label();
-        t.AddToClassList("unity-progress-bar__title");
-        visualElement.Add(t);
-    }
-
-    private protected override void Show()
-    {
-        if (fill != null)
-        {
-            fill.style.width = Length.Percent(100f * Mathf.InverseLerp(lowValue, highValue, value));
-        }
-    }
-
-    internal override void Attribute(string k, string v)
-    {
-        switch (k)
-        {
-        case "title":
-            title = v;
-            break;
-        case "low-value":
-            lowValue = float.Parse(v, CultureInfo.InvariantCulture);
-            break;
-        case "high-value":
-            highValue = float.Parse(v, CultureInfo.InvariantCulture);
-            break;
-        default:
-            base.Attribute(k, v);
-            break;
-        }
-        Show();
-    }
-}
-
-public class Image : VisualElement
-{
-    public Texture2D image
-    {
-        set
-        {
-            style.backgroundImage = value;
-        }
-    }
-
-    public Sprite sprite
-    {
-        set
-        {
-            style.backgroundImage = value;
-        }
-    }
-}
 
 public enum SelectionType
 {
@@ -3251,14 +2499,16 @@ public enum SelectionType
     Multiple
 }
 
-public sealed class GeometryChangedEvent : EventBase
+public sealed class GeometryChangedEvent : EventBase<GeometryChangedEvent>
 {
-    public Rect oldRect;
+    public Rect oldRect { get; set; }
 
-    public Rect newRect;
+    public Rect newRect { get; set; }
+
+    public static GeometryChangedEvent GetPooled(Rect a, Rect b) => new() { oldRect = a, newRect = b, bubbles = false };
 }
 
-public class DropdownField : BaseField<string>
+public partial class DropdownField : BaseField<string>
 {
     private readonly Label shown = new Label();
 
@@ -3349,7 +2599,7 @@ public class DropdownField : BaseField<string>
         ScrollView scrollView = new ScrollView();
         scrollView.AddToClassList("unity-popup__list");
         List<VisualElement> list = kids;
-        Rect rect = list[list.Count - 1].rect;
+        Rect rect = list[list.Count - 1].worldBound;
         float num = uIDocument.root.rect.height - rect.yMax - 8f;
         bool flag = num < 120f && rect.y > num;
         scrollView.style.left = rect.x;
@@ -3403,7 +2653,7 @@ public class DropdownField : BaseField<string>
     }
 }
 
-public class IntegerField : TextField, INotifyValueChanged<int>
+public partial class IntegerField : TextField, INotifyValueChanged<int>
 {
     public new int value
     {
@@ -3459,54 +2709,27 @@ public enum Justify
     SpaceEvenly
 }
 
-public class GroupBox : VisualElement
-{
-    private Label t;
-
-    public string text
-    {
-        get
-        {
-            return t?.text ?? "";
-        }
-        set
-        {
-            if (t == null)
-            {
-                PutIn(0, t = new Label());
-            }
-            t.text = value;
-        }
-    }
-
-    internal override void Attribute(string k, string v)
-    {
-        if (k == "text")
-        {
-            text = v;
-        }
-        else
-        {
-            base.Attribute(k, v);
-        }
-    }
-}
 
 public static class VisualElementExtensions
 {
-    public static bool RegisterValueChangedCallback<T>(this INotifyValueChanged<T> c, EventCallback<ChangeEvent<T>> f)
-    {
-        ((VisualElement)c).RegisterCallback(f);
-        return true;
-    }
+    public static void AddManipulator(this VisualElement e, IManipulator m) => m.target = e;
 
-    public static void AddManipulator(this VisualElement e, Manipulator m)
-    {
-        m.target = e;
-    }
+    public static void RemoveManipulator(this VisualElement e, IManipulator m) { if (m != null && m.target == e) m.target = null; }
+
+    public static void StretchToParentSize(this VisualElement e) { e.style.position = Position.Absolute; e.style.left = e.style.top = e.style.right = e.style.bottom = 0f; }
+
+    public static void StretchToParentWidth(this VisualElement e) { e.style.position = Position.Absolute; e.style.left = e.style.right = 0f; }
+
+    public static Vector2 ChangeCoordinatesTo(this VisualElement a, VisualElement b, Vector2 p) => b.WorldToLocal(a.LocalToWorld(p));
+
+    public static Rect ChangeCoordinatesTo(this VisualElement a, VisualElement b, Rect r) => new(a.ChangeCoordinatesTo(b, r.position), r.size);
+
+    public static Rect WorldToLocal(this VisualElement e, Rect r) => new(e.WorldToLocal(r.position), r.size);
+
+    public static Rect LocalToWorld(this VisualElement e, Rect r) => new(e.LocalToWorld(r.position), r.size);
 }
 
-public class Foldout : BaseField<bool>
+public partial class Foldout : BaseField<bool>
 {
     private readonly VisualElement top = new VisualElement();
 
@@ -3573,20 +2796,6 @@ public class Foldout : BaseField<bool>
     }
 }
 
-public abstract class PointerEventBase : EventBase
-{
-    public Vector2 position { get; internal set; }
-
-    public Vector2 localPosition { get; internal set; }
-
-    public Vector2 deltaPosition { get; internal set; }
-
-    public int pointerId { get; internal set; }
-
-    public int button { get; internal set; }
-
-    public int clickCount { get; internal set; } = 1;
-}
 
 public enum Align
 {
@@ -3668,7 +2877,7 @@ public partial class Slider : BaseSlider<float>
     }
 }
 
-public sealed class PanelSettings : ScriptableObject
+public sealed partial class PanelSettings : ScriptableObject
 {
     public PanelScaleMode scaleMode = PanelScaleMode.ScaleWithScreenSize;
 
@@ -3714,7 +2923,7 @@ public struct StyleColor(Color c)
     }
 }
 
-public sealed class FocusOutEvent : EventBase
+public sealed class FocusOutEvent : FocusEventBase<FocusOutEvent>
 {
 }
 
@@ -3731,7 +2940,7 @@ public enum Visibility
 }
 
 [DisallowMultipleComponent]
-public sealed class UIDocument : MonoBehaviour
+public sealed partial class UIDocument : MonoBehaviour
 {
     private VisualTreeAsset tree;
 
@@ -3784,7 +2993,7 @@ public sealed class UIDocument : MonoBehaviour
 
     public VisualElement rootVisualElement => root ?? Make();
 
-    private static StyleSheet Basic => basic ?? (basic = StyleSheet.Parse("* { font-size: 14px; color: #1d2126; -unity-text-align: upper-left; }\nTemplateContainer { flex-grow: 1; }\nLabel { padding: 2px; }\nButton { background-color: #e4e6e9; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; padding: 6px 12px; margin: 3px; -unity-text-align: middle-center; min-height: 34px; justify-content: center; }\nButton:hover { background-color: #eff1f3; } Button:active { background-color: #c9cdd3; }\n.unity-base-field { flex-direction: row; align-items: center; margin: 3px; min-height: 34px; }\n.unity-base-field__label { min-width: 110px; padding-right: 8px; }\n.unity-toggle__input { width: 24px; height: 24px; background-color: white; border-width: 1px; border-color: #8b929b; border-radius: 4px; align-items: center; justify-content: center; margin-right: 6px; }\n.unity-toggle__checkmark { width: 14px; height: 14px; border-radius: 2px; background-color: #1d8f7a; }\n.unity-radio-button > .unity-toggle__input { border-radius: 12px; } .unity-radio-button .unity-toggle__checkmark { border-radius: 7px; }\n.unity-base-slider__input { flex-grow: 1; height: 28px; min-width: 80px; justify-content: center; padding: 0 10px; }\n.unity-base-slider__tracker { height: 6px; border-radius: 3px; background-color: #c3c8ce; } .unity-base-slider__fill { height: 6px; border-radius: 3px; background-color: #1d8f7a; }\n.unity-base-slider__dragger { position: absolute; top: -7px; margin-left: -10px; width: 20px; height: 20px; border-radius: 10px; background-color: white; border-width: 1px; border-color: #8b929b; }\n.unity-text-field__input { flex-grow: 1; min-height: 34px; min-width: 60px; background-color: white; border-width: 1px; border-color: #8b929b; border-radius: 4px; }\n.unity-popup-field__input { flex-grow: 1; min-height: 34px; background-color: #e4e6e9; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; flex-direction: row; align-items: center; padding: 4px 10px; } .unity-popup-field__text { flex-grow: 1; } .unity-popup-field__arrow { width: 12px; height: 12px; background-color: #1d2126; }\n.unity-popup__shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,0.05); } .unity-popup__list { position: absolute; background-color: white; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; } .unity-popup__item { background-color: rgba(0,0,0,0); border-width: 0; border-radius: 0; margin: 0; -unity-text-align: middle-left; min-height: 40px; } .unity-popup__item--chosen { background-color: #cfe9e3; }\n.unity-progress-bar__background { flex-grow: 1; height: 24px; background-color: #c3c8ce; border-radius: 4px; overflow: hidden; justify-content: center; } .unity-progress-bar__progress { position: absolute; left: 0; top: 0; bottom: 0; background-color: #1d8f7a; } .unity-progress-bar__title { -unity-text-align: middle-center; }\nFoldout { flex-direction: column; align-items: stretch; } .unity-foldout__content { margin-left: 16px; } .unity-foldout__toggle { flex-direction: row; align-items: center; min-height: 34px; } .unity-foldout__arrow { width: 14px; height: 14px; margin: 0 6px 0 2px; background-color: #1d2126; } .unity-foldout__text { -unity-font-style: bold; }\n.unity-scroll-view { flex-shrink: 1; } .unity-scroll-view__content { flex-shrink: 0; }\n.unity-list-view__item { padding: 4px 8px; } .unity-list-view__item--selected { background-color: #cfe9e3; }"));
+    private static StyleSheet Basic => basic ?? (basic = StyleSheet.Parse(Default + Extra));
 
     private VisualElement Make()
     {
@@ -3845,13 +3054,16 @@ public sealed class UIDocument : MonoBehaviour
             if (focus != null)
             {
                 focus.focused = false;
-                focus.Send(new FocusOutEvent());
+                focus.Send(new FocusOutEvent { relatedTarget = e });
+                focus.Send(new BlurEvent { relatedTarget = e, bubbles = false });
             }
+            var was = focus;
             focus = e;
             if (e != null)
             {
                 e.focused = true;
-                e.Send(new FocusInEvent());
+                e.Send(new FocusInEvent { relatedTarget = was });
+                e.Send(new FocusEvent { relatedTarget = was, bubbles = false });
             }
             dirty = true;
         }
@@ -3870,7 +3082,9 @@ public sealed class UIDocument : MonoBehaviour
             {
                 scrollView.Glide(Time.unscaledDeltaTime);
             }
+            item.Tick();
         }
+        Keys();
         if (Screen.width != sw || Screen.height != sh)
         {
             dirty = true;
@@ -3986,6 +3200,7 @@ public sealed class UIDocument : MonoBehaviour
             object value4 = value2;
             dictionary[key4] = value4;
         }
+        Move(e, dictionary);
         e.got = dictionary;
         foreach (VisualElement kid in e.kids)
         {
@@ -4025,18 +3240,7 @@ public sealed class UIDocument : MonoBehaviour
         Vector2 size = rectTransform2.rect.size;
         rectTransform2.pivot = new Vector2(0.5f, 0.5f);
         rectTransform2.sizeDelta = rect.size;
-        Vector2 vector4;
-        if (!e.style.All.ContainsKey("translate") && !e.got.ContainsKey("translate"))
-        {
-            vector4 = default;
-        }
-        else
-        {
-            vector4 = ((e.got["translate"] is Vector2 vector5) ? vector5 : default(Vector2));
-        }
-        rectTransform2.anchoredPosition = new Vector2(rect.x - from.x + rect.width / 2f + vector4.x, 0f - (rect.y - from.y + rect.height / 2f + vector4.y));
-        rectTransform2.localEulerAngles = new Vector3(0f, 0f, (e.got.GetValueOrDefault("rotate") is float num) ? (0f - num) : 0f);
-        rectTransform2.localScale = ((e.got.GetValueOrDefault("scale") is Vector2 vector6) ? new Vector3(vector6.x, vector6.y, 1f) : Vector3.one);
+        Stand(e, rectTransform2, rect, from);
         bool flag = e.V<StyleEnum<Visibility>>("visibility").value == Visibility.Visible;
         StyleFloat styleFloat = e.V<StyleFloat>("opacity");
         if (styleFloat.set)
@@ -4050,26 +3254,6 @@ public sealed class UIDocument : MonoBehaviour
         PanelBox box = e.box;
         box.enabled = flag;
         box.fill = A(e.V<StyleColor>("background-color"));
-        StyleBackground styleBackground = e.V<StyleBackground>("background-image");
-        box.tex = styleBackground.sprite?.texture ?? styleBackground.texture;
-        if (box.tex != null)
-        {
-            StyleColor styleColor = e.V<StyleColor>("-unity-background-image-tint-color");
-            Color color = (styleColor.set ? styleColor.value : Color.white);
-            Color tint = color;
-            tint.a = color.a * alpha;
-            box.tint = tint;
-            Sprite sprite = styleBackground.sprite;
-            if ((object)sprite != null)
-            {
-                Rect textureRect = sprite.textureRect;
-                box.uv = new Rect(textureRect.x / (float)box.tex.width, textureRect.y / (float)box.tex.height, textureRect.width / (float)box.tex.width, textureRect.height / (float)box.tex.height);
-            }
-            else
-            {
-                box.uv = new Rect(0f, 0f, 1f, 1f);
-            }
-        }
         string[] array = new string[4] { "top", "right", "bottom", "left" };
         for (int i = 0; i < 4; i++)
         {
@@ -4082,6 +3266,7 @@ public sealed class UIDocument : MonoBehaviour
             box.round[j] = e.V<StyleLength>("border-" + array2[j] + "-radius").Of(Mathf.Min(rect.width, rect.height)).GetValueOrDefault();
         }
         box.raycastTarget = e.pickingMode == PickingMode.Position && e.enabledInHierarchy && e != root;
+        int pieces = Pieces(e, flag, alpha);
         box.SetAllDirty();
         bool flag2 = e is ScrollView || e.V<StyleEnum<Overflow>>("overflow").value == Overflow.Hidden;
         RectMask2D component = e.go.GetComponent<RectMask2D>();
@@ -4093,7 +3278,7 @@ public sealed class UIDocument : MonoBehaviour
         {
             Object.Destroy(component);
         }
-        int num2 = 0;
+        int num2 = pieces;
         string words_ = e.Words_;
         if (words_ != null && words_.Length > 0)
         {
@@ -4120,8 +3305,8 @@ public sealed class UIDocument : MonoBehaviour
             Vector4 vector7 = Flex.Edges(e, "padding", rect.width) + Flex.Border(e);
             label.rectTransform.offsetMin = new Vector2(vector7.w, vector7.z);
             label.rectTransform.offsetMax = new Vector2(0f - vector7.y, 0f - vector7.x);
-            label.transform.SetSiblingIndex(0);
-            num2 = 1;
+            label.transform.SetSiblingIndex(pieces);
+            num2 = pieces + 1;
         }
         else if ((object)e.label != null && !e.label.destroyed)
         {
@@ -4167,7 +3352,7 @@ public sealed class UIDocument : MonoBehaviour
     }
 }
 
-public class EnumField : DropdownField
+public partial class EnumField : DropdownField
 {
     private Type t;
 
@@ -4210,7 +3395,7 @@ public class EnumField : DropdownField
     }
 }
 
-public class RadioButton : Toggle
+public partial class RadioButton : Toggle
 {
     public RadioButton()
     {
@@ -4306,19 +3491,19 @@ public partial class Toggle : BaseField<bool>
     }
 }
 
-public sealed class PointerLeaveEvent : PointerEventBase
+public sealed class PointerLeaveEvent : PointerEventBase<PointerLeaveEvent>
 {
 }
 
-public sealed class AttachToPanelEvent : EventBase
+public sealed class AttachToPanelEvent : PanelChangedEventBase<AttachToPanelEvent>
 {
 }
 
-public sealed class PointerMoveEvent : PointerEventBase
+public sealed class PointerMoveEvent : PointerEventBase<PointerMoveEvent>
 {
 }
 
-public abstract class TextElement : VisualElement
+public abstract partial class TextElement : BindableElement
 {
     private string t = "";
 
@@ -4355,7 +3540,7 @@ public abstract class TextElement : VisualElement
     }
 }
 
-internal static class Flex
+internal static partial class Flex
 {
     private static readonly TextMeshProUGUI ruler = new TextMeshProUGUI();
 
@@ -4400,7 +3585,7 @@ internal static class Flex
         StyleColor styleColor = e.V<StyleColor>("color");
         l.color = (styleColor.set ? styleColor.value : Color.black);
         l.enableWordWrapping = e.V<StyleEnum<WhiteSpace>>("white-space").value == WhiteSpace.Normal;
-        l.richText = (e as TextElement)?.enableRichText ?? true;
+        l.richText = (e as TextElement)?.enableRichText ?? true; Letters(l, e);
         l.alignment = e.V<StyleEnum<TextAnchor>>("-unity-text-align").value switch
         {
             TextAnchor.UpperCenter => TextAlignmentOptions.Top, 
@@ -4420,7 +3605,8 @@ internal static class Flex
         string words_ = e.Words_;
         if (words_ == null || words_.Length <= 0)
         {
-            return default;
+            var own = e.DoMeasure(wide, float.IsFinite(wide) ? VisualElement.MeasureMode.AtMost : VisualElement.MeasureMode.Undefined, float.NaN, VisualElement.MeasureMode.Undefined);
+            return float.IsNaN(own.x) || float.IsNaN(own.y) ? e.OwnSize : own;
         }
         Dress(ruler, e);
         bool flag = ruler.enableWordWrapping && float.IsFinite(wide);
@@ -4888,7 +4074,7 @@ public enum PanelScaleMode
     ScaleWithScreenSize
 }
 
-public class Label : TextElement
+public partial class Label : TextElement
 {
     public Label()
     {
@@ -4900,7 +4086,7 @@ public class Label : TextElement
     }
 }
 
-public sealed class PointerEnterEvent : PointerEventBase
+public sealed class PointerEnterEvent : PointerEventBase<PointerEnterEvent>
 {
 }
 
