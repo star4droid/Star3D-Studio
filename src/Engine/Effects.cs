@@ -197,7 +197,7 @@ public static partial class RenderPipeline {
     {
         return;
     }
-    cur = shaderProgram;
+    cur = shaderProgram; worn = null;
     if (shaderProgram.serial != serial)
     {
         shaderProgram.serial = serial;

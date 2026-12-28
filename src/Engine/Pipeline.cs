@@ -546,7 +546,7 @@ public static partial class RenderPipeline {
             return false;
         }
     }
-    cur = shaderProgram;
+    cur = shaderProgram; worn = null;
     if (shaderProgram.serial != serial)
     {
         shaderProgram.serial = serial;
@@ -561,6 +561,7 @@ public static partial class RenderPipeline {
     static object giOn; static void Gi(in Item it) { object k = it.lm ?? (object)it.sh; if (giOn == k && k is null) return; giOn = k; if (it.lm is not null) { GL.Set(cur["uGi"], it.lm.height > it.ls ? 2 : 1); GL.Set(cur["uLm"], 15); GL.BindTexture(15, it.lm.Handle()); GL.Set(cur["uLmT"], it.lt); } else if (it.sh is not null) { GL.Set(cur["uGi"], 3); GL.Set(cur["uSh"], it.sh); GL.Set(cur["uLmT"], default(Vector4)); } else { GL.Set(cur["uGi"], 0); GL.Set(cur["uLmT"], default(Vector4)); } }
     /// Whether any open scene has baked light.
     internal static bool baked; static int bakeSerial, bakeHash; static void Baked() { int h = 17; baked = false; foreach (var s in SceneManager.loaded) if (s.render.lightingData is { } d && d != null) { baked = true; h = h * 31 + d.GetInstanceID() + s.GetHashCode(); } if (h != bakeHash) { bakeHash = h; bakeSerial++; } } public static void ForgetBaked() => bakeHash = 0;
+    static Material worn; static int wornWay;
     private static void Setup(in Item it)
 {
     Material mat = it.mat;
@@ -568,6 +569,8 @@ public static partial class RenderPipeline {
     Gi(in it);
     UseLights(it.lkey);
     int num = (((it.lkey & 0x1000000000000000L) != 0L) ? 128 : 0);
+    // the next thing often wears the same material, and then the chip knows all of this already
+    int way = HashCode.Combine(num, it.flip, it.receive, it.fade); if (ReferenceEquals(mat, worn) && way == wornWay && mat.customShader is null) return; worn = mat; wornWay = way;
     GL.Set(cur["uSsr"], ssr ? 1 : 0);
     GL.Set(cur["uCoat"], new Vector4(mat.clearCoat, mat.clearCoatSmoothness, Mathf.Clamp(mat.anisotropy, -0.95f, 0.95f), mat.subsurface));
     if (mat.subsurface > 0f)
