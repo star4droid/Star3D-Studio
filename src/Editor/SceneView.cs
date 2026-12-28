@@ -274,7 +274,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     bool still = settling; settling = false; Drawn++;
     float cost = (float)(clock.Elapsed.TotalSeconds - totalSeconds) * 1000f;
     Cost = Cost <= 0f || cost > Cost * 4f || cost < Cost / 4f ? cost : Mathf.Lerp(Cost, cost, 0.15f);
-    if (ahead_) Host.worked?.Invoke(cost - waited, gpuNow, 1000 / Math.Max(30.0, Host.refresh) * beat.Pace); gpuCost = gpuNow; Work = ahead_ ? Math.Max(cost - waited, gpuNow) : cost; if (!still) ViewQuality.Of(EditorState.Playing).Took(ahead_ ? cost - waited : Math.Max(0, cost - gpuNow), gpuNow, ahead_);
+    if (ahead_) Host.worked?.Invoke(cost - waited, gpuNow, 1000 / Math.Max(30.0, Host.refresh) * beat.Pace); gpuCost = gpuNow; Work = ahead_ ? Math.Max(cost - waited, gpuNow) : cost; if (!still) ViewQuality.Of(EditorState.Playing).Took(ahead_ ? cost - waited : Math.Max(0, cost - gpuNow), gpuNow, ahead_, beat.Late, beat.Pace);
     if (totalSeconds - lastEnd > 0.25)
     {
         frames = 0;

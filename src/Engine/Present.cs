@@ -70,13 +70,14 @@ public sealed class Ahead { readonly Picture[] two = [new(), new()]; int at; boo
     public void Forget() => any = false; public void Free() { any = false; foreach (var p in two) p.Free(); } }
 /// Gives a game even time, and pictures an even pace. Pictures that stand on the screen for one turn, then two, then one again tremble even when nothing is slow,
 /// so when a phone can't draw one for every turn of the screen, every picture stays for two (or more) until it can.
-public sealed class Beat { double last = -1, debt, late, changed, eased = -1000, patience = 6; int pace = 1;
+public sealed class Beat { double last = -1, debt, late, since, changed, eased = -1000, patience = 6; int pace = 1;
     /// How many turns of the screen each picture should stay.
-    public int Pace => pace;
+    public int Pace => pace; /// The last picture stood longer than it should.
+    public bool Late { get; private set; }
     /// The time to move on by, given the moment now, the length of one turn of the screen and how long the slower half of the phone worked on the last picture (0 when that is not known), all in seconds.
     public float Next(double now, double turn, double work = 0) { if (last < 0 || now - last > .25 || turn <= 0) { float first = last < 0 ? (float)(pace * turn) : .25f; last = now; debt = late = 0; return Math.Min(first, .25f); }
-        double d = now - last; last = now; debt += d - pace * turn; late += ((d > (pace + .6) * turn ? 1 : 0) - late) * .05;
-        if (late > .25 && pace < 4 && now - changed > .5) { patience = now - eased < 4 ? Math.Min(60, patience * 2) : 6; pace++; Now(); } else if (pace > 1 && late < .1) { double need = (pace - 1) * turn; if (now - changed > patience && work < need * 1.7 || now - changed > 1.5 && work > 0 && work < need * .75) { pace--; eased = now; Now(); } }
+        double d = now - last; last = now; Late = d > (pace + .6) * turn; debt += d - pace * turn; late += ((d > (pace + .6) * turn ? 1 : 0) - late) * .05;
+        if (late <= .25) since = now; /* whoever lowers the quality gets some seconds to try first */ if (late > .25 && pace < 4 && now - since > 2.5) { patience = now - eased < 4 ? Math.Min(60, patience * 2) : 6; pace++; Now(); } else if (pace > 1 && late < .1) { double need = (pace - 1) * turn; if (now - changed > patience && work < need * 1.7 || now - changed > 1.5 && work > 0 && work < need * .75) { pace--; eased = now; Now(); } }
         // a late picture must not make everything jump: the time it cost is given back in small parts, and only what can't wait at once
-        double give = Math.Abs(debt) < turn * .6 ? 0 : Math.Clamp(debt * .1, -turn * .2, turn * .35); double rest = debt - give; if (rest > turn * 3) give += rest - turn * 3; else if (rest < -turn * 3) give += rest + turn * 3; debt -= give; return (float)Math.Clamp(pace * turn + give, turn * .5, .25); void Now() { changed = now; late = 0; } }
+        double give = Math.Abs(debt) < turn * .6 ? 0 : Math.Clamp(debt * .1, -turn * .2, turn * .35); double rest = debt - give; if (rest > turn * 3) give += rest - turn * 3; else if (rest < -turn * 3) give += rest + turn * 3; debt -= give; return (float)Math.Clamp(pace * turn + give, turn * .5, .25); void Now() { changed = since = now; late = 0; } }
     public void Reset() { last = -1; pace = 1; patience = 6; eased = -1000; } }
