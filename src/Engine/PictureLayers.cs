@@ -1,0 +1,30 @@
+using System.Security.Cryptography; using System.Text;
+namespace Star3D;
+/// Several pictures of one size behind each other, for shaders that choose among them.
+public sealed partial class Texture2DArray : Texture {
+    byte[][] dots; internal byte[][] px { get { if (dots == null) { dots = again?.Invoke() ?? Loose(); } return dots; } }
+    Func<byte[][]> again; int id, epoch = -1, stamp = 1, sent; GL.Owned own; public int depth { get; } internal bool lin; bool mips; internal TextureCompression squeeze; internal string key;
+    public bool isDataSRGB => !lin; public int mipmapCount => mips ? 1 + (int)MathF.Log2(Math.Max(width, height)) : 1; public bool isReadable => true;
+    public Texture2DArray(int width, int height, int depth, TextureFormat textureFormat = TextureFormat.RGBA32, bool mipChain = true) : this(width, height, depth, textureFormat, mipChain, false) { }
+    public Texture2DArray(int width, int height, int depth, TextureFormat textureFormat, bool mipChain, bool linear) { this.width = width; this.height = height; this.depth = depth; mips = mipChain; lin = linear; }
+    internal Texture2DArray(int w, int h, int n, bool linear, bool mipChain, Func<byte[][]> dots) : this(w, h, n, TextureFormat.RGBA32, mipChain, linear) => again = dots;
+    byte[][] Blank() { var a = new byte[depth][]; for (int i = 0; i < depth; i++) a[i] = new byte[width * height * 4]; return a; }
+    public void SetPixels(Color[] colors, int arrayElement) { var a = px[arrayElement]; key = null; squeeze = 0; for (int i = 0; i < colors.Length && i * 4 < a.Length; i++) { Color32 c = colors[i]; a[i * 4] = c.r; a[i * 4 + 1] = c.g; a[i * 4 + 2] = c.b; a[i * 4 + 3] = c.a; } }
+    public Color[] GetPixels(int arrayElement) { var a = px[arrayElement]; var o = new Color[a.Length / 4]; for (int i = 0; i < o.Length; i++) o[i] = new Color32(a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]); return o; }
+    public void SetLayer(int layer, Texture2D t) { px[layer] = t.Scaled(width, height); key = null; squeeze = 0; } public void Apply(bool updateMipmaps = true) => stamp++; internal override int Handle() => 0;
+    /// All layers with their smaller copies, packed the way the chip reads them: one size after the other, and in it every layer.
+    byte[] PackAll(int threads = 0) { int side = Astc.Side(squeeze); var m = new MemoryStream(); m.Write([0x53, (byte)side, (byte)side, 2]); var all = px.Select(p => mips ? TextureImport.Mips(p, width, height, !lin) : [p]).ToArray(); int w = width, h = height; for (int l = 0; l < all[0].Length; l++) { foreach (var a in all) m.Write(Astc.Pack(a[l], w, h, side, !lin, threads) ?? throw new InvalidDataException("the layers could not be packed")); w = Math.Max(1, w / 2); h = Math.Max(1, h / 2); } return m.ToArray(); }
+    byte[] Stored() => Texture2D.StoredAs(key) is { Length: > 4 } d && d[0] == 0x53 && d[3] == 2 ? d : null;
+    byte[][] Loose() { var a = Blank(); if (Stored() is { } d) { int n = Astc.Size(width, height, d[1]); for (int i = 0; i < depth && 4 + n * (i + 1) <= d.Length; i++) a[i] = Astc.Unpack(d.AsSpan(4 + n * i, n), width, height, d[1], !lin); } return a; }
+    /// Packs the layers and keeps the result, unless that was done before. Any thread may ask.
+    internal bool Prepare(int threads) { if (squeeze == TextureCompression.None || key == null || Texture2D.packs == null || Stored() != null) return false; Texture2D.Store(key, PackAll(threads)); if (again != null && sent != stamp) dots = null; return true; }
+    internal (string name, byte[] data)? Packs() { if (squeeze == TextureCompression.None || key == null) return null; Prepare(0); return (key, Stored() ?? PackAll()); }
+    static ReadOnlySpan<byte> Mark => "S3DLAY01"u8; /// What stays of the picture file inside a game.
+    internal byte[] Stub() { var m = new MemoryStream(); using var w = new BinaryWriter(m); w.Write(Mark); w.Write(width); w.Write(height); w.Write(depth); w.Write(mips); w.Write(lin); w.Write(key); w.Write(new byte[8]); w.Flush(); return m.ToArray(); }
+    internal static Texture2DArray FromStub(byte[] d, TextureCompression c) { if (d.Length < 24 || !d.AsSpan(0, 8).SequenceEqual(Mark)) return null; using var r = new BinaryReader(new MemoryStream(d, 8, d.Length - 8)); int w = r.ReadInt32(), h = r.ReadInt32(), n = r.ReadInt32(); bool m = r.ReadBoolean(), l = r.ReadBoolean(); return new(w, h, n, l, m, null) { squeeze = c, key = r.ReadString() }; }
+    bool Packed() { if (squeeze == TextureCompression.None || key == null || Texture2D.packs == null && Stored() == null || !GL.Astc) return false; byte[] d; try { d = Stored(); if (d == null) { d = PackAll(); Texture2D.Store(key, d); } } catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return false; }
+        int side = d[1], w = width, h = height, at = 4, levels = mipmapCount; for (int i = 0; i < levels; i++) { int n = Astc.Size(w, h, side) * depth; if (at + n > d.Length) return false; GL.LayersPacked(i, Astc.Format(side, !lin), w, h, depth, d.AsSpan(at, n)); at += n; w = Math.Max(1, w / 2); h = Math.Max(1, h / 2); } return true; }
+    internal int Stack() { if (epoch == GL.epoch && sent == stamp) return id; const int T = 0x8C1A; if (epoch != GL.epoch) id = GL.NewTexture(ref own); epoch = GL.epoch; sent = stamp; GL.BindTex(20, T, id);
+        if (!Packed()) { GL.TexArray(width, height, depth, lin ? 0x8058 : 0x8C43); for (int i = 0; i < depth; i++) GL.TexLayer(i, width, height, px[i]); if (mips) GL.MipmapOf(T); }
+        bool point = filterMode == FilterMode.Point; GL.Param(T, 0x2801, mips ? point ? 0x2700 : filterMode == FilterMode.Trilinear ? 0x2703 : 0x2701 : point ? 0x2600 : 0x2601); GL.Param(T, 0x2800, point ? 0x2600 : 0x2601); int Way(TextureWrapMode w) => w switch { TextureWrapMode.Clamp => 0x812F, TextureWrapMode.Mirror => 0x8370, _ => 0x2901 }; GL.Param(T, 0x2802, Way(wrapModeU)); GL.Param(T, 0x2803, Way(wrapModeV)); if (!point && anisoLevel > 1) GL.Param(T, 0x84FE, (int)QualitySettings.Aniso(anisoLevel)); GL.BindTex(20, T, 0); if (again != null || key != null && squeeze != 0) dots = null; return id; }
+}

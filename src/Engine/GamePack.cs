@@ -31,8 +31,11 @@ public sealed class GamePack : GameFiles {
             foreach (var file in files)
             {
                 byte[] b = file.read();
-                if (GameFiles.IsImage(file.path) && file.info?["texture"] is JsonObject && TextureImport.Of(file.info) is { compression: not TextureCompression.None } import && import.Make(b, file.info, later: true) is Texture2D t)
+                if (GameFiles.IsImage(file.path) && file.info?["texture"] is JsonObject && TextureImport.Of(file.info) is { compression: not TextureCompression.None } import && import.Make(b, file.info, later: true) is var picture)
                 {
+                    if (picture is Texture2DArray layers && layers.Packs() is { } lp) { Add("//pack/" + lp.name, null, null, lp.data); b = layers.Stub(); }
+                    if (picture is Texture2D t)
+                    {
                     var whole = b;
                     if (!t.Holds) t.FromFile(() => (import.Make(whole, file.info) as Texture2D)?.Dots);
                     if (t.Packs() is { } pack)
@@ -40,6 +43,7 @@ public sealed class GamePack : GameFiles {
                         // the packed picture is all a game needs, so the file itself only leaves its size behind
                         Add("//pack/" + pack.name, null, null, pack.data);
                         b = t.Stub();
+                    }
                     }
                 }
                 Add(file.path, file.guid, file.info, b);

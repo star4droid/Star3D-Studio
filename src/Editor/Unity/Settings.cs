@@ -3,7 +3,7 @@ namespace Star3D.Editor.UnityFiles;
 /// The settings of a whole project of Unity: tags, layers, input axes, physics, time, the player and the list of scenes.
 static class ProjectInfo {
     static Y First(string text) => text == null || !YamlReader.Is(text) ? Y.None : YamlReader.Docs(text).FirstOrDefault()?.body ?? Y.None;
-    static JsonArray Bits(Y y) { var h = y.S; if (h == null || h.Length < 256 || !h.All(char.IsAsciiHexDigit)) return null; var a = new JsonArray(); for (int i = 0; i < 32; i++) { long v = 0; for (int k = 3; k >= 0; k--) v = v << 8 | Convert.ToInt64(h.Substring(i * 8 + k * 2, 2), 16); a.Add(v); } return a; }
+    static JsonArray Bits(Y y) { var h = y.S is { } packed ? YamlReader.Bare(packed) : null; if (h == null || h.Length < 256 || !h.All(char.IsAsciiHexDigit)) return null; var a = new JsonArray(); for (int i = 0; i < 32; i++) { long v = 0; for (int k = 3; k >= 0; k--) v = v << 8 | Convert.ToInt64(h.Substring(i * 8 + k * 2, 2), 16); a.Add(v); } return a; }
     /// Puts what the files say into the settings of a project here. read gives the text of ProjectSettings/name, or null.
     public static void Into(Func<string, string> read, JsonObject s, GameSettings g, Action<string, string> say) {
         if (First(read("TagManager.asset")) is { Is: true } t) {

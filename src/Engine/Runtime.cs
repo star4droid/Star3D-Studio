@@ -383,7 +383,7 @@ public static class Runtime {
         Awaitable.waiting.Clear();
     }
     Time.Steady(0.0, reset: true);
-    Screen.Forget();
+    Screen.Forget(); Bidi.Forget();
     Debug.lines.Clear();
     Time.Reset(); GameFiles.Tune();
     Input.Clear();

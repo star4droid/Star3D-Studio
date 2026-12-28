@@ -7,11 +7,13 @@ public static unsafe partial class GL {
     /// Goes up with every new context. Anything created under an older number no longer exists on the GPU.
     public static int epoch { get; private set; } public static string renderer { get; private set; } = ""; public static string version { get; private set; } = ""; public static int maxSamples; public static bool es;
     public static void TexPart(int x, int y, int w, int h, int fmt, int type, ReadOnlySpan<byte> d) { fixed (byte* p = d) texSub(TEX2D, 0, x, y, w, h, fmt, type, p); }
-    static delegate* unmanaged<int, int, int, int, int, int, int, int, int, void*, void> tex3; static delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void*, void> texSub3; public const int ARRAY2D = 0x8C1A; public static void TexArray(int w, int h, int n, int ifmt) => tex3(ARRAY2D, 0, ifmt, w, h, n, 0, RGBA, UBYTE, null); public static void TexLayer(int i, int w, int h, ReadOnlySpan<byte> d) { fixed (byte* p = d) texSub3(ARRAY2D, 0, 0, 0, i, w, h, 1, RGBA, UBYTE, p); }
+    static delegate* unmanaged<int, int, int, int, int, int, int, int, int, void*, void> tex3; static delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void*, void> texSub3; static delegate* unmanaged<int, int, int, int, int, int, int, int, void*, void> pack3; /// Packed layers of one size.
+    public static void LayersPacked(int level, int fmt, int w, int h, int n, ReadOnlySpan<byte> d) { fixed (byte* p = d) pack3(ARRAY2D, level, fmt, w, h, n, 0, d.Length, p); } public const int ARRAY2D = 0x8C1A; public static void TexArray(int w, int h, int n, int ifmt) => tex3(ARRAY2D, 0, ifmt, w, h, n, 0, RGBA, UBYTE, null); public static void TexLayer(int i, int w, int h, ReadOnlySpan<byte> d) { fixed (byte* p = d) texSub3(ARRAY2D, 0, 0, 0, i, w, h, 1, RGBA, UBYTE, p); }
     public unsafe static void Load(Func<string, nint> get)
 {
     finder = get;
     LoadMore(get);
+    pack3 = (delegate* unmanaged<int, int, int, int, int, int, int, int, void*, void>)G("CompressedTexImage3D");
     packTex = (delegate* unmanaged<int, int, int, int, int, int, int, void*, void>)G("CompressedTexImage2D");
     tex3 = (delegate* unmanaged<int, int, int, int, int, int, int, int, int, void*, void>)G("TexImage3D");
     texSub3 = (delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void*, void>)G("TexSubImage3D");

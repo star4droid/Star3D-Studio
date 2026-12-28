@@ -6286,6 +6286,19 @@ public sealed class TextureImport
                 Json.Read(n, texture2D.sheet, (JsonNode _, Type _) => (Object)null);
             }
         }
+        if (textureShape == TextureShape.Texture2DArray)
+        {
+            var layers = Texture2DArray.FromStub(file, compression);
+            if (layers == null)
+            {
+                if (Texture2D.SizeOf(file) is (int sw, int sh)) layers = Layers(file, meta, Fits(sw, sh), null);
+                else if (Sheet(file, meta) is { } sheet) layers = Layers(file, meta, (sheet.width, sheet.height), sheet);
+                else return null;
+            }
+            layers.filterMode = filterMode; layers.wrapMode = texture2D.wrapMode; layers.anisoLevel = anisoLevel;
+            if (wrapMode == TextureWrapChoice.PerAxis) { layers.wrapModeU = wrapU; layers.wrapModeV = wrapV; }
+            return layers;
+        }
         if (texture2D.FromStub(file, compression))
         {
             if (!later) texture2D.Loosen();
@@ -6314,7 +6327,6 @@ public sealed class TextureImport
         return textureShape switch
         {
             TextureShape.Cube => (Asset)Cube(texture2D), 
-            TextureShape.Texture2DArray => Layers(texture2D), 
             TextureShape.Texture3D => Solid(texture2D), 
             _ => texture2D, 
         };
@@ -6770,25 +6782,23 @@ public sealed class TextureImport
         return (w: num3, h: num4, l: list);
     }
 
-    private Texture2DArray Layers(Texture2D t)
+    /// Cuts the sheet into layers, the upper left piece first.
+    Texture2DArray Layers(byte[] file, JsonObject meta, (int w, int h) size, Texture2D made)
     {
-        (int w, int h, List<Color[]> l) tuple = Cut(t);
-        int item = tuple.w;
-        int item2 = tuple.h;
-        List<Color[]> item3 = tuple.l;
-        Texture2DArray texture2DArray = new Texture2DArray(item, item2, item3.Count)
+        int nx = Math.Max(1, columns), ny = Math.Max(1, rows), w = Math.Max(1, size.w / nx), h = Math.Max(1, size.h / ny);
+        byte[][] Parts()
         {
-            name = t.name,
-            filterMode = filterMode,
-            wrapMode = t.wrapMode
-        };
-        for (int i = 0; i < item3.Count; i++)
-        {
-            texture2DArray.SetPixels(item3[i], i);
+            var t = made ?? Sheet(file, meta); made = null; var all = t.Dots; var o = new byte[nx * ny][];
+            for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) { var p = o[y * nx + x] = new byte[w * h * 4]; for (int r = 0; r < h; r++) Buffer.BlockCopy(all, (((ny - 1 - y) * h + r) * t.width + x * w) * 4, p, r * w * 4, w * 4); }
+            return o;
         }
-        texture2DArray.Apply();
-        return texture2DArray;
+        var a = new Texture2DArray(w, h, nx * ny, Linear, generateMipMaps, Parts) { filterMode = filterMode, anisoLevel = anisoLevel };
+        if (compression != TextureCompression.None) { a.squeeze = compression; a.key = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(Json.Block(this, (Object _) => (JsonNode)null).ToJsonString() + size.w + "x" + size.h + Convert.ToHexString(MD5.HashData(file)) + "layers"))); }
+        return a;
     }
+
+    /// The whole sheet as one picture.
+    Texture2D Sheet(byte[] file, JsonObject meta) { var was = textureShape; try { textureShape = TextureShape.Texture2D; return (Texture2D)Make(file, meta); } finally { textureShape = was; } }
 
     private Texture3D Solid(Texture2D t)
     {
@@ -9007,94 +9017,6 @@ public sealed class InspectorNameAttribute(string displayName) : PropertyAttribu
     public readonly string displayName = displayName;
 }
 
-public sealed partial class Texture2DArray : Texture
-{
-    private readonly byte[][] px;
-
-    private int id;
-
-    private int epoch;
-
-    private int stamp = 1;
-
-    private int sent;
-
-    public int depth { get; }
-
-    public Texture2DArray(int w, int h, int n, TextureFormat textureFormat = TextureFormat.RGBA32, bool mipChain = true)
-    {
-        width = w;
-        height = h;
-        depth = n;
-        px = (from _ in Enumerable.Range(0, n)
-            select new byte[w * h * 4]).ToArray();
-    }
-
-    public void SetPixels(Color[] colors, int arrayElement)
-    {
-        byte[] array = px[arrayElement];
-        for (int i = 0; i < colors.Length && i * 4 < array.Length; i++)
-        {
-            Color32 color = colors[i];
-            array[i * 4] = color.r;
-            array[i * 4 + 1] = color.g;
-            array[i * 4 + 2] = color.b;
-            array[i * 4 + 3] = color.a;
-        }
-    }
-
-    public Color[] GetPixels(int arrayElement)
-    {
-        byte[] array = px[arrayElement];
-        Color[] array2 = new Color[array.Length / 4];
-        for (int i = 0; i < array2.Length; i++)
-        {
-            array2[i] = new Color32(array[i * 4], array[i * 4 + 1], array[i * 4 + 2], array[i * 4 + 3]);
-        }
-        return array2;
-    }
-
-    public void SetLayer(int layer, Texture2D t)
-    {
-        px[layer] = t.Scaled(width, height);
-    }
-
-    public void Apply(bool updateMipmaps = true)
-    {
-        stamp++;
-    }
-
-    internal override int Handle()
-    {
-        return 0;
-    }
-
-    GL.Owned own;
-
-    internal int Stack()
-    {
-        if (epoch == GL.epoch && sent == stamp)
-        {
-            return id;
-        }
-        if (epoch != GL.epoch)
-        {
-            id = GL.NewTexture(ref own);
-        }
-        epoch = GL.epoch;
-        sent = stamp;
-        GL.BindTex(20, 35866, id);
-        GL.TexVolume(35866, width, height, depth, px.SelectMany((byte[] p) => p).ToArray(), 35907);
-        GL.MipmapOf(35866);
-        GL.Param(35866, 10241, 9987);
-        GL.Param(35866, 10240, 9729);
-        int v = ((wrapMode == TextureWrapMode.Clamp) ? 33071 : 10497);
-        GL.Param(35866, 10242, v);
-        GL.Param(35866, 10243, v);
-        GL.BindTex(20, 35866, 0);
-        return id;
-    }
-}
 
 public partial struct WebCamDevice
 {

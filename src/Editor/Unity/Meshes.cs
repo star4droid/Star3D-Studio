@@ -2,8 +2,10 @@ using System; using System.Collections.Generic; using System.Linq;
 namespace Star3D.Editor.UnityFiles;
 /// Meshes that Unity saved as files of their own.
 static class Meshes {
-    static byte[] Hex(string s) { s = s.Trim(); return s.Length % 2 == 0 ? Convert.FromHexString(s) : []; }
-    public static Mesh Of(Y b, ISources say, string where) {
+    readonly record struct Told(ISources of, Action mark) { public void Say(string a, string b) { mark(); of.Say(a, b); } }
+    static byte[] Hex(string s) { s = s.Trim(); s = YamlReader.Bare(s); return s.Length % 2 == 0 ? Convert.FromHexString(s) : []; }
+    public static Mesh Of(Y b, ISources say, string where) { bool told = false; var m = Read_(b, new Told(say, () => told = true), where); if (m == null && !told) say.Say("This mesh could not be read", where + " " + b["m_Name"].S); return m; }
+    static Mesh Read_(Y b, Told say, string where) {
         var vd = b["m_VertexData"]; int n = (int)vd["m_VertexCount"].L; if (n == 0) { if (b["m_CompressedMesh"]["m_Vertices"]["m_NumItems"].L > 0) say.Say("Compressed meshes are not read. In Unity turn off Mesh Compression and save again", where + " " + b["m_Name"].S); return null; } var data = Hex(vd["_typelessdata"].S); if (data.Length == 0) return null;
         var ch = vd["m_Channels"].Items.Select(c => (stream: c["stream"].I, off: c["offset"].I, fmt: c["format"].I, dim: c["dimension"].I & 15)).ToList(); bool fresh = ch.Count > 8; /* the kinds of numbers and their order changed in 2018 */ int Size(int f) => fresh ? f switch { 0 or 10 or 11 => 4, 1 or 4 or 5 or 8 or 9 => 2, _ => 1 } : f switch { 0 => 4, 1 => 2, 3 => 4, _ => 1 };
         int streams = ch.Max(c => c.stream) + 1; var step = new int[streams]; var at = new int[streams]; foreach (var c in ch) if (c.dim > 0) step[c.stream] = Math.Max(step[c.stream], c.off + (!fresh && c.fmt == 2 ? 4 : Size(c.fmt) * c.dim)); for (int s = 0; s < streams; s++) step[s] = step[s] + 3 & ~3; for (int s = 1; s < streams; s++) at[s] = at[s - 1] + step[s - 1] * n + 15 & ~15;
