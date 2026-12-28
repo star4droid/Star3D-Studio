@@ -533,6 +533,9 @@ public bool calculateNormals; public ModelMaterials materials = ModelMaterials.F
     public bool stripBones;
 }
 [Serializable] public sealed class ClipSettings { public string name = "", take = ""; public float start, end; public bool loop, loopPose, mirror; public bool bakeRotation, bakeY, bakeXZ; public float cycleOffset; public List<AnimationEvent> events = new(); 
+    /// Start and end count pictures and events count from 0 to 1, the way Unity writes them, until the file is read.
+    [HideInInspector] public bool frames; internal void Seconds(float rate, float whole) { if (!frames && !(end > whole + .5f && end == MathF.Floor(end))) return; frames = false; start /= rate; end /= rate; additivePoseTime /= rate; float l = (end > start ? end : whole) - start; foreach (var e in events) e.time *= l; }
+    internal ClipSettings Counted(float rate, float whole) { var c = (ClipSettings)MemberwiseClone(); c.events = events.Select(e => e.Copy()).ToList(); if (frames) return c; c.frames = true; float l = Mathf.Max(1e-5f, (end > start ? end : whole) - start); foreach (var e in c.events) e.time /= l; c.start *= rate; c.end *= rate; c.additivePoseTime *= rate; return c; }
     public RootBasis rotationBasis;
 
     public float rotationOffset;
@@ -1342,6 +1345,7 @@ public sealed class ModelAsset : PrefabAsset {
     {
         AnimationClip item = item3.Item1;
         ClipSettings item2 = item3.Item2;
+        item2.Seconds(item.frameRate, item.length);
         AnimationClip animationClip2 = item.Cut(item2.start, (item2.end > item2.start) ? item2.end : item.length);
         animationClip2.name = ((item2.name == "") ? item.name : item2.name);
         animationClip2.loopTime = item2.loop;
