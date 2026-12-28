@@ -50,7 +50,15 @@ public static partial class RenderPipeline {
     const string LitHead = Variants.Asked + Lib + """
         in vec3 vPos, vNor, vTan, vBit; in vec2 vUv, vLm; in S3H4 vCol; layout(location=0) out vec4 oCol; uniform int uGi, uShow, uCkN, uSsr; uniform sampler2D uCk; uniform mat4 uCkM[4]; uniform vec4 uCkI; uniform sampler2D uLm; uniform vec4 uSh[9];
         uniform vec3 uEye, uFwd; uniform vec4 uColor, uPbr, uEmit; uniform int uMode, uLightCount, uFlags; uniform sampler2D uTex, uNorm, uOcc, uEmitTex, uMask; uniform mediump sampler2DShadow uShadow;
-        uniform vec4 uSunDir, uSunCol; uniform highp sampler2D uLT; uniform ivec4 uLIa, uLIb; uniform vec4 uCoat, uSss; vec3 gT, gB, gN; vec4 LT(int i, int r) { return texelFetch(uLT, ivec2(i, r), 0); } uniform mat4 uSM[4]; uniform vec4 uSplit, uSInfo; uniform vec4 uSRect[4]; uniform mediump sampler2DShadow uLShadow; uniform float uLPx; uniform int uEnvF; uniform mediump samplerCube uCube, uIrr; uniform vec4 uPPos, uPMin, uPMax; uniform float uFade;
+        uniform vec4 uSunDir, uSunCol; uniform highp sampler2D uLT; uniform ivec4 uLIa, uLIb; uniform vec4 uCoat, uSss; vec3 gT, gB, gN; vec4 LT(int i, int r) { return texelFetch(uLT, ivec2(i, r), 0); }
+        #ifdef S3LAMPS
+        /* a few lamps come as plain numbers, which cost nothing to read; many come in a table */
+        uniform vec4 uLp[S3LAMPS * 3];
+        #define S3LP(j, i, r) uLp[(j) * 3 + (r)]
+        #else
+        #define S3LP(j, i, r) LT(i, r)
+        #endif
+        uniform mat4 uSM[4]; uniform vec4 uSplit, uSInfo; uniform vec4 uSRect[4]; uniform mediump sampler2DShadow uLShadow; uniform float uLPx; uniform int uEnvF; uniform mediump samplerCube uCube, uIrr; uniform vec4 uPPos, uPMin, uPMax; uniform float uFade;
         #ifdef S3NEAR
         in vec3 vSun0, vSun1;
         #endif
@@ -74,15 +82,10 @@ public static partial class RenderPipeline {
             uv = clamp(uv, k.xy + px * 2.5, k.xy + k.z - px * 2.5); S3H r;
             if (!S3SOFT) r = texture(uShadow, vec3(uv, s.z)); else { vec2 g = uv / px - 0.5, i = floor(g); S3H2 f = g - i, w0 = 2.0 - f, w1 = 1.0 + f; vec2 u0 = (i - 0.5 + 1.0 / w0) * px, u1 = (i + 1.5 + f / w1) * px; r = (w0.x * w0.y * texture(uShadow, vec3(u0, s.z)) + w1.x * w0.y * texture(uShadow, vec3(u1.x, u0.y, s.z)) + w0.x * w1.y * texture(uShadow, vec3(u0.x, u1.y, s.z)) + w1.x * w1.y * texture(uShadow, vec3(u1, s.z))) * (1.0 / 9.0); }
             S3H fade = clamp((uSplit.w - d) / (uSplit.w * 0.1), 0.0, 1.0); return mix(1.0, r, uSInfo.z * fade); }
-        S3H3 brdf(vec3 n, vec3 v, vec3 l, S3H3 alb, S3H3 f0, float a2, float k, float nv) { float nl = dot(n, l); if (nl <= 0.0) return vec3(0.0); vec3 h = normalize(v + l); float nh = clamp(dot(n, h), 0.0, 1.0); S3H lh = clamp(dot(l, h), 0.0, 1.0); float t = nh * nh * (a2 - 1.0) + 1.0;
-        #ifdef SIMPLE
-        return (alb + f0 * min(a2 / (t * t * max(0.1, lh * lh) * (sqrt(sqrt(a2)) * 4.0 + 2.0)), 16.0)) * nl;
-        #else
-        S3H u = 1.0 - lh, u2 = u * u; S3H3 F = f0 + (1.0 - f0) * (u2 * u2 * u); float V = (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k);
-        if (S3ANISO) { float a = sqrt(a2), at = max(a * (1.0 + uCoat.z), 1e-3), ab = max(a * (1.0 - uCoat.z), 1e-3), th = dot(gT, h) / at, bh = dot(gB, h) / ab, q = th * th + bh * bh + nh * nh; return (alb + min(0.25 / (V * at * ab * q * q), 200.0) * F) * nl; }
-        return (alb + min(0.25 * a2 / (V * t * t), 200.0) * F) * nl;
-        #endif
-        }
+        /* The highlight of Unity's own Lit. The half way direction h is never made: h = (v + l) / |v + l|, so n.h, l.h and |v + l| all follow from n.l, n.v and l.v. */
+        S3H3 brdf(vec3 n, vec3 v, vec3 l, S3H3 alb, S3H3 f0, float a2, float k, float nv) { float nl = dot(n, l); if (nl <= 0.0) return vec3(0.0); float hh = max(2.0 + 2.0 * dot(l, v), 1e-4), i = nl + nv;
+        if (S3ANISO) { vec3 h = (v + l) * inversesqrt(hh); float a = sqrt(a2), nh = dot(n, h), at = max(a * (1.0 + uCoat.z), 1e-3), ab = max(a * (1.0 - uCoat.z), 1e-3), th = dot(gT, h) / at, bh = dot(gB, h) / ab, q = th * th + bh * bh + nh * nh, V = (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k); return (alb + min(0.25 / (V * at * ab * q * q), 200.0) * f0) * nl; }
+        float t = min(i * i / hh, 1.0) * (a2 - 1.0) + 1.00001; return (alb + min(a2 / (t * t * max(0.1, 0.25 * hh) * (k * 8.0 + 2.0)), 100.0) * f0) * nl; }
         S3H3 light(vec3 n, vec3 v, vec3 l, S3H3 alb, S3H3 f0, float a2, float k, float nv) { S3H3 c = brdf(n, v, l, alb, f0, a2, k, nv); if (S3SSS) { S3H w = dot(n, l), wrap = max((w + uCoat.w) / ((1.0 + uCoat.w) * (1.0 + uCoat.w)), 0.0) - max(w, 0.0), thru = pow(clamp(dot(v, -normalize(l + n * 0.3)), 0.0, 1.0), 4.0) * uCoat.w; c += alb * uSss.rgb * (max(wrap, 0.0) + thru); } if (S3COAT) { float nl = max(dot(gN, l), 0.0); vec3 h = normalize(v + l); float nh = clamp(dot(gN, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.05, 1.0), r = clamp(1.0 - uCoat.y, 0.045, 1.0), q = r * r * r * r, t = nh * nh * (q - 1.0) + 1.0, u = 1.0 - lh, u2 = u * u, F = (0.04 + 0.96 * u2 * u2 * u) * uCoat.x; c = c * (1.0 - F) + min(q / (PI * t * t) * 0.25 / (lh * lh), 64.0) * F * PI * nl; } return c; }
         S3H3 baked(vec3 g0, vec3 g) { S3H3 n = g0; if (uGi == 3) return max(uSh[0].rgb * 0.282095 + 0.488603 * (uSh[1].rgb * n.y + uSh[2].rgb * n.z + uSh[3].rgb * n.x) + 1.092548 * (uSh[4].rgb * n.x * n.y + uSh[5].rgb * n.y * n.z + uSh[7].rgb * n.x * n.z) + uSh[6].rgb * 0.315392 * (3.0 * n.z * n.z - 1.0) + uSh[8].rgb * 0.546274 * (n.x * n.x - n.y * n.y), vec3(0.0)); if (uGi == 1) return texture(uLm, vLm).rgb; S3H3 c = texture(uLm, vec2(vLm.x, vLm.y * 0.5)).rgb, d = texture(uLm, vec2(vLm.x, vLm.y * 0.5 + 0.5)).rgb - 0.5; return c * max(dot(n, d) + 0.5, 0.0) / max(dot(g, d) + 0.5, 0.05); }
         vec3 cookie(int i) { for (int k = 0; k < uCkN; k++) if (int(uCkI[k]) == i) { vec4 p = uCkM[k] * vec4(vPos, 1.0); vec2 u = i < 0 ? fract(p.xy) : p.xy / p.w * 0.5 + 0.5; if (i >= 0 && (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0)) return vec3(0.0); return textureLod(uCk, (clamp(u, 0.004, 0.996) + vec2(k & 1, k >> 1)) * 0.5, 0.0).rgb; } return vec3(1.0); }
@@ -98,7 +101,13 @@ public static partial class RenderPipeline {
           vec3 n = gn; if (s.bumped) n = normalize(vTan * s.normal.x + vBit * s.normal.y + gn * s.normal.z + vec3(1e-6));
           float nv = clamp(dot(n, v), 1e-3, 1.0), rough = clamp(1.0 - s.smoothness, 0.045, 1.0), a = max(rough * rough, 0.002), a2 = a * a, k = a * 0.5; S3H metal = s.metallic; S3H3 f0 = mix(vec3(0.04), s.albedo, metal), alb = s.albedo * (1.0 - metal);
           if (S3ANISO) { gT = normalize(vTan + vec3(1e-6)); gB = normalize(vBit + vec3(1e-6)); } gN = gn; S3H3 r = vec3(0.0); if (S3SUN && (uFlags & 128) == 0) { r = min(light(n, v, uSunDir.xyz, alb, f0, a2, k, nv) * uSunCol.rgb, vec3(30000.0)); if ((uFlags & 16) != 0 && (S3SSS || S3COAT || dot(n, uSunDir.xyz) > 0.0)) r *= shadow(gn); if (uCkN > 0) r *= cookie(-1); }
-          for (int j = 0; j < uLightCount; j++) { int i = j < 4 ? uLIa[j] : uLIb[j - 4]; vec4 LP = LT(i, 0); vec3 d = LP.xyz - vPos; float q = dot(d, d), w = q * LP.w; if (w >= 1.0 || dot(n, d) <= 0.0 && !S3SSS && !S3COAT) continue; vec4 LC = LT(i, 1), LD = LT(i, 2); float at = clamp(1.0 - w * w, 0.0, 1.0); at = at * at / max(q, 0.01); vec3 l = d * inversesqrt(max(q, 1e-6)); float sp = clamp(dot(LD.xyz, -l) * LC.w + LD.w, 0.0, 1.0); at *= sp * sp; if (at <= 0.0) continue; S3H3 c = min(light(n, v, l, alb, f0, a2, k, nv) * LC.rgb * at, vec3(30000.0)); if ((uFlags & 16) != 0) c *= local(i, gn, d); if (uCkN > 0) c *= cookie(i); r += c; }
+          for (int j = 0; j < uLightCount; j++) { int i = j < 4 ? uLIa[j] : uLIb[j - 4]; vec4 LP = S3LP(j, i, 0); vec3 d = LP.xyz - vPos; float q = dot(d, d), w = q * LP.w; if (w >= 1.0 || dot(n, d) <= 0.0 && !S3SSS && !S3COAT) continue; vec4 LC = S3LP(j, i, 1), LD = S3LP(j, i, 2); vec3 l = d * inversesqrt(max(q, 1e-6)); S3H far = 1.0 - w * w, sp = clamp(LD.w - dot(LD.xyz, l) * LC.w, 0.0, 1.0); far *= sp; float at = far * far / max(q, 0.01);
+        #ifdef SIMPLE
+            S3H3 c = min(alb * LC.rgb * (at * max(dot(n, l), 0.0)), vec3(30000.0));
+        #else
+            S3H3 c = min(light(n, v, l, alb, f0, a2, k, nv) * LC.rgb * at, vec3(30000.0));
+        #endif
+            if ((uFlags & 16) != 0) c *= local(i, gn, d); if (uCkN > 0) c *= cookie(i); r += c; }
           S3H occ = s.occlusion; S3H3 irr; S3H ny = n.y; if (uGi != 0 && (uEnvF & 4) != 0) irr = baked(n, gn); else if (uAmbOwn != 0) { S3H3 mid = uAmbE, end = ny > 0.0 ? uAmbS : uAmbG; irr = mix(mid, end, abs(ny)) * uAmbient; } else if ((uEnvF & 1) != 0) irr = texture(uIrr, n).rgb * uAmbient; else irr = mix(mix(uGround, uHorizon, 0.5), mix(uHorizon, uSky, 0.6), n.y * 0.5 + 0.5) * uAmbient * 0.8; S3H dim = 1.0; if (uGi != 0 && (uEnvF & 4) == 0) { S3H was = dot(irr, vec3(0.333)); irr = baked(n, gn); dim = clamp(dot(irr, vec3(0.5)) / max(was, 1e-3), 0.0, 1.0); }
           vec3 rd = reflect(-v, n); S3H3 spec; if ((uEnvF & 2) != 0) spec = mirrored(rd, rough * 5.0); else spec = mix(sky(rd), irr, rough) * uAmbient; if ((uEnvF & 4) == 0) spec *= dim; S3H4 e = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); S3H b = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; S3H2 ab = vec2(-1.04, 1.04) * b + e.zw;
           if (uShow > 0 && uShow < 4) { oCol = vec4(tone(uShow == 1 ? s.albedo + em : uShow == 2 ? n * 0.5 + 0.5 : uGi != 0 ? irr : vec3(0.02)), al); return; } r += (alb * irr + spec * (f0 * ab.x + ab.y)) * occ; if (S3COAT) { float cv = clamp(dot(gn, v), 1e-3, 1.0), u = 1.0 - cv, u2 = u * u, F = (0.04 + 0.96 * u2 * u2 * u) * uCoat.x; vec3 cd = reflect(-v, gn); r = r * (1.0 - F) + ((uEnvF & 2) != 0 ? mirrored(cd, (1.0 - uCoat.y) * 5.0) : sky(cd) * uAmbient) * F * occ; } r += em; if (uSsr > 0 && uMode < 2) al = clamp((dot(f0, vec3(0.333)) * ab.x + ab.y) * 4.0, 0.0, 1.0) * smoothstep(0.35, 0.75, s.smoothness); oCol = vec4(tone(fog(r, dd * di)), al); }

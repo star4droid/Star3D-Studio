@@ -514,7 +514,7 @@ public static partial class RenderPipeline {
     /// For shaders of Unity the flags come from their passes, and the extra coats of an ordinary material mean nothing.
     static Variants.Key KeyOf(in Item it, int flags, int mode, bool lab) { var mat = it.mat; var k = new Variants.Key { flags = flags, mode = mode }; k.mist = fogMode; k.tone = exposure >= 0; k.still = it.bone < 0; if ((k.flags & 4) != 0 && !lab) { k.fade = it.fade != 0; k.ssr = ssr; return k; }
         if (it.probe is null) k.env = envFlags; else { k.env = envFlags & 1 | 2 | (it.probe.boxProjection ? 4 : 0); if (it.pw > 0) { k.two = true; if (it.probe2 is not null) k.env |= 8 | (it.probe2.boxProjection ? 16 : 0); else if (envCube != 0) k.env |= 8; } }
-        k.gi = it.lm is not null ? it.lm.height > it.ls ? 2 : 1 : it.sh is not null ? 3 : 0; if ((it.lkey & -1152921504606846977L) == 0 && !special) k.lamps = Math.Min(8, chosen.Count); else for (int j = 0; j < 8; j++) if ((it.lkey >> j * 6 & 0x3F) != 0) k.lamps++; k.lamps = Math.Min(k.lamps, 2);
+        k.gi = it.lm is not null ? it.lm.height > it.ls ? 2 : 1 : it.sh is not null ? 3 : 0; if ((it.lkey & -1152921504606846977L) == 0 && !special) k.lamps = Math.Min(8, chosen.Count); else for (int j = 0; j < 8; j++) if ((it.lkey >> j * 6 & 0x3F) != 0) k.lamps++; k.lamps = k.lamps == 3 ? 4 : Math.Min(k.lamps, 5);
         bool lit = (k.flags & 16) != 0; k.sun = sunOn && (k.flags & 128) == 0; if (k.sun && lit) { k.cascades = cascades; k.soft = cascades > 0 && sunSoft; } k.lampShadow = lit && k.lamps > 0 && lampShadows; if (!lab) { k.coat = mat.clearCoat > 0; k.aniso = mat.anisotropy != 0; k.sss = mat.subsurface > 0; } k.fade = it.fade != 0; k.own = ownAmbient; k.ssr = ssr; k.simple = ShaderProgram.simple; return k; }
     /// The short program for this thing, or the whole one when it can't be made.
     static ShaderProgram Short(ShaderProgram p, in Item it) => answers ? Short(p, KeyOf(in it)) : p;
@@ -2532,6 +2532,7 @@ public static partial class RenderPipeline {
         lamps_.Put(64, 5, MemoryMarshal.AsBytes((Span<Vector4>)table));
     }
 
+    static readonly Vector4[][] fewLamps = [[], new Vector4[3], new Vector4[6], new Vector4[9], new Vector4[12]];
     private static void UseLights(long key)
     {
         if (key == lightsOn)
@@ -2559,7 +2560,7 @@ public static partial class RenderPipeline {
                 }
             }
         }
-        GL.Set(cur["uLightCount"], i);
+        GL.Set(cur["uLightCount"], i); if (i is > 0 and < 5 && cur["uLp"] is >= 0 and var place) { var few = fewLamps[i == 3 ? 4 : i]; for (int j = 0; j < i; j++) for (int r = 0; r < 3; r++) few[j * 3 + r] = table[r * 64 + span[j]]; GL.Set(place, few); }
         GL.SetI(cur["uLIa"], span[0], span[1], span[2], span[3]);
         GL.SetI(cur["uLIb"], span[4], span[5], span[6], span[7]);
     }
@@ -2567,11 +2568,9 @@ public static partial class RenderPipeline {
     private static void LightSets(Light sun)
     {
         bool flag = (object)sun != null && ((int)sun.cullingMask != -1 || sun.renderingLayerMask != uint.MaxValue);
-        special = chosen.Count > 8;
-        foreach (Light item in chosen)
-        {
-            special |= (int)item.cullingMask != -1 || item.renderingLayerMask != uint.MaxValue;
-        }
+        // Every thing gets only the lamps that reach it: the chip then has nothing to ask about the others for every dot.
+        special = chosen.Count > 0; Span<Vector3> where = stackalloc Vector3[chosen.Count]; Span<float> reach = stackalloc float[chosen.Count], strong = stackalloc float[chosen.Count];
+        for (int i = 0; i < chosen.Count; i++) { var l = chosen[i]; where[i] = l.transform.position; reach[i] = l.range * l.range; strong[i] = l.intensity * l.color.maxColorComponent; }
         if (!special && !flag)
         {
             return;
@@ -2598,13 +2597,13 @@ public static partial class RenderPipeline {
                     {
                         continue;
                     }
-                    Vector3 position = light.transform.position;
+                    Vector3 position = where[j];
                     float sqrMagnitude = (reference.b.ClosestPoint(position) - position).sqrMagnitude;
-                    if (sqrMagnitude > light.range * light.range)
+                    if (sqrMagnitude > reach[j])
                     {
                         continue;
                     }
-                    float num5 = light.intensity * light.color.maxColorComponent / (1f + sqrMagnitude);
+                    float num5 = strong[j] / (1f + sqrMagnitude);
                     if (num4 < 8)
                     {
                         span[num4++] = (num5, j);
