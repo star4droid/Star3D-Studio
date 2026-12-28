@@ -4202,7 +4202,7 @@ public static partial class EditorApplication
         update = null;
         delayCall = null;
         playModeStateChanged = null;
-        hierarchyChanged = (projectChanged = (quitting = null)); ForgetMore(); SceneManagement.EditorSceneManager.Forget(); Compilation.CompilationPipeline.Forget(); Tools.Forget();
+        hierarchyChanged = (projectChanged = (quitting = null)); ForgetMore(); SceneManagement.EditorSceneManager.Forget(); Search.SearchService.Forget(); Compilation.CompilationPipeline.Forget(); Tools.Forget();
         Selection.Forget();
         Undo.Forget();
         SceneView.Forget();
