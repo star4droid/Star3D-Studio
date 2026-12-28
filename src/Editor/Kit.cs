@@ -72,6 +72,12 @@ sealed class Btn : Border {
     protected override void OnPointerMoved(PointerEventArgs e) { base.OnPointerMoved(e); if (held) e.PreventGestureRecognition(); if (down && Math.Abs(e.GetPosition(this).X - at.X) + Math.Abs(e.GetPosition(this).Y - at.Y) > 14) Cancel(); } void Cancel() { down = false; t?.Stop(); Paint(); } protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); Cancel(); }
     protected override void OnPointerReleased(PointerReleasedEventArgs e) { base.OnPointerReleased(e); bool go = down && !held && new Rect(Bounds.Size).Contains(e.GetPosition(this)); Cancel(); if (go) { e.Handled = true; Clicked?.Invoke(); } } protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (!off && e.Key is Key.Enter or Key.Space) { e.Handled = true; Clicked?.Invoke(); } } public void Click() { if (!off) Clicked?.Invoke(); } }
 /// Tools in a line. What doesn't fit goes into a menu that really opens; pinned ones always stay.
+/// Buttons at the end of a sheet: beside each other at the end side, and in full rows when they do not fit.
+sealed class ButtonRows : Panel {
+    const double Gap = 8; List<List<Control>> Rows(double w) { var all = new List<List<Control>>(); double x = 0; foreach (var c in Children) { double d = c.DesiredSize.Width; if (all.Count == 0 || x + d > w + .5) { all.Add(new()); x = 0; } all[^1].Add(c); x += d + Gap; } return all; }
+    protected override Size MeasureOverride(Size a) { foreach (var c in Children) c.Measure(a); var r = Rows(a.Width); double wide = r.Count == 0 ? 0 : r.Max(l => l.Sum(c => c.DesiredSize.Width) + Gap * (l.Count - 1)); return new(Math.Min(a.Width, wide), r.Sum(l => l.Max(c => c.DesiredSize.Height)) + Gap * Math.Max(0, r.Count - 1)); }
+    protected override Size ArrangeOverride(Size a) { var r = Rows(a.Width); double y = 0; foreach (var l in r) { double h = l.Max(c => c.DesiredSize.Height), used = l.Sum(c => c.DesiredSize.Width) + Gap * (l.Count - 1), more = r.Count > 1 ? Math.Max(0, a.Width - used) / l.Count : 0, x = r.Count > 1 ? 0 : Math.Max(0, a.Width - used); foreach (var c in l) { double w = c.DesiredSize.Width + more; c.Arrange(new(x, y, w, h)); x += w + Gap; } y += h + Gap; } return a; }
+}
 sealed class Bar : Panel {
     readonly List<Control> items = new(); readonly HashSet<Control> pinned = new(); readonly Btn more; int shown; readonly HashSet<Control> visible = new(); public bool Vertical, MarkHidden; public Bar(params Control[] c) { more = new Btn("ellipsis", null, () => Ui.Menu(more, items.Where(i => !visible.Contains(i) && i is Btn).Cast<Btn>().Select(b => new MenuItem2(b.Command, b.Click, null, b.Selected, b.Off)).ToArray()), tip: L.T("More")); foreach (var x in c) if (x != null) Add(x); Children.Add(more); }
     /// The width it needs to show everything.
@@ -237,12 +243,9 @@ static class Ui {
     g.Children.Add(body);
     if (buttons != null && buttons.Length > 0)
     {
-        WrapPanel wrapPanel = new WrapPanel
+        ButtonRows wrapPanel = new ButtonRows
         {
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(10.0, 8.0),
-            ItemSpacing = 8.0,
-            LineSpacing = 8.0
+            Margin = new Thickness(10.0, 8.0)
         };
         foreach (Btn item in buttons)
         {
@@ -284,7 +287,7 @@ static class Ui {
         tt.MaxLines = (flag ? 2 : 0);
         tt.TextTrimming = (flag ? TextTrimming.CharacterEllipsis : TextTrimming.None);
         tt.Margin = new Thickness(0.0, 8.0);
-        WrapPanel bw = g.Children.OfType<WrapPanel>().FirstOrDefault();
+        ButtonRows bw = g.Children.OfType<ButtonRows>().FirstOrDefault();
         if (bw != null)
         {
             bool flag2 = area.Height < 480.0 && area.Width >= 440.0;
