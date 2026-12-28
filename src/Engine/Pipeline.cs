@@ -49,7 +49,7 @@ public static partial class Gizmos {
             {
                 continue;
             }
-            int[] triangles = m.GetTriangles(i);
+            int[] triangles = m.RawTriangles(i);
             for (int j = 0; j + 2 < triangles.Length; j += 3)
             {
                 for (int k = 0; k < 3; k++)

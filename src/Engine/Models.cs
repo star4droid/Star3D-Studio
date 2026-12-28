@@ -999,7 +999,7 @@ public sealed class ModelAsset : PrefabAsset {
         };
         for (int j = 0; j < m.subMeshCount; j++)
         {
-            geo2.parts.Add((j, m.GetTriangles(j)));
+            geo2.parts.Add((j, m.RawTriangles(j)));
         }
         List<(int, int[])> list = geo2.parts;
         int num5 = list.Sum(((int mat, int[] tri) p) => p.tri.Length);

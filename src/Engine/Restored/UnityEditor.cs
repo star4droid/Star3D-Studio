@@ -3933,7 +3933,7 @@ public sealed class SceneView : EditorWindow
 
     public static System.Collections.ArrayList sceneViews => new System.Collections.ArrayList { lastActiveSceneView };
 
-    public static bool Wanted => duringSceneGui != null || beforeSceneGui != null;
+    public static bool Wanted => duringSceneGui != null || beforeSceneGui != null || EditorTools.ToolManager.Active != null;
 
     /// What the scene view looks at.
     public Vector3 pivot { get => EditorHost.eye?.Invoke().pivot ?? default; set => Put(value, rotation, size); }
@@ -4004,6 +4004,7 @@ public sealed class SceneView : EditorWindow
         {
             beforeSceneGui?.Invoke(lastActiveSceneView);
             duringSceneGui?.Invoke(lastActiveSceneView);
+            EditorTools.ToolManager.Draw();
         }
         catch (Exception e) when (e is Waiting or ExitGUIException)
         {
@@ -4019,6 +4020,7 @@ public sealed class SceneView : EditorWindow
 
     public static void Forget()
     {
+        EditorTools.ToolManager.Forget(); MaterialPropertyDrawer.Forget();
         beforeSceneGui = null;
         duringSceneGui = null;
     }
@@ -4497,6 +4499,8 @@ public static partial class EditorHost
 
     public static Action undo;
 
+    public static Action<Star3D.Object> watch;
+
     public static Action redo;
 
     public static Action refresh;
@@ -4748,17 +4752,17 @@ public static partial class Undo
 
     public static void RecordObject(Star3D.Object o, string n)
     {
-        name = n;
+        name = n; EditorHost.watch?.Invoke(o);
     }
 
     public static void RecordObjects(Star3D.Object[] o, string n)
     {
-        name = n;
+        name = n; foreach (var x in o) EditorHost.watch?.Invoke(x);
     }
 
     public static void RegisterCompleteObjectUndo(Star3D.Object o, string n)
     {
-        name = n;
+        name = n; EditorHost.watch?.Invoke(o);
     }
 
     public static void RegisterCreatedObjectUndo(Star3D.Object o, string n)

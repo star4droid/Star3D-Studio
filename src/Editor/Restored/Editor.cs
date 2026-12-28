@@ -2763,6 +2763,9 @@ internal static class Scripted
         }
     }
 
+    /// An inspector of this kind for one object, kept as long as the object is looked at.
+    public static UnityEditor.Editor Make(Object o, Type t) { if (editors.TryGetValue(o.GetInstanceID(), out var e) && ReferenceEquals(e.target, o) && t.IsInstanceOfType(e)) return e; return editors[o.GetInstanceID()] = UnityEditor.Editor.CreateEditor(o, t); }
+
     public static UnityEditor.Editor For(Object[] o)
     {
         if (Types.Every.Length != 0)

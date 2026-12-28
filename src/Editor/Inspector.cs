@@ -1089,7 +1089,7 @@ sealed partial class InspectorPanel : UserControl {
     public void Drop() => live.Clear();
     public void Refresh() { foreach (var a in live.ToArray()) a(); }
     /// Rows for the chosen fields of any settings object.
-    static readonly HashSet<string> openSubs = new();
+    static Asset unsaved; static readonly HashSet<string> openSubs = new();
     public Control Rows(object o, Action changed, Func<string, bool> pick = null) { var s = new StackPanel(); int shape = 0; void Fill() { s.Children.Clear(); shape = Shape(o); foreach (var f in Field.Of(o.GetType())) if (!f.Hidden && (pick == null || pick(f.Name)) && f.Attributes.OfType<ShowIfAttribute>().All(a => a.Holds(o))) s.Children.Add(Make(Label(f.Name), new Slot(() => [f.Read(o)], (v, _) => f.Write(o, v), f.Type, f, "") { Saved = () => { changed?.Invoke(); if (Shape(o) != shape) Dispatcher.UIThread.Post(Fill); } })); } Fill(); return s; } public Control Value(string label, Type t, Func<object> get, Action<object> set, Action saved = null) => Make(label, new Slot(() => [get()], (v, _) => set(v), t, null, "") { Saved = saved });
     sealed class Slot(Func<IEnumerable<object>> all, Action<object, bool> set, Type type, Field f, string undo) { public Type Type => type; public Field F => f; public object Get => all().First(); public bool Mixed { get { var l = all().ToArray(); return l.Length > 1 && l.Skip(1).Any(x => !Equals(x, l[0])); } } public Action Saved; public void Raw(object v) => set(v, false); public void Set(object v) { EditorState.Begin(undo); try { set(v, false); } finally { EditorState.End(); Saved?.Invoke(); } } public void Begin() => EditorState.Begin(undo); public void End() { EditorState.End(); Saved?.Invoke(); } public Slot Part(Func<object, object> get, Func<object, object, object> put, Type t) { var me = this; return new Slot(() => all().Select(get), (v, w) => { set(put(me.Get, v), w); }, t, f, undo) { Saved = Saved }; } 
     public (float lo, float hi)? Span;
@@ -2287,6 +2287,7 @@ sealed partial class InspectorPanel : UserControl {
                     }
                     else if ((selectedAsset is Material || selectedAsset is ScriptableObject || selectedAsset is RenderTexture || selectedAsset is PhysicsMaterial || selectedAsset is PhysicsMaterial2D || selectedAsset is AvatarMask || selectedAsset is AnimatorOverrideController) ? true : false)
                     {
+                        if (OwnPage(selectedAsset) is { } page) p.Children.Add(page); else
                         Fill(selectedAsset);
                     }
                     else
@@ -2406,11 +2407,13 @@ sealed partial class InspectorPanel : UserControl {
     {
         (new object[1])[0] = asset;
         StackPanel stackPanel = new StackPanel();
-        Field[] array = Field.Of(asset.GetType());
+        Field[] array = Field.Of(asset.GetType()); int shape = Shape(asset);
         foreach (Field f in array)
         {
-            if (!f.Hidden && (only == null || only(f.Name)))
+            if (!f.Hidden && (only == null || only(f.Name)) && f.Attributes.OfType<ShowIfAttribute>().All(a => a.Holds(asset)))
             {
+                foreach (var h in f.Attributes.OfType<HeaderAttribute>()) stackPanel.Children.Add(new TextBlock { Text = L.T(h.header), FontWeight = FontWeight.SemiBold, FontSize = S.Pt(14), LineHeight = S.Pt(14) * 1.65, Foreground = C.Text, Margin = new(12, 10, 12, 2), TextWrapping = TextWrapping.Wrap });
+                if (f.Get<SpaceAttribute>() is { } sp) stackPanel.Children.Add(new Border { Height = sp.height });
                 Slot slot = new Slot(() => new object[1] { f.Read(asset) }, (object o, bool _) =>
                 {
                     f.Write(asset, o);
@@ -2423,6 +2426,7 @@ sealed partial class InspectorPanel : UserControl {
                         {
                             Project.Current.SaveAsset(asset);
                         }
+                        if (Shape(asset) != shape) Dispatcher.UIThread.Post(Build);
                     }
                 };
                 Slot v = new Slot(() => new object[1] { f.Read(asset) }, (object o, bool _) =>

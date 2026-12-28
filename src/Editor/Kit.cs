@@ -1850,6 +1850,7 @@ static class L { public static string Lang { get; private set; } = "en"; public 
     ["Sprites are put into atlases as upright rectangles"] = "توضع السبرايتات في الأطلس كمستطيلات قائمة",
     ["Shared settings"] = "إعدادات مشتركة",
     ["Keep these in a file"] = "احفظها في ملف",
+    ["Tools of scripts"] = "أدوات السكربتات",
     ["Tap the state the arrow should lead to"] = "اضغط على الحالة التي يصل إليها السهم",
     ["The bone that carries the whole model along. Its movement becomes root motion."] = "العظم الذي يحمل النموذج كله. حركته تصبح Root Motion.",
     ["The first arrow whose conditions hold is taken; otherwise the default state starts."] = "يؤخذ أول سهم تتحقق شروطه، وإلا تبدأ الحالة الافتراضية.",

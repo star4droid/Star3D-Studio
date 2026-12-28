@@ -2,7 +2,7 @@ using System.Globalization;
 namespace Star3D;
 
 [Serializable] public sealed class ShaderProperty { public string name = "_Value", display = ""; public ShaderPropertyType type = ShaderPropertyType.Float; public Vector4 value; public Vector2 range = new(0, 1); public string picture = "white"; public bool hidden; /// The kind of picture when it is not a flat one, how the inspector shows a number, and the title above it.
-    public string shape = "", look = "", title = ""; public bool hdr, noScale; public ShaderProperty Clone() => (ShaderProperty)MemberwiseClone(); }
+    public string shape = "", look = "", title = ""; public bool hdr, noScale; [HideInInspector] public string[] marks; public ShaderProperty Clone() => (ShaderProperty)MemberwiseClone(); }
 /// A row of numbers that a script fills: uniform vec4 _Points[16]
 [Serializable] public sealed class ShaderArray { public string name = "", type = "float"; public int count = 1; internal int Size => type switch { "float" => 1, "vec4" => 4, _ => 16 }; }
 /// The value a material gives one property of its own shader.
