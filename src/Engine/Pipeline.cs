@@ -226,7 +226,8 @@ public static partial class RenderPipeline {
     public struct View { public Matrix4x4 view, proj; public Vector3 eye, forward; public float near, far; public bool ortho; public int mask; public CameraClearFlags clear; public Color back; public bool still_, capture, noPost, smooth, noFog; /// 1 plain colours, 2 normals, 3 baked light, 4 wires on top, 5 only wires.
         public int show; public Camera cam; /// Draws only these, lit by one light from this direction, when set.
         public IReadOnlyList<Renderer> only; public Vector3 lightFrom; 
-    public Matrix4x4 still;
+    /// Draws also what is switched off.
+    public bool even; public Matrix4x4 still;
 
     public Vector2 shift;
 
@@ -1660,7 +1661,7 @@ public static partial class RenderPipeline {
         }
         foreach (Renderer item2 in v.only ?? Renderer.all)
         {
-            if (item2.destroyed || !item2.enabled || item2.tooFar || item2.forceRenderingOff || (v.only != null && !Shown(item2.gameObject)) || (v.mask & (1 << item2.gameObject.layer)) == 0 || item2.gameObject.editorHidden)
+            if (item2.destroyed || !item2.enabled || item2.tooFar || item2.forceRenderingOff || (v.only != null && !v.even && !Shown(item2.gameObject)) || (v.mask & (1 << item2.gameObject.layer)) == 0 || item2.gameObject.editorHidden)
             {
                 continue;
             }
