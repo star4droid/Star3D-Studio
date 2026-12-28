@@ -1333,7 +1333,7 @@ internal sealed class AvatarPanel : UserControl, IShaper, ISceneTool
         if (av.isHuman && tab == 1)
         {
             HumanRig rig = av.Rig();
-            rig.Pose((int r) => (r != 0) ? Limited(rig.bones[r]) : Quaternion.identity, rig_Hips(rig), move: true);
+            rig.Pose((int r) => (r != 0) ? av.Axes.From(r, look) : Quaternion.identity, rig_Hips(rig), move: true);
             for (int num = 0; num < av.bones.Count; num++)
             {
                 if (at.TryGetValue(av.bones[num].path, out var value))
@@ -1374,19 +1374,6 @@ internal sealed class AvatarPanel : UserControl, IShaper, ISceneTool
         r.Solve();
         r.Normalise();
         return r.hips;
-    }
-
-    private Quaternion Limited(string b)
-    {
-        HumanBodyBones b2 = Enum.Parse<HumanBodyBones>(b);
-        return av.FromBody(HumanTrait.Change(b2, Quaternion.identity, (int i, float _) =>
-        {
-            (float lo, float hi) tuple = Range(i);
-            float item = tuple.lo;
-            float item2 = tuple.hi;
-            float num = look[i];
-            return (!(num >= 0f)) ? (num * (0f - item)) : (num * item2);
-        }));
     }
 
     private (float lo, float hi) Range(int i)

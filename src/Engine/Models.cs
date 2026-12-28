@@ -892,7 +892,7 @@ public sealed class ModelAsset : PrefabAsset {
         }
         if (st.rig == ModelRig.Humanoid)
         {
-            avatar.MakeHuman(root.transform, (st.human.Count > 0) ? st.human.ToDictionary((BonePick b) => b.human, (BonePick b) => b.bone) : null, st.humanSettings);
+            avatar.MakeHuman(root.transform, (st.human.Count > 0) ? st.human.GroupBy((BonePick b) => b.human).ToDictionary(g => g.Key, g => avatar.Whole(g.Last().bone)) : null, avatar.Whole(st.humanSettings));
             if (!avatar.isHuman)
             {
                 problem = avatar.problem;

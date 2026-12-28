@@ -552,6 +552,8 @@ public sealed class HumanSettings
 
     internal bool Plain => limits.Count == 0;
 
+    internal HumanSettings With(List<PosePick> p) { var h = (HumanSettings)MemberwiseClone(); h.pose = p; return h; }
+
     public MuscleLimit Limit(string n)
     {
         return limits.Find((MuscleLimit l) => l.name == n);
@@ -3189,20 +3191,7 @@ public sealed partial class HumanPoseHandler : IDisposable
         {
             muscles = new float[HumanTrait.MuscleCount];
         }
-        humanPose.bodyPosition = rig.hips;
-        humanPose.bodyRotation = rig.norm[0];
-        Span<float> deg = stackalloc float[3];
-        for (int i = 0; i < rig.bones.Length; i++)
-        {
-            HumanBodyBones b = Enum.Parse<HumanBodyBones>(rig.bones[i]);
-            int[] array = HumanTrait.Of(b);
-            HumanTrait.Angles(b, av.ToBody(rig.norm[i]), deg);
-            for (int j = 0; j < array.Length; j++)
-            {
-                HumanTrait.Muscle muscle = HumanTrait.all[array[j]];
-                humanPose.muscles[array[j]] = ((deg[j] >= 0f) ? (deg[j] / muscle.max) : (deg[j] / (0f - muscle.min)));
-            }
-        }
+        (humanPose.bodyPosition, humanPose.bodyRotation) = rig.Muscles(muscles);
     }
 
     public void SetHumanPose(ref HumanPose humanPose)
@@ -3214,7 +3203,7 @@ public sealed partial class HumanPoseHandler : IDisposable
         {
             br = Quaternion.identity;
         }
-        rig.Pose((int r) => (r != 0) ? av.FromMuscles(rig.bones[r], m) : br, humanPose.bodyPosition, move: true, upper: false);
+        rig.Flex(m, humanPose.bodyPosition, br);
         for (int num = 0; num < t.Length; num++)
         {
             if (t[num] != null)
@@ -7004,21 +6993,35 @@ public static class HumanTrait
 
     public static int MuscleFromBone(int i, int dofIndex)
     {
-        if (!of.TryGetValue((HumanBodyBones)i, out var value))
+        return dofIndex is >= 0 and < 3 ? Dofs((HumanBodyBones)i)[dofIndex] : -1;
+    }
+
+    /// The muscles that turn a bone around its three axes: x is the twist along the bone. -1 where it has none.
+    internal static int[] Dofs(HumanBodyBones b)
+    {
+        int[] r = { -1, -1, -1 };
+        foreach (int i in Of(b))
         {
-            return -1;
+            string n = all[i].name;
+            bool foot = n.Contains("Foot");
+            r[(!foot && (n.Contains("Twist") || n.Contains("Turn"))) ? 0 : (foot && n.Contains("Twist") || n.EndsWith("Spread") || n.EndsWith("In-Out") || n.EndsWith("Left-Right") || n.EndsWith("Arm Front-Back") || n.EndsWith("Shoulder Front-Back")) ? 1 : 2] = i;
         }
-        int num = ((dofIndex != 0) ? dofIndex : 0);
-        int[] array = value;
-        foreach (int num2 in array)
-        {
-            Vector3 axis = all[num2].axis;
-            if (((!(MathF.Abs(axis.x) > 0.5f)) ? ((MathF.Abs(axis.y) > 0.5f) ? 1 : 2) : 0) == num)
-            {
-                return num2;
-            }
-        }
-        return -1;
+        return r;
+    }
+
+    private static Dictionary<string, int> byCurve;
+
+    /// The muscle that a curve of a clip moves. Fingers have a name of their own there: "LeftHand.Index.1 Stretched".
+    internal static int Curve(string n)
+    {
+        byCurve ??= all.Select((Muscle m, int i) => (m, i)).ToDictionary(x => CurveName(x.i), x => x.i);
+        return byCurve.GetValueOrDefault(n, -1);
+    }
+
+    internal static string CurveName(int i)
+    {
+        string[] w = all[i].name.Split(' ', 3);
+        return w.Length == 3 && w[1] is "Thumb" or "Index" or "Middle" or "Ring" or "Little" ? w[0] + "Hand." + w[1] + "." + w[2] : all[i].name;
     }
 
     internal static int[] Of(HumanBodyBones b)
@@ -7063,60 +7066,6 @@ public static class HumanTrait
         return Quaternion.identity;
     }
 
-    internal static void Angles(HumanBodyBones b, Quaternion q, Span<float> deg)
-    {
-        int[] array = Of(b);
-        Vector3 vector = default;
-        int[] array2 = array;
-        foreach (int num in array2)
-        {
-            if (all[num].twist)
-            {
-                vector = all[num].axis;
-            }
-        }
-        Quaternion q2 = ((vector == default(Vector3)) ? Quaternion.identity : Twist(q, vector));
-        Vector3 vector2 = Vec(Quaternion.Inverse(q2) * q);
-        Vector3 vector3 = Vec(q2);
-        for (int j = 0; j < array.Length; j++)
-        {
-            deg[j] = Vector3.Dot(all[array[j]].twist ? vector3 : vector2, all[array[j]].axis);
-        }
-    }
-
-    internal static Quaternion Change(HumanBodyBones b, Quaternion q, Func<int, float, float> f)
-    {
-        int[] array = Of(b);
-        if (array.Length == 0)
-        {
-            return q;
-        }
-        Vector3 vector = default;
-        int[] array2 = array;
-        foreach (int num in array2)
-        {
-            if (all[num].twist)
-            {
-                vector = all[num].axis;
-            }
-        }
-        Quaternion q2 = ((vector == default(Vector3)) ? Quaternion.identity : Twist(q, vector));
-        Vector3 v = Vec(Quaternion.Inverse(q2) * q);
-        Vector3 v2 = Vec(q2);
-        array2 = array;
-        foreach (int num2 in array2)
-        {
-            Muscle muscle = all[num2];
-            ref Vector3 reference = ref v;
-            if (muscle.twist)
-            {
-                reference = ref v2;
-            }
-            float num3 = Vector3.Dot(reference, muscle.axis);
-            reference += muscle.axis * (f(num2, num3) - num3);
-        }
-        return (Rot(v2) * Rot(v)).normalized;
-    }
 }
 
 public struct LocationInfo

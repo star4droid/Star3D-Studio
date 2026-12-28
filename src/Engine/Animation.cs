@@ -116,12 +116,17 @@ public enum TrackKind { Position, Rotation, Scale, Float }
 public abstract class Motion : Asset { public virtual float averageDuration => 0; public virtual Vector3 averageSpeed => default; public virtual bool isLooping => false; public virtual float averageAngularSpeed => 0; public virtual float apparentSpeed => 0; public virtual bool isHumanMotion => false; public virtual bool legacy { get; set; } }
 public sealed partial class AnimationClip : Motion {
     public List<Track> tracks = new(); public float length; [Show] public float frameRate { get; set; } = 60; public bool loopTime, loopPose, mirror, lockRotation, lockY, lockXZ; public float cycleOffset; public AnimationEvent[] events = []; /// Holds body motion that any humanoid can play: tracks are named by human bone.
-    public bool human; public bool isLooping => loopTime; public bool isHumanMotion => human; public WrapMode wrapMode { get => loopTime ? WrapMode.Loop : WrapMode.Once; set => loopTime = value is WrapMode.Loop or WrapMode.PingPong; } public bool empty => tracks.Count == 0; public Vector3 averageSpeed { get { var t = tracks.Find(x => x.path == "#Root" && x.kind == TrackKind.Position); if (t == null || t.times.Length < 2 || length <= 0) return default; int n = t.values.Length; return new Vector3(t.values[n - 3] - t.values[0], t.values[n - 2] - t.values[1], t.values[n - 1] - t.values[2]) / length; } }
-    public void AddEvent(AnimationEvent evt) => events = events.Append(evt).OrderBy(x => x.time).ToArray(); public void ClearCurves() { tracks.Clear(); length = 0; }
-    public void SetCurve(string relativePath, Type type, string propertyName, AnimationCurve curve) { tracks.RemoveAll(t => t.path == relativePath && t.type == type.Name && t.property == propertyName); if (curve == null || curve.length == 0) return; tracks.Add(new() { path = relativePath, type = type.Name, property = propertyName, kind = TrackKind.Float, times = curve.keys.Select(k => k.time).ToArray(), values = curve.keys.Select(k => k.value).ToArray(), tangents = curve.keys.SelectMany(k => new[] { k.inTangent, k.outTangent }).ToArray() }); length = Mathf.Max(length, curve.keys[^1].time); }
-    public AnimationClip Cut(float a, float b) => new() { name = name, frameRate = frameRate, length = Mathf.Max(0, b - a), tracks = tracks.Select(t => t.Cut(a, b)).ToList(), human = human };
+    public bool human; public bool isLooping => loopTime; public bool isHumanMotion => human; public WrapMode wrapMode { get => loopTime ? WrapMode.Loop : WrapMode.Once; set => loopTime = value is WrapMode.Loop or WrapMode.PingPong; } public bool empty => tracks.Count == 0 && Muscles == null; public Vector3 averageSpeed { get { if (Muscles is { } mu) return lockXZ && lockY || length <= 0 ? default : mu.Way(length, !lockXZ, !lockY); var t = tracks.Find(x => x.path == "#Root" && x.kind == TrackKind.Position); if (t == null || t.times.Length < 2 || length <= 0) return default; int n = t.values.Length; return new Vector3(t.values[n - 3] - t.values[0], t.values[n - 2] - t.values[1], t.values[n - 1] - t.values[2]) / length; } }
+    /// Body movement written in muscles, as clips of Unity hold it.
+    public MuscleCurves muscles; MuscleCurves loose; int looseOf; System.Runtime.CompilerServices.ConditionalWeakTable<Avatar, AnimationClip> bodies; internal BodyMotion body;
+    internal MuscleCurves Muscles { get { if (muscles is { count: > 0 }) return muscles; if (curves.Count == 0) return null; int k = HashCode.Combine(curves.Count, length, curves[^1].curve?.length); if (looseOf == k) return loose; looseOf = k; var l = curves.Where(c => c.curve != null && MuscleCurves.Is(c.name)).Select(c => (c.name, c.curve)).ToList(); bodies = null; return loose = l.Count == 0 ? null : MuscleCurves.Of(l, Mathf.Clamp(frameRate, 30, 60), length); } }
+    /// This clip for one body: muscles become movement of its bones. Another clip stays as it is.
+    internal AnimationClip For(Avatar av) { if (av is not { isHuman: true, Axes: not null } || Muscles is not { } m) return this; bodies ??= new(); if (bodies.TryGetValue(av, out var c)) return c; c = new AnimationClip { name = name, frameRate = frameRate, length = length, loopTime = loopTime, loopPose = loopPose, mirror = mirror, lockRotation = lockRotation, lockY = lockY, lockXZ = lockXZ, cycleOffset = cycleOffset, events = events, human = true, curves = curves.Where(k => !MuscleCurves.Is(k.name)).ToList(), additiveTime = additiveTime }; c.body = m.For(av, length); c.tracks = [.. c.body.tracks, .. tracks]; bodies.AddOrUpdate(av, c); return c; }
+    public void AddEvent(AnimationEvent evt) => events = events.Append(evt).OrderBy(x => x.time).ToArray(); public void ClearCurves() { tracks.Clear(); curves.Clear(); muscles = null; length = 0; }
+    public void SetCurve(string relativePath, Type type, string propertyName, AnimationCurve curve) { if (type == typeof(Animator) && MuscleCurves.Is(propertyName)) { curves.RemoveAll(c => c.name == propertyName); if (curve is { length: > 0 }) { curves.Add(new() { name = propertyName, curve = curve }); human = true; length = Mathf.Max(length, curve.keys[^1].time); } return; } tracks.RemoveAll(t => t.path == relativePath && t.type == type.Name && t.property == propertyName); if (curve == null || curve.length == 0) return; tracks.Add(new() { path = relativePath, type = type.Name, property = propertyName, kind = TrackKind.Float, times = curve.keys.Select(k => k.time).ToArray(), values = curve.keys.Select(k => k.value).ToArray(), tangents = curve.keys.SelectMany(k => new[] { k.inTangent, k.outTangent }).ToArray() }); length = Mathf.Max(length, curve.keys[^1].time); }
+    public AnimationClip Cut(float a, float b) => new() { name = name, frameRate = frameRate, length = Mathf.Max(0, b - a), tracks = tracks.Select(t => t.Cut(a, b)).ToList(), human = human, muscles = Muscles?.Cut(a, b) };
     /// Poses an object the way it is at one moment of this clip.
-    public void SampleAnimation(GameObject go, float time) { var p = new BonePose(go.transform, null); p.Read(); p.Apply(this, time, 1, null, false, false); p.Write(); }
+    public void SampleAnimation(GameObject go, float time) { var av = human ? go.GetComponent<Animator>()?.avatar : null; var p = sampled is { } o && o.root == go.transform && o.avatar == av && !o.Lost && o.t.Length == go.transform.hierarchyCount ? o : sampled = new BonePose(go.transform, av); p.Read(); if (p.body != null) { p.bodyOn = false; } p.Apply(this, time, 1, null, false, false); p.Body(); p.Write(); } static BonePose sampled;
     /// Poses an object for display, giving body motion to its humanoid skeleton.
     /// The place and turn the clip gives the object itself. Zero when it leaves it alone.
     internal (Vector3 p, Quaternion q) RootAt(float t) { Vector3 a = default, e = default; var q = Quaternion.identity; bool euler = false; Span<float> o = stackalloc float[4]; foreach (var k in Round.tracks) { if (k.path != "" || k.times.Length == 0) continue; int h = 0; k.Sample(t, ref h, o); if (k.kind == TrackKind.Position) a = new(o[0], o[1], o[2]); else if (k.kind == TrackKind.Rotation) q = new(o[0], o[1], o[2], o[3]); else if (k.kind == TrackKind.Float && k.type == "Transform") { int i = k.property[^1] - 'x'; if (i is < 0 or > 2) continue; if (k.property.Contains("osition")) a[i] = o[0]; else if (k.property.Contains("uler")) { e[i] = o[0]; euler = true; } } } return (a, euler ? Quaternion.Euler(e) : q); }
@@ -253,6 +258,7 @@ public sealed partial class AnimationClip : Motion {
                 return round;
             }
             roundOf = num;
+            body?.All();
             round = new AnimationClip
             {
                 name = name,
@@ -446,7 +452,7 @@ public sealed partial class AnimationClip : Motion {
         {
             return;
         }
-        float num4 = (human ? av.humanScale : 1f);
+        float num4 = (human ? av.humanLegs : 1f);
         float num5 = s.heightOffset / Mathf.Max(0.0001f, num4);
         float num6 = 0f;
         float num7 = 0f;
@@ -572,10 +578,14 @@ public sealed partial class AnimationClip : Motion {
 public enum HumanBodyBones { Hips, LeftUpperLeg, RightUpperLeg, LeftLowerLeg, RightLowerLeg, LeftFoot, RightFoot, Spine, Chest, Neck, Head, LeftShoulder, RightShoulder, LeftUpperArm, RightUpperArm, LeftLowerArm, RightLowerArm, LeftHand, RightHand, LeftToes, RightToes, LeftEye, RightEye, Jaw, LeftThumbProximal, LeftThumbIntermediate, LeftThumbDistal, LeftIndexProximal, LeftIndexIntermediate, LeftIndexDistal, LeftMiddleProximal, LeftMiddleIntermediate, LeftMiddleDistal, LeftRingProximal, LeftRingIntermediate, LeftRingDistal, LeftLittleProximal, LeftLittleIntermediate, LeftLittleDistal, RightThumbProximal, RightThumbIntermediate, RightThumbDistal, RightIndexProximal, RightIndexIntermediate, RightIndexDistal, RightMiddleProximal, RightMiddleIntermediate, RightMiddleDistal, RightRingProximal, RightRingIntermediate, RightRingDistal, RightLittleProximal, RightLittleIntermediate, RightLittleDistal, UpperChest, LastBone }
 /// The bones of a model, and for a humanoid which of them is which part of the body.
 public sealed class Avatar : Asset {
-    public string root = "", problem; public HumanDescription humanDescription => AvatarBuilder.Describe(this); public bool isValid => bones.Count > 0; public bool isHuman { get; private set; } public readonly Dictionary<string, string> human = new(); internal sealed class Bone { public string path, parent; public Vector3 p, s; public Quaternion r; } internal readonly List<Bone> bones = new(); internal readonly Dictionary<string, int> index = new(); Quaternion[] tpose; public float humanScale { get; private set; } = 1; HumanRig rig;
+    public string root = "", problem; public HumanDescription humanDescription => AvatarBuilder.Describe(this); public bool isValid => bones.Count > 0; public bool isHuman { get; private set; } public readonly Dictionary<string, string> human = new(); internal sealed class Bone { public string path, parent; public Vector3 p, s; public Quaternion r; } internal readonly List<Bone> bones = new(); internal readonly Dictionary<string, int> index = new(); Quaternion[] tpose; /// How high the middle of the mass is in the T-pose, as Unity measures a humanoid. humanLegs is how far the hips are above the feet, which body motion of this engine is counted in.
+    public float humanScale { get; private set; } = 1; internal float humanLegs { get; private set; } = 1; HumanRig rig;
     public static readonly HumanBodyBones[] Needed = [HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Head, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot];
     internal static HumanBodyBones ParentOf(HumanBodyBones b) => b switch { HumanBodyBones.Hips => HumanBodyBones.LastBone, HumanBodyBones.LeftUpperLeg or HumanBodyBones.RightUpperLeg or HumanBodyBones.Spine => HumanBodyBones.Hips, HumanBodyBones.LeftLowerLeg => HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightLowerLeg => HumanBodyBones.RightUpperLeg, HumanBodyBones.LeftFoot => HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightFoot => HumanBodyBones.RightLowerLeg, HumanBodyBones.LeftToes => HumanBodyBones.LeftFoot, HumanBodyBones.RightToes => HumanBodyBones.RightFoot, HumanBodyBones.Chest => HumanBodyBones.Spine, HumanBodyBones.UpperChest => HumanBodyBones.Chest, HumanBodyBones.Neck or HumanBodyBones.LeftShoulder or HumanBodyBones.RightShoulder => HumanBodyBones.UpperChest, HumanBodyBones.Head => HumanBodyBones.Neck, HumanBodyBones.LeftEye or HumanBodyBones.RightEye or HumanBodyBones.Jaw => HumanBodyBones.Head, HumanBodyBones.LeftUpperArm => HumanBodyBones.LeftShoulder, HumanBodyBones.RightUpperArm => HumanBodyBones.RightShoulder, HumanBodyBones.LeftLowerArm => HumanBodyBones.LeftUpperArm, HumanBodyBones.RightLowerArm => HumanBodyBones.RightUpperArm, HumanBodyBones.LeftHand => HumanBodyBones.LeftLowerArm, HumanBodyBones.RightHand => HumanBodyBones.RightLowerArm, >= HumanBodyBones.LeftThumbProximal and <= HumanBodyBones.RightLittleDistal => ((int)b - (int)HumanBodyBones.LeftThumbProximal) % 3 != 0 ? b - 1 : b < HumanBodyBones.RightThumbProximal ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand, _ => HumanBodyBones.LastBone };
     static string PathOf(Transform t, Transform root) { var l = new List<string>(); for (; !ReferenceEquals(t, root); t = t.parentRaw) l.Insert(0, t.name); return string.Join("/", l); } internal void Learn(Transform r) { bones.Clear(); index.Clear(); rig = null; void Go(Transform t) { if (!ReferenceEquals(t, r)) { var p = PathOf(t, r); index[p] = bones.Count; bones.Add(new() { path = p, parent = ReferenceEquals(t.parentRaw, r) ? "" : PathOf(t.parentRaw, r), p = t.localPosition, r = t.localRotation, s = t.localScale }); } foreach (var k in t.kids) Go(k); } Go(r); }
+    /// Files of Unity name a bone without its place in the tree; here the place is looked up.
+    internal string Whole(string bone) => index.ContainsKey(bone) ? bone : bones.Find(b => b.path.EndsWith(bone) && b.path.Length > bone.Length && b.path[^(bone.Length + 1)] == '/')?.path ?? bone;
+    internal HumanSettings Whole(HumanSettings h) { if (h.pose.Count == 0 || h.pose.All(p => index.ContainsKey(p.bone))) return h; var tail = bones.GroupBy(b => b.path[(b.path.LastIndexOf('/') + 1)..]).ToDictionary(g => g.Key, g => g.First().path); return h.With(h.pose.Select(p => index.ContainsKey(p.bone) ? p : tail.TryGetValue(p.bone, out var w) ? new PosePick { bone = w, rotation = p.rotation } : null).Where(p => p != null).ToList()); }
     internal bool Between(string path) { if (!isHuman || !human.TryGetValue("Hips", out var h)) return false; return path == h || human.Values.Any(v => v.StartsWith(path + "/")); }
     /// Finds the parts of the body by the names and the tree of the bones, or takes the given choice.
     
@@ -637,8 +647,10 @@ public sealed class Avatar : Asset {
     tpose = (Quaternion[])rig.wr.Clone();
     Vector3 vector3 = rig.wp[index[human["Hips"]]];
     float num = Mathf.Min(rig.wp[index[human["LeftFoot"]]].y, rig.wp[index[human["RightFoot"]]].y);
-    humanScale = Mathf.Max(0.0001f, vector3.y - num);
+    humanLegs = Mathf.Max(0.0001f, vector3.y - num);
     rig = new HumanRig(this, tpose);
+    Axes = rig.Measure();
+    humanScale = Axes.scale;
     void Aim(HumanBodyBones a, HumanBodyBones b, Vector3 b2)
     {
         if (human.TryGetValue(a.ToString(), out var value4) && human.TryGetValue(b.ToString(), out var value5))
@@ -676,43 +688,11 @@ public sealed class Avatar : Asset {
         return face * v;
     }
 
-    internal Quaternion FromMuscles(string bone, float[] m)
-    {
-        HumanBodyBones b = Enum.Parse<HumanBodyBones>(bone);
-        return FromBody(HumanTrait.Change(b, Quaternion.identity, (int i, float _) =>
-        {
-            HumanTrait.Muscle muscle = HumanTrait.all[i];
-            float num = ((m != null && i < m.Length) ? m[i] : 0f);
-            return (!(num >= 0f)) ? (num * (0f - muscle.min)) : (num * muscle.max);
-        }));
-    }
+    internal BodyAxes Axes { get; private set; }
 
-    internal Quaternion Fit(string bone, Quaternion q, bool back)
+    internal Vector3 ToBody(Vector3 v)
     {
-        if (set.Plain)
-        {
-            return q;
-        }
-        HumanBodyBones b = Enum.Parse<HumanBodyBones>(bone);
-        if (!HumanTrait.Of(b).Any((int i) => set.Limit(HumanTrait.all[i].name) != null))
-        {
-            return q;
-        }
-        return FromBody(HumanTrait.Change(b, ToBody(q), (int i, float a) =>
-        {
-            HumanTrait.Muscle muscle = HumanTrait.all[i];
-            MuscleLimit muscleLimit = set.Limit(muscle.name);
-            if (muscleLimit == null)
-            {
-                return a;
-            }
-            float num = ((a >= 0f) ? (muscleLimit.max / muscle.max) : (muscleLimit.min / muscle.min));
-            if (!back)
-            {
-                return a * num;
-            }
-            return (!(num < 0.01f)) ? (a / num) : 0f;
-        }));
+        return Quaternion.Inverse(face) * v;
     }
 
     internal Quaternion[] RestTurns()
@@ -836,8 +816,13 @@ public sealed class Avatar : Asset {
 /// Works out body movement relative to the T-pose, and back.
 sealed class HumanRig {
     readonly Avatar av; readonly Quaternion[] tp; readonly int[] par; internal readonly Dictionary<string, int> index; internal readonly Vector3[] lp, wp, ls; internal readonly Quaternion[] lr, wr; internal readonly string[] bones; readonly int[] at, up; internal readonly Quaternion[] norm; readonly Quaternion[] delta; internal Vector3 hips; readonly float scale; readonly int[] role;
-    internal HumanRig(Avatar a, Quaternion[] t) { av = a; tp = t; index = a.index; int n = a.bones.Count; lp = new Vector3[n]; wp = new Vector3[n]; ls = new Vector3[n]; lr = new Quaternion[n]; wr = new Quaternion[n]; par = a.bones.Select(b => b.parent == "" ? -1 : a.index[b.parent]).ToArray(); bones = Enum.GetValues<HumanBodyBones>().OrderBy(Depth).Select(b => b.ToString()).Where(a.human.ContainsKey).ToArray(); at = bones.Select(b => a.index[a.human[b]]).ToArray(); up = bones.Select(b => { var p = Avatar.ParentOf(Enum.Parse<HumanBodyBones>(b)); while (p != HumanBodyBones.LastBone && !a.human.ContainsKey(p.ToString())) p = Avatar.ParentOf(p); return Array.IndexOf(bones, p.ToString()); }).ToArray(); norm = new Quaternion[bones.Length]; delta = new Quaternion[bones.Length]; scale = a.humanScale; role = new int[n]; Array.Fill(role, -1); for (int i = 0; i < at.Length; i++) role[at[i]] = i; Reset(); }
+    internal HumanRig(Avatar a, Quaternion[] t) { av = a; tp = t; index = a.index; int n = a.bones.Count; lp = new Vector3[n]; wp = new Vector3[n]; ls = new Vector3[n]; lr = new Quaternion[n]; wr = new Quaternion[n]; par = a.bones.Select(b => b.parent == "" ? -1 : a.index[b.parent]).ToArray(); bones = Enum.GetValues<HumanBodyBones>().OrderBy(Depth).Select(b => b.ToString()).Where(a.human.ContainsKey).ToArray(); at = bones.Select(b => a.index[a.human[b]]).ToArray(); up = bones.Select(b => { var p = Avatar.ParentOf(Enum.Parse<HumanBodyBones>(b)); while (p != HumanBodyBones.LastBone && !a.human.ContainsKey(p.ToString())) p = Avatar.ParentOf(p); return Array.IndexOf(bones, p.ToString()); }).ToArray(); norm = new Quaternion[bones.Length]; delta = new Quaternion[bones.Length]; scale = a.humanLegs; role = new int[n]; Array.Fill(role, -1); for (int i = 0; i < at.Length; i++) role[at[i]] = i; Reset(); }
     static int Depth(HumanBodyBones b) { int d = 0; while (b != HumanBodyBones.LastBone && d < 20) { b = Avatar.ParentOf(b); d++; } return d; }
+    /// The axes of the bones of this body, taken from its T-pose.
+    internal BodyAxes Measure() { Reset(); for (int i = 0; i < lp.Length; i++) lr[i] = par[i] < 0 ? tp[i] : (Quaternion.Inverse(tp[par[i]]) * tp[i]).normalized; Solve(); var a = new BodyAxes(av, bones, up, at.Select(k => av.ToBody(wp[k])).ToArray()); Reset(); return a; }
+    /// Where the middle of the mass of the body is and which way it looks, and its muscles, as Unity gives them. Ask after Normalise. And the way back.
+    internal (Vector3 p, Quaternion q) Muscles(Span<float> m) { var t = (Quaternion[])norm.Clone(); av.Axes.Share(t, av.set, false); for (int i = 1; i < bones.Length; i++) av.Axes.To(i, t[i], m); return av.Axes.Body(at.Select(k => wp[k]).ToArray(), delta); }
+    internal void Flex(ReadOnlySpan<float> m, Vector3 p, Quaternion q) { var t = new Quaternion[bones.Length]; av.Axes.Pose(m, p, q, t, out var h); Pose(i => t[i], h / scale, move: true); }
     internal void Reset() { for (int i = 0; i < lp.Length; i++) { var b = av.bones[i]; lp[i] = b.p; lr[i] = b.r; ls[i] = b.s; } } internal void Solve() { for (int i = 0; i < lp.Length; i++) { int p = par[i]; if (p < 0) { wp[i] = lp[i]; wr[i] = lr[i]; } else { wr[i] = (wr[p] * lr[i]).normalized; wp[i] = wp[p] + wr[p] * Vector3.Scale(Full(p), lp[i]); } } } Vector3 Full(int i) { var s = ls[i]; for (int p = par[i]; p >= 0; p = par[p]) s = Vector3.Scale(s, ls[p]); return s; }
     internal void Normalise()
 {
@@ -847,7 +832,7 @@ sealed class HumanRig {
         norm[i] = ((up[i] < 0) ? delta[i] : (Quaternion.Inverse(delta[up[i]]) * delta[i]).normalized);
         if (!av.set.Plain)
         {
-            norm[i] = av.Fit(bones[i], norm[i], back: true);
+            norm[i] = av.Axes.Fit(i, norm[i], back: true);
         }
     }
     hips = wp[at[0]] / scale;
@@ -857,57 +842,15 @@ sealed class HumanRig {
 
     private Quaternion[] want;
 
-    private int[] pairs;
-
     private int Role(string n)
     {
         return Array.IndexOf(bones, n);
     }
 
-    private void Share(bool upper)
+    private void Share()
     {
         HumanSettings set = av.set;
-        if (pairs == null)
-        {
-            pairs = new int[16]
-            {
-                Role("LeftLowerArm"),
-                Role("LeftHand"),
-                Role("RightLowerArm"),
-                Role("RightHand"),
-                Role("LeftLowerLeg"),
-                Role("LeftFoot"),
-                Role("RightLowerLeg"),
-                Role("RightFoot"),
-                Role("LeftUpperArm"),
-                Role("LeftLowerArm"),
-                Role("RightUpperArm"),
-                Role("RightLowerArm"),
-                Role("LeftUpperLeg"),
-                Role("LeftLowerLeg"),
-                Role("RightUpperLeg"),
-                Role("RightLowerLeg")
-            };
-        }
-        for (int i = 0; i < (upper ? 16 : 8); i += 2)
-        {
-            float num = (i >> 2) switch
-            {
-                0 => set.lowerArmTwist, 
-                1 => set.lowerLegTwist, 
-                2 => set.upperArmTwist, 
-                _ => set.upperLegTwist, 
-            };
-            int num2 = pairs[i];
-            int num3 = pairs[i + 1];
-            if (num2 >= 0 && num3 >= 0 && !(num >= 0.999f) && up[num3] == num2)
-            {
-                Vector3 ax = av.FromBody((((i >> 2) & 1) == 0) ? Vector3.right : Vector3.up);
-                Quaternion quaternion = Quaternion.Slerp(Quaternion.identity, HumanTrait.Twist(want[num3], ax), 1f - num);
-                want[num2] *= quaternion;
-                want[num3] = Quaternion.Inverse(quaternion) * want[num3];
-            }
-        }
+        av.Axes.Share(want, set, true);
         if (!(set.feetSpacing > 0f))
         {
             return;
@@ -944,7 +887,7 @@ sealed class HumanRig {
         }
     }
 
-    internal void Pose(Func<int, Quaternion> from, Vector3 hip, bool move, bool upper = true)
+    internal void Pose(Func<int, Quaternion> from, Vector3 hip, bool move)
     {
         if (want == null)
         {
@@ -952,9 +895,9 @@ sealed class HumanRig {
         }
         for (int i = 0; i < want.Length; i++)
         {
-            want[i] = (av.set.Plain ? from(i) : av.Fit(bones[i], from(i), back: false));
+            want[i] = (av.set.Plain ? from(i) : av.Axes.Fit(i, from(i), back: false));
         }
-        Share(upper);
+        Share();
         Func<int, Quaternion> func = (int num4) => want[num4];
         for (int num = 0; num < lp.Length; num++)
         {
@@ -1017,8 +960,9 @@ sealed partial class BonePose {
     {
         return;
     }
-    c = c.Round;
+    c = c.For(avatar).Round;
     float additiveTime = c.additiveTime;
+    if (c.body != null) { c.body.Ready(time); if (add) c.body.Ready(additiveTime); }
     (int, Prop)[] array = Bind(c);
     int[] array2 = hints[c];
     Span<float> o = stackalloc float[4];
