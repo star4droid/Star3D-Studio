@@ -364,7 +364,7 @@ public static class Runtime {
         Input.location.Stop();
     }
     RenderSettings.Forget();
-    Camera.onPreCull = (Camera.onPreRender = (Camera.onPostRender = null));
+    Camera.onPreCull = (Camera.onPreRender = (Camera.onPostRender = null)); Star3D.Cinema.CinemachineCore.CameraUpdatedEvent = new();
     RenderPipeline.again.Clear();
     Rigidbody.limited.Clear();
     Physics.simulationMode = SimulationMode.FixedUpdate;
