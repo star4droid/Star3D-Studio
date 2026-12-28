@@ -390,7 +390,7 @@ public static class Runtime {
     GuiPaint.Drop();
     GUI.Forget();
     GUILayoutUtility.Clear();
-    Graphics.shots.Clear();
+    Graphics.shots.Clear(); Crowd.Back();
     Graphics.now = null;
     RenderTexture.active = null;
     Cursor.Reset();
@@ -551,7 +551,7 @@ public static class Runtime {
         Time.frameCount++;
         Notices.Tick();
         Debug.lines.RemoveAll(((Vector3 a, Vector3 b, Color c, float until) l) => Time.time > l.until);
-        Graphics.shots.Clear();
+        Graphics.shots.Clear(); Crowd.Back();
         Host.RunLater();
         SceneManager.RunPending();
         Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.TimeUpdate>(false); Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.Initialization>(false); Star3D.LowLevel.PlayerLoop.Run<Star3D.PlayerLoop.EarlyUpdate>(false);

@@ -3291,6 +3291,9 @@ public static partial class Graphics
     {
         public float tint;
 
+        /// Many copies at once, or null for a single one.
+        public Crowd crowd;
+
         public Mesh mesh;
 
         public int sub;
@@ -3386,6 +3389,16 @@ public static partial class Graphics
         {
             count = matrices.Length;
         }
+        if (count >= Crowd.Least && Crowd.Fits(mesh, mat2))
+        {
+            var c = Crowd.Lend(count);
+            for (int i = 0; i < count; i++)
+            {
+                c.Add(in matrices[i], many != null && i < many.Length ? MaterialPropertyBlock.Pack(many[i]) : tint);
+            }
+            DrawCrowd(mesh, submeshIndex, mat2, c, castShadows, receiveShadows, layer, camera);
+            return;
+        }
         for (int i = 0; i < count; i++)
         {
             shots.Add(new Shot
@@ -3402,6 +3415,12 @@ public static partial class Graphics
                 receive = receiveShadows
             });
         }
+    }
+
+    /// Draws the copies together. They must stay as they are until the next picture.
+    internal static void DrawCrowd(Mesh mesh, int sub, Material mat, Crowd c, ShadowCastingMode cast, bool receive, int layer, Camera cam = null)
+    {
+        if (c.n > 0) shots.Add(new Shot { crowd = c, mesh = mesh, sub = sub, layer = layer, mat = mat, m = Matrix4x4.identity, cam = cam, cast = cast != ShadowCastingMode.Off, only = cast == ShadowCastingMode.ShadowsOnly, receive = receive });
     }
 
     public static void DrawMeshInstanced(Mesh mesh, int submeshIndex, Material material, List<Matrix4x4> matrices, MaterialPropertyBlock properties = null, ShadowCastingMode castShadows = ShadowCastingMode.On, bool receiveShadows = true, int layer = 0, Camera camera = null)
@@ -8252,10 +8271,12 @@ public sealed partial class MaterialPropertyBlock
     /// A colour in one number that goes with each copy, so that copies of different colours are drawn together.
     internal static float Pack(Vector4 c)
     {
-        Color l = new Color(c.x, c.y, c.z, 1f).linear;
-        int Q(float f) => Mathf.RoundToInt(Mathf.Sqrt(Mathf.Clamp01(f)) * 255f);
-        return Math.Max(1, (Q(l.r) << 16) | (Q(l.g) << 8) | Q(l.b));
+        var t = packed;
+        return Math.Max(1, (t[(int)(Mathf.Clamp01(c.x) * 4095f + .5f)] << 16) | (t[(int)(Mathf.Clamp01(c.y) * 4095f + .5f)] << 8) | t[(int)(Mathf.Clamp01(c.z) * 4095f + .5f)]);
     }
+
+    /// The steps from a colour as people write it to the one that travels with a copy.
+    static readonly byte[] packed = Enumerable.Range(0, 4096).Select(i => (byte)Mathf.RoundToInt(Mathf.Sqrt(Mathf.Clamp01(new Color(i / 4095f, 0f, 0f, 1f).linear.r)) * 255f)).ToArray();
 
     internal bool Tint(Material m, out float tint)
     {
