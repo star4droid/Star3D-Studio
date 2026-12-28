@@ -28,6 +28,7 @@ public class MainActivity : AvaloniaMainActivity {
     });
     Host.turns = null;
     Host.refresh = WindowManager?.DefaultDisplay?.RefreshRate ?? 60f;
+    var haste = new Haste(ApplicationContext); Host.worked = haste.Tell;
     Publish.Kit = () => ((Context)(object)this).Assets.Open("player.kit");
     Publish.Own = () => File.OpenRead(((Context)(object)this).ApplicationInfo.SourceDir);
     Publish.KeysDir = Path.Combine(((Context)(object)this).FilesDir.AbsolutePath, "keys");
