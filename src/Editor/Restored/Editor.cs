@@ -2513,6 +2513,9 @@ internal static class Scripted
         return null;
     }
 
+    /// A new file can be loaded right after the project was read again, as in Unity.
+    static bool scanning;
+
     public static void Start(Main m)
     {
         main = m;
@@ -2539,7 +2542,22 @@ internal static class Scripted
         EditorHost.redo = EditorState.Redo;
         EditorHost.refresh = () =>
         {
-            Dispatcher.UIThread.Post(p.Scan);
+            if (Dispatcher.UIThread.CheckAccess() && !scanning)
+            {
+                scanning = true;
+                try
+                {
+                    p.Scan();
+                }
+                finally
+                {
+                    scanning = false;
+                }
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(p.Scan);
+            }
         };
         EditorHost.repaint = () =>
         {
