@@ -14,7 +14,7 @@ public sealed partial class Mesh : Asset {
     internal Bounds[] BoneBounds { get { if (boneBox != null) return boneBox; var lo = new Vector3[rawBindposes.Length]; var hi = new Vector3[rawBindposes.Length]; for (int i = 0; i < lo.Length; i++) { lo[i] = Vector3.one * float.MaxValue; hi[i] = Vector3.one * float.MinValue; } void Add(int b, float w, Vector3 p) { if (w < .02f || b >= lo.Length) return; p = rawBindposes[b].MultiplyPoint3x4(p); lo[b] = Vector3.Min(lo[b], p); hi[b] = Vector3.Max(hi[b], p); } for (int i = 0; i < bw.Length; i++) { Add(bw[i].boneIndex0, bw[i].weight0, v[i]); Add(bw[i].boneIndex1, bw[i].weight1, v[i]); Add(bw[i].boneIndex2, bw[i].weight2, v[i]); Add(bw[i].boneIndex3, bw[i].weight3, v[i]); } boneBox = new Bounds[lo.Length]; for (int i = 0; i < lo.Length; i++) { if (lo[i].x > hi[i].x) { boneBox[i].extents = Vector3.one * -1; continue; } boneBox[i].SetMinMax(lo[i], hi[i]); } return boneBox; } }
     /// Writes this mesh with its shapes applied into another one made from it.
     internal void Morph(Mesh into, IReadOnlyList<float> w) { var p = into.v; var q = into.n; Array.Copy(v, p, v.Length); Array.Copy(n, q, Math.Min(n.Length, q.Length)); for (int s = 0; s < shapes.Count && s < w.Count; s++) { float k = w[s] * .01f; if (k == 0) continue; var dv = shapes[s].dv; var dn = shapes[s].dn; for (int i = 0; i < p.Length; i++) p[i] += dv[i] * k; if (dn != null && dn.Length == q.Length) for (int i = 0; i < q.Length; i++) q[i] += dn[i] * k; } into.stamp++; } internal Mesh ForMorph() { if (n.Length != v.Length) RecalculateNormals(); if (tan.Length != v.Length) RecalculateTangents(); var m = new Mesh { name = name, v = (Vector3[])v.Clone(), n = (Vector3[])n.Clone(), uvs = uvs, uv2s = uv2s, tan = tan, col = col, bw = bw, rawBindposes = rawBindposes, bounds = bounds }; m.subs.Clear(); m.subs.AddRange(subs); return m; }
-    internal Proc how; internal bool Bind()
+    internal Proc how; GL.Owned own; internal bool Bind()
 {
     if (how != null) return how.Bind();
     if (v.Length == 0)
@@ -29,9 +29,9 @@ public sealed partial class Mesh : Asset {
             skinSent = 0;
             svbo = 0;
             epoch = GL.epoch;
-            vao = GL.NewVao();
-            vbo = GL.NewBuffer();
-            ebo = GL.NewBuffer();
+            vao = GL.NewVao(ref own);
+            vbo = GL.NewBuffer(ref own);
+            ebo = GL.NewBuffer(ref own);
         }
         if (n.Length != v.Length)
         {
@@ -68,7 +68,7 @@ public sealed partial class Mesh : Asset {
             skinSent = 1;
             if (svbo == 0)
             {
-                svbo = GL.NewBuffer();
+                svbo = GL.NewBuffer(ref own);
             }
             GL.BindBuffer(34962, svbo);
             GL.Data(34962, bw, 35044);
@@ -79,7 +79,7 @@ public sealed partial class Mesh : Asset {
         {
             if ((uvbo2 == 0) | flag)
             {
-                uvbo2 = GL.NewBuffer();
+                uvbo2 = GL.NewBuffer(ref own);
             }
             GL.BindBuffer(34962, uvbo2);
             GL.Data(34962, uv2s, 35044);
@@ -104,7 +104,7 @@ public sealed partial class Mesh : Asset {
             }
             if (xbo[k] == 0)
             {
-                xbo[k] = GL.NewBuffer();
+                xbo[k] = GL.NewBuffer(ref own);
             }
             GL.BindBuffer(34962, xbo[k]);
             GL.Data(34962, row, 35044);
@@ -134,7 +134,7 @@ public sealed partial class Mesh : Asset {
     return true;
 }
     int wbo, wEpoch, wSent; int[] wFirst = [], wCount = []; /// Draws the edges of the triangles.
-    internal void DrawWires(int sub) { if (wEpoch != GL.epoch || wSent != stamp) { if (wEpoch != GL.epoch) wbo = GL.NewBuffer(); wEpoch = GL.epoch; wSent = stamp; wFirst = new int[subs.Count]; wCount = new int[subs.Count]; var l = new List<int>(); for (int s = 0; s < subs.Count; s++) { wFirst[s] = l.Count * 4; var had = new HashSet<long>(); var t = subs[s]; for (int i = 0; i + 2 < t.Length; i += 3) for (int e = 0; e < 3; e++) { int a = t[i + e], b = t[i + (e + 1) % 3]; if (had.Add((long)Math.Min(a, b) << 32 | (uint)Math.Max(a, b))) { l.Add(a); l.Add(b); } } wCount[s] = l.Count - wFirst[s] / 4; } GL.BindBuffer(GL.ELEMENT, wbo); GL.Data<int>(GL.ELEMENT, CollectionsMarshal.AsSpan(l), GL.STATIC); } else GL.BindBuffer(GL.ELEMENT, wbo); if (sub < wCount.Length && wCount[sub] > 0) GL.DrawElements(GL.LINES, wCount[sub], wFirst[sub]); GL.BindBuffer(GL.ELEMENT, ebo); }
+    internal void DrawWires(int sub) { if (wEpoch != GL.epoch || wSent != stamp) { if (wEpoch != GL.epoch) wbo = GL.NewBuffer(ref own); wEpoch = GL.epoch; wSent = stamp; wFirst = new int[subs.Count]; wCount = new int[subs.Count]; var l = new List<int>(); for (int s = 0; s < subs.Count; s++) { wFirst[s] = l.Count * 4; var had = new HashSet<long>(); var t = subs[s]; for (int i = 0; i + 2 < t.Length; i += 3) for (int e = 0; e < 3; e++) { int a = t[i + e], b = t[i + (e + 1) % 3]; if (had.Add((long)Math.Min(a, b) << 32 | (uint)Math.Max(a, b))) { l.Add(a); l.Add(b); } } wCount[s] = l.Count - wFirst[s] / 4; } GL.BindBuffer(GL.ELEMENT, wbo); GL.Data<int>(GL.ELEMENT, CollectionsMarshal.AsSpan(l), GL.STATIC); } else GL.BindBuffer(GL.ELEMENT, wbo); if (sub < wCount.Length && wCount[sub] > 0) GL.DrawElements(GL.LINES, wCount[sub], wFirst[sub]); GL.BindBuffer(GL.ELEMENT, ebo); }
     internal void Draw(int sub, int instances)
 {
     if (how != null) { how.Draw(); return; }
@@ -745,7 +745,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
     stamp++;
     return true;
 } public void SetPixel(int x, int y, Color color) { int i = (y * width + x) * 4; if (x < 0 || y < 0 || x >= width || y >= height) return; px[i] = B(color.r); px[i + 1] = B(color.g); px[i + 2] = B(color.b); px[i + 3] = B(color.a); if (half != null) { half[i] = (Half)color.r; half[i + 1] = (Half)color.g; half[i + 2] = (Half)color.b; half[i + 3] = (Half)color.a; } } static byte B(float f) => (byte)(Mathf.Clamp01(f) * 255 + .5f); public void SetPixels(Color[] colors) { for (int i = 0; i < colors.Length && i < width * height; i++) SetPixel(i % width, i / width, colors[i]); } public Color[] GetPixels() { var c = new Color[width * height]; for (int i = 0; i < c.Length; i++) c[i] = GetPixel(i % width, i / width); return c; } public Color GetPixel(int x, int y) { int i = (Mathf.Clamp(y, 0, height - 1) * width + Mathf.Clamp(x, 0, width - 1)) * 4; if (half != null) return new((float)half[i], (float)half[i + 1], (float)half[i + 2], ownHalf ? (float)half[i + 3] : 1); return new(px[i] / 255f, px[i + 1] / 255f, px[i + 2] / 255f, px[i + 3] / 255f); } public void Apply() { TakeBack(); stamp++; } public byte[] Raw => px;
-    internal override int Handle()
+    GL.Owned own; internal override int Handle()
 {
     if (epoch == GL.epoch && sent == stamp && limited == QualitySettings.globalTextureMipmapLimit)
     {
@@ -753,7 +753,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
     }
     if (epoch != GL.epoch)
     {
-        id = GL.NewTexture();
+        id = GL.NewTexture(ref own);
     }
     epoch = GL.epoch;
     sent = stamp;
@@ -1270,7 +1270,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
     }
 }
 /// A picture that cameras and videos draw into.
-public partial class RenderTexture : Texture { [Show] public Vector2Int size { get => new(width, height); set { width = Mathf.Clamp(value.x, 1, 4096); height = Mathf.Clamp(value.y, 1, 4096); } } public RenderTexture() : this(512, 512) { } public void Release()
+public partial class RenderTexture : Texture { [Show] public Vector2Int size { get => new(width, height); set { width = Mathf.Clamp(value.x, 1, 4096); height = Mathf.Clamp(value.y, 1, 4096); } } public RenderTexture() : this(512, 512) { } ~RenderTexture() { if (fbo == 0) return; GL.Throw(epoch, 3, fbo); GL.Throw(epoch, 2, color); GL.Throw(epoch, 4, zb); } public void Release()
 {
     if (fbo != 0 && epoch == GL.epoch)
     {

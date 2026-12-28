@@ -15,7 +15,7 @@ sealed class Target { public int fbo, tex, color, depth, w, h, fmt, samples, epo
     static void Clamp(bool linear) { GL.TexParam(0x2801, linear ? 0x2601 : 0x2600); GL.TexParam(0x2800, linear ? 0x2601 : 0x2600); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); }
     void Drop() { if (epoch != GL.epoch) return; GL.DelFbo(fbo); if (tex != 0) GL.DelTexture(tex); if (color != 0) GL.DelRbo(color); if (depth != 0) GL.DelRbo(depth); }
     /// Once per picture shown: lets go of what the last sixty did not need.
-    public static void Tidy() { frame++; if (frame % 30 != 0) return; foreach (var k in pool.Where(p => frame - p.Value.used > 60).Select(p => p.Key).ToArray()) { pool[k].Drop(); pool.Remove(k); } }
+    public static void Tidy() { GL.Sweep(); frame++; if (frame % 30 != 0) return; foreach (var k in pool.Where(p => frame - p.Value.used > 60).Select(p => p.Key).ToArray()) { pool[k].Drop(); pool.Remove(k); } }
 }
 static class PostProcess {
     const string Vs = "out vec2 v; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }", H = "in vec2 v; out vec4 o; uniform sampler2D uA; uniform vec2 uPx; ";

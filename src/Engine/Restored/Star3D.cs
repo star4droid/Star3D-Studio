@@ -2974,6 +2974,8 @@ public sealed partial class Texture3D : Texture
         return 0;
     }
 
+    GL.Owned own;
+
     internal int Volume()
     {
         if (epoch == GL.epoch && sent == stamp)
@@ -2982,7 +2984,7 @@ public sealed partial class Texture3D : Texture
         }
         if (epoch != GL.epoch)
         {
-            id = GL.NewTexture();
+            id = GL.NewTexture(ref own);
         }
         epoch = GL.epoch;
         sent = stamp;
@@ -4862,6 +4864,8 @@ public sealed partial class Cubemap : Texture
         return ToPanorama().Handle();
     }
 
+    GL.Owned own;
+
     internal int CubeHandle()
     {
         if (epoch == GL.epoch && sent == stamp)
@@ -4870,7 +4874,7 @@ public sealed partial class Cubemap : Texture
         }
         if (epoch != GL.epoch)
         {
-            id = GL.NewTexture();
+            id = GL.NewTexture(ref own);
         }
         epoch = GL.epoch;
         sent = stamp;
@@ -9505,6 +9509,8 @@ public sealed partial class Texture2DArray : Texture
         return 0;
     }
 
+    GL.Owned own;
+
     internal int Stack()
     {
         if (epoch == GL.epoch && sent == stamp)
@@ -9513,7 +9519,7 @@ public sealed partial class Texture2DArray : Texture
         }
         if (epoch != GL.epoch)
         {
-            id = GL.NewTexture();
+            id = GL.NewTexture(ref own);
         }
         epoch = GL.epoch;
         sent = stamp;
