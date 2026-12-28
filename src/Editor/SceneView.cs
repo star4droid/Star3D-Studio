@@ -5,7 +5,8 @@ enum Tool { Hand, Move, Rotate, Scale, Rect }
 /// The picture of the scene or the running game, with camera and object handles for touch and mouse.
 sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHitTest {
     public bool HitTest(PA p) => new Rect(Bounds.Size).Contains(p);
-    public Tool Tool = Tool.Move; public bool Local = true, Snap, ShowGrid = true, Game; public string Error { get; private set; } public event Action Frame, Tapped; Vector3 pivot = new(0, .5f, 0); float yaw = -35, pitch = 25, dist = 12; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); double last; int msFbo, msColor, msDepth, msW, msH, msS, msEpoch; public float Fps { get; private set; } int frames; double fpsAt; public bool NoCamera { get; private set; } bool ready;
+    public Tool Tool = Tool.Move; public bool Local = true, Snap, ShowGrid = true, Game; public string Error { get; private set; } public event Action Frame, Tapped; Vector3 pivot = new(0, .5f, 0); float yaw = -35, pitch = 25, dist = 12; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); double last; int msFbo, msColor, msDepth, msW, msH, msS, msEpoch; /// How many pictures were finished.
+    public int Drawn { get; private set; } public float Fps { get; private set; } int frames; double fpsAt; public bool NoCamera { get; private set; } bool ready;
     public SceneView() { Focusable = true; ClipToBounds = true; FlowDirection = Avalonia.Media.FlowDirection.LeftToRight; EditorState.SceneReplaced += Redraw; EditorState.UndoChanged += Later;  EditorState.HierarchyChanged += Redraw; EditorState.SelectionChanged += Redraw; EditorState.PlayChanged += () => { Game = EditorState.Playing; Redraw(); }; }
     Avalonia.Threading.DispatcherTimer later; void Later() { if (ReflectionProbe.any) { later ??= new(TimeSpan.FromMilliseconds(400), Avalonia.Threading.DispatcherPriority.Background, (_, _) => { later.Stop(); ReflectionProbe.Refresh(); Redraw(); }); later.Stop(); later.Start(); } }
     Avalonia.Threading.DispatcherTimer settle; bool settling; public void Redraw() => RequestNextFrameRendering(); protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); Again(); } protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs c) { base.OnPropertyChanged(c); if (c.Property == BoundsProperty || c.Property == IsVisibleProperty) Again(); } public int Starts; public ParticleBar Particles; bool alive; void Again() { Avalonia.Threading.Dispatcher.UIThread.Post(Redraw, Avalonia.Threading.DispatcherPriority.Background); } float Px => (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) * QualitySettings.ScaleNow;
@@ -260,7 +261,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         settle.Stop();
         settle.Start();
     }
-    settling = false;
+    settling = false; Drawn++;
     float cost = (float)(clock.Elapsed.TotalSeconds - totalSeconds) * 1000f;
     Cost = Cost <= 0f || cost > Cost * 4f || cost < Cost / 4f ? cost : Mathf.Lerp(Cost, cost, 0.15f);
     if (totalSeconds - lastEnd > 0.25)
