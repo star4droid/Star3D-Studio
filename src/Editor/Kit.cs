@@ -8,6 +8,13 @@ static class C {
 }
 /// Text size follows the phone's font setting; touch targets never go under 48.
 public static class S { public static double Scale = 1; public const double Hit = 48; public static double Pt(double v) => Math.Round(v * Scale * 2) / 2; }
+/// Where a point of one thing lies in another. The library turns in the wrong order when one of the two is mirrored and neither holds the other, so on Arabic
+/// pages things came out beside the finger. By way of the window, which holds both, it is always right. Code of the editor finds these before the library's own.
+static class Places {
+    static Visual Top(Visual v) { while (v.GetVisualParent() is { } p) v = p; return v; }
+    public static Matrix? TransformToVisual(this Visual from, Visual to) { if (from == null || to == null) return null; if (from == to) return Matrix.Identity; var top = Top(from); if (top != Top(to)) return null; return Avalonia.VisualExtensions.TransformToVisual(from, top) is { } a && Avalonia.VisualExtensions.TransformToVisual(top, to) is { } b ? a * b : null; }
+    public static Point? TranslatePoint(this Visual from, Point p, Visual to) => from.TransformToVisual(to) is { } m ? p.Transform(m) : null;
+}
 sealed class Icon : Control { static readonly Dictionary<string, Geometry> shapes = new(); public static Geometry Shape(string n) => shapes.TryGetValue(n, out var x) ? x : shapes[n] = Geometry.Parse(Path_(n)); /* a name that is not there must never stop the editor from opening */ static string Path_(string n) { if (IconData.Paths.TryGetValue(n, out var p)) return p; Star3D.Debug.LogWarning("No icon " + n); return IconData.Paths["square"]; } readonly Geometry g; public IBrush Brush { get => b; set { b = value; InvalidateVisual(); } } IBrush b; readonly double size; public Icon(string name, double size = 22, IBrush brush = null) { g = Shape(name); this.size = size * Math.Min(S.Scale, 1.5); b = brush ?? C.Text; Width = Height = this.size; VerticalAlignment = VerticalAlignment.Center; HorizontalAlignment = HorizontalAlignment.Center; IsHitTestVisible = false; FlowDirection = FlowDirection.LeftToRight; if (L.Rtl && name is "arrow-left" or "arrow-right" or "chevron-left" or "chevron-right" or "undo-2" or "redo-2") flip = L.Rtl; } bool flip; public bool Flip { set { flip = value; InvalidateVisual(); } } public override void Render(DrawingContext c) { double k = size / 24; using (c.PushTransform(flip ? Matrix.CreateScale(-k, k) * Matrix.CreateTranslation(size, 0) : Matrix.CreateScale(k, k))) c.DrawGeometry(null, new Pen(b, 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), g); } }
 /// The app's button: an icon, a label or both.
 sealed class Btn : Border {
