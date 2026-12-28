@@ -1237,6 +1237,35 @@ sealed partial class InspectorPanel : UserControl {
                     }));
                 }
             }
+            if (t == typeof(uint) && v.F?.Name == "renderingLayerMask")
+            {
+                return R(Pick(() =>
+                {
+                    uint m = (uint)v.Get;
+                    return (m != uint.MaxValue) ? ((m != 0) ? string.Join(", ", from i in Enumerable.Range(0, 32)
+                        where (m & (uint)(1 << i)) != 0
+                        select L.F("Light layer {0}", i)) : L.T("Nothing")) : L.T("Everything");
+                }, (Btn anchor) =>
+                {
+                    uint m = (uint)v.Get;
+                    Ui.Menu(anchor, new MenuItem2[3]
+                    {
+                        new MenuItem2(L.T("Nothing"), () =>
+                        {
+                            v.Set(0u);
+                        }),
+                        new MenuItem2(L.T("Everything"), () =>
+                        {
+                            v.Set(uint.MaxValue);
+                        }),
+                        null
+                    }.Concat(from i in Enumerable.Range(0, 32)
+                        select new MenuItem2(L.F("Light layer {0}", i), () =>
+                        {
+                            v.Set((uint)v.Get ^ (uint)(1 << i));
+                        }, null, (m & (uint)(1 << i)) != 0)).ToArray(), label);
+                }));
+            }
             if (t == typeof(float) || t == typeof(double) || (t.IsPrimitive && t != typeof(char)))
             {
                 bool whole = t != typeof(float) && t != typeof(double);
@@ -1485,35 +1514,6 @@ sealed partial class InspectorPanel : UserControl {
             if (t == typeof(Color))
             {
                 return R(Swatch(v));
-            }
-            if (t == typeof(uint) && v.F?.Name == "renderingLayerMask")
-            {
-                return R(Pick(() =>
-                {
-                    uint m = (uint)v.Get;
-                    return (m != uint.MaxValue) ? ((m != 0) ? string.Join(", ", from i in Enumerable.Range(0, 32)
-                        where (m & (uint)(1 << i)) != 0
-                        select L.F("Light layer {0}", i)) : L.T("Nothing")) : L.T("Everything");
-                }, (Btn anchor) =>
-                {
-                    uint m = (uint)v.Get;
-                    Ui.Menu(anchor, new MenuItem2[3]
-                    {
-                        new MenuItem2(L.T("Nothing"), () =>
-                        {
-                            v.Set(0u);
-                        }),
-                        new MenuItem2(L.T("Everything"), () =>
-                        {
-                            v.Set(uint.MaxValue);
-                        }),
-                        null
-                    }.Concat(from i in Enumerable.Range(0, 32)
-                        select new MenuItem2(L.F("Light layer {0}", i), () =>
-                        {
-                            v.Set((uint)v.Get ^ (uint)(1 << i));
-                        }, null, (m & (uint)(1 << i)) != 0)).ToArray(), label);
-                }));
             }
             if (t == typeof(int[]) && v.F?.Name == "targetSortingLayers")
             {
@@ -2136,6 +2136,7 @@ sealed partial class InspectorPanel : UserControl {
     p.Children.Add(textBlock);
     if (rel.EndsWith(".so", StringComparison.OrdinalIgnoreCase)) { void Say(string t, IBrush b = null) { var x = Ui.Text(t, 13.5, b ?? C.Dim); x.Margin = new(12, 3); p.Children.Add(x); } var m = NativePlugins.Machine(Project.Current.Full(rel)); var n = NativePlugins.Plain(rel); Say(L.T("A library written in C or C++")); Say(L.T("Built for") + ": " + (m switch { "arm64" => "Android arm64", "arm" => "Android arm (32 bit)", "x64" => "x86_64", "x86" => "x86", _ => L.T("Unknown") })); if (m == "arm64") Say(L.T("It goes into the game when it is published")); else Say(L.T("This kind doesn't go into the game. Android phones need arm64"), C.Warn); Say(L.T("In a script") + ":"); Say("\u2066[DllImport(\"" + n + "\")]\u2069"); return Ui.Scroll(p); }
     if (UnityEditor.AssetImporters.ScriptedImporter.Any && UnityEditor.AssetImporter.GetAtPath(rel) is UnityEditor.AssetImporters.ScriptedImporter reader) { var ie = Scripted.For([reader]); if (ie == null && reader.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public).Length > 0) ie = Scripted.Make(reader, typeof(UnityEditor.AssetImporters.ScriptedImporterEditor)); if (ie != null) p.Children.Add(new FormView(main, this, ie.OnInspectorGUI, Nice(reader.GetType().Name), scene: false)); }
+    if (rel.EndsWith(".vgraph")) { p.Children.Add(new Btn("blocks", L.T("Open"), () => main.OpenCode(rel), primary: true) { Margin = new Thickness(12.0), HorizontalAlignment = HorizontalAlignment.Left }); return Ui.Scroll(p); }
     Asset selectedAsset = AssetOf(rel);
     if (selectedAsset is ModelAsset a)
     {

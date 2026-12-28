@@ -36,7 +36,7 @@ sealed class ModelInspector : UserControl {
     stackPanel.Children.Add(h);
     if (a.problem != null)
     {
-        TextBlock textBlock = Ui.Text(a.problem, 13.5, C.Warn);
+        TextBlock textBlock = Ui.Text(a.problem.IndexOf(": ") is > 0 and var cut ? L.T(a.problem[..cut]) + ": " + a.problem[(cut + 2)..] : a.problem, 13.5, C.Warn);
         textBlock.Margin = new Thickness(12.0, 4.0);
         stackPanel.Children.Add(textBlock);
     }
