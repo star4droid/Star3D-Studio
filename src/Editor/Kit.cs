@@ -201,6 +201,8 @@ static class Ui {
 }
     public static ScrollViewer Scroll(Control c) => new() { Content = c, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     public static Control Empty(string icon, string text, Btn action = null) { var p = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(20), MaxWidth = 360 }; p.Children.Add(new Icon(icon, 30, C.Dim)); var t = Text(text, 14, C.Dim); t.TextAlignment = Avalonia.Media.TextAlignment.Center; p.Children.Add(t); if (action != null) { action.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(action); } return Scroll(p); }
+    /// Lays something over everything until it is closed.
+    public static void Cover(Control c, Action closed) => Push(c, closed);
     static void Push(Control c, Action closed = null) { Layer.Children.Add(c); stack.Add((c, closed)); } public static void Close(Control c) { int i = stack.FindIndex(s => s.c == c); if (i < 0) return; var s = stack[i]; stack.RemoveAt(i); Layer.Children.Remove(c); s.close?.Invoke(); } public static bool Back() { if (stack.Count == 0) return false; Close(stack[^1].c); return true; } public static void CloseAll() { while (Back()) { } }
     static Grid Shade(Action tap, double dark = 1) { var g = new Grid { Background = dark > 0 ? C.Shade : C.Clear }; g.PointerPressed += (_, e) => { if (ReferenceEquals(e.Source, g)) { e.Handled = true; tap(); } }; return g; }
     /// A page over the editor: a bottom sheet on a phone held upright, a centred window elsewhere. The body scrolls, title and buttons don't.
@@ -2186,6 +2188,33 @@ static class L { public static string Lang { get; private set; } = "en"; public 
     ["Loading files: {0}"] = "تحميل الملفات: {0}",
     ["Opening the scene"] = "فتح المشهد",
     ["Preparing the picture"] = "تجهيز الصورة",
+    ["Display quality inside the app"] = "جودة العرض داخل التطبيق",
+    ["For this phone only. The project and the games you publish keep their own quality."] = "لهذا الهاتف فقط. المشروع والألعاب التي تنشرها تبقى بجودتها.",
+    ["While editing"] = "أثناء التحرير",
+    ["While playing"] = "أثناء اللعب",
+    ["High (as the project)"] = "عالية (كما في المشروع)",
+    ["As the project"] = "كما في المشروع",
+    ["Simple, faster"] = "مبسطة وأسرع",
+    ["Most frames a second"] = "أعلى عدد إطارات في الثانية",
+    ["No limit"] = "بلا حد",
+    ["Quality of the project"] = "جودة المشروع",
+    ["Performance test"] = "اختبار الأداء",
+    ["As the project asks"] = "كما يطلب المشروع",
+    ["Without shadows"] = "بدون ظلال",
+    ["Without smooth edges"] = "بدون تنعيم الحواف",
+    ["Half the resolution"] = "نصف الدقة",
+    ["Simple light"] = "إضاءة مبسطة",
+    ["Without effects"] = "بدون تأثيرات",
+    ["Without lamps"] = "بدون مصابيح",
+    ["Everything lowest"] = "كل شيء في أدنى جودة",
+    ["Starting the game"] = "بدء اللعبة",
+    ["Copy the report"] = "نسخ التقرير",
+    ["The scene runs well on this phone."] = "المشهد يعمل جيداً على هذا الهاتف.",
+    ["Most of the time goes to the graphics chip: fewer dots, shadows and lamps help most."] = "معظم الوقت في معالج الرسوميات: تقليل الدقة والظلال والمصابيح يفيد أكثر.",
+    ["Most of the time goes to preparing the drawing: fewer separate objects and shadows help most."] = "معظم الوقت في تجهيز الرسم: تقليل العناصر المنفصلة والظلال يفيد أكثر.",
+    ["Most of the time goes to the game itself: scripts, physics and animation."] = "معظم الوقت في اللعبة نفسها: السكربتات والفيزياء والتحريك.",
+    ["The time is spread over several things."] = "الوقت موزع على عدة أشياء.",
+    ["Full"] = "كاملة",
     ["Tap the state the arrow should lead to"] = "اضغط على الحالة التي يصل إليها السهم",
     ["The bone that carries the whole model along. Its movement becomes root motion."] = "العظم الذي يحمل النموذج كله. حركته تصبح Root Motion.",
     ["The first arrow whose conditions hold is taken; otherwise the default state starts."] = "يؤخذ أول سهم تتحقق شروطه، وإلا تبدأ الحالة الافتراضية.",

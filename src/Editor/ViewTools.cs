@@ -27,6 +27,7 @@ sealed partial class SceneView {
     Camera Shown() { if (CameraPics == 0) return null; if (Picked is { } p && p.gameObject.activeInHierarchy) return p; foreach (var g in EditorState.Selection) if (g.GetComponent<Camera>() is { } c && c != null && g.activeInHierarchy) return c; return CameraPics == 2 ? Camera.main ?? Cameras().FirstOrDefault(c => c.gameObject.activeInHierarchy) : null; }
     /// The list that opens from the name on the picture.
     public void PickCamera(Control from) { var l = new List<MenuItem2> { new(L.T("Follow the chosen camera"), () => Picked = null, "mouse-pointer-2", Picked == null), null }; var now = Shown(); foreach (var c in Cameras()) { var k = c; l.Add(new(k.name, () => Picked = k, k.CompareTag("MainCamera") ? "video" : "camera", Picked == k || Picked == null && now == k, Off: !k.gameObject.activeInHierarchy)); } l.Add(null); l.Add(new(L.T("Hide the picture"), () => { Picked = null; CameraPics = 0; }, "eye-off")); Ui.Menu(from, l.ToArray(), L.T("Cameras"), true); }
+    Camera seenCam; int seenW, seenH, seenEpoch = -1, seenFbo, seenC, seenD; double seenAt;
     private void SeeCamera(int target, int w, int h, float k)
     {
         var c = Bounds.Width >= 260.0 && Bounds.Height >= 170.0 ? Shown() : null;
@@ -38,7 +39,10 @@ sealed partial class SceneView {
             if (wide < 96) { wide = 96; high = Math.Min(wide / a, Bounds.Height * .5); }
             var r = new Rect(L.Rtl ? 8.0 : Bounds.Width - wide - 8.0, Bounds.Height - Low - high, wide, high); now.Add((c, r));
             var stats = RenderPipeline.stats;
-            RenderPipeline.Render(x: (int)(r.X * (double)k), y: (int)((Bounds.Height - r.Bottom) * (double)k), w: Math.Max(2, (int)(r.Width * (double)k)), h: Math.Max(2, (int)(r.Height * (double)k)), v: RenderPipeline.From(c), rs: EditorState.Scene?.render ?? new SceneRender(), fbo: target);
+            int px = (int)(r.X * (double)k), py = (int)((Bounds.Height - r.Bottom) * (double)k), pw = Math.Max(2, (int)(r.Width * (double)k)), ph = Math.Max(2, (int)(r.Height * (double)k));
+            // on a phone that can't keep up, the small picture is not made again for every step of the big one
+            if (!RenderPipeline.Shrinks(false)) RenderPipeline.Render(RenderPipeline.From(c), EditorState.Scene?.render ?? new SceneRender(), target, px, py, pw, ph);
+            else { bool again = seenCam != c || seenW != pw || seenH != ph || seenEpoch != GL.epoch; if (again) { if (seenEpoch == GL.epoch && seenFbo != 0) { GL.DelFbo(seenFbo); GL.DelRbo(seenC); GL.DelRbo(seenD); } (seenCam, seenW, seenH, seenEpoch) = (c, pw, ph, GL.epoch); seenFbo = GL.NewFbo(); GL.BindFbo(seenFbo); GL.Rbo(GL.COLOR0, seenC = GL.NewRbo(), GL.RGBA8, pw, ph, 1); GL.Rbo(GL.DS_ATT, seenD = GL.NewRbo(), GL.DS, pw, ph, 1); } double t = clock.Elapsed.TotalSeconds; if (again || settling || t - seenAt > .35) { seenAt = t; RenderPipeline.Render(RenderPipeline.From(c), EditorState.Scene?.render ?? new SceneRender(), seenFbo, 0, 0, pw, ph); } GL.Enable(GL.SCISSOR, false); GL.BindFbo(seenFbo, GL.READ_FBO); GL.BindFbo(target, GL.DRAW_FBO); GL.BlitTo(pw, ph, px, py); GL.BindFbo(target); }
             RenderPipeline.stats = stats;
         }
         if (now.SequenceEqual(Seen)) return;

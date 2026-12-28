@@ -95,7 +95,8 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
             }
             Profiler.End();
         }
-        int s = Math.Min(QualitySettings.antiAliasing, GL.maxSamples);
+        var quality = ViewQuality.Of(EditorState.Playing); limits = quality.Limits(); if (settling && !EditorState.Playing) limits = quality.Still(limits, Cost, gpuCost); limits?.Hold(); Says = quality.Says(RenderPipeline.Shrinks(Game && (EditorState.Playing || Preview?.parts == null)) ? limits : null);
+        int s = RenderPipeline.Shrinks(Game && (EditorState.Playing || Preview?.parts == null)) ? 1 : Math.Min(QualitySettings.antiAliasing, GL.maxSamples);
         int num5 = Target(num3, num4, s);
         bool flag2 = false;
         Show_ preview = Preview;
@@ -140,7 +141,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
                 RenderPipeline.NextFrame();
             }
             v.lightFrom = CamRot * new Vector3(-0.45f, -0.6f, 1f);
-            RenderPipeline.Render(in v, new SceneRender(), num5, 0, 0, num3, num4, null, editorGrid: true);
+            RenderPipeline.RenderScene(in v, new SceneRender(), num5, num3, num4, true);
             Gizmos.Reset();
             alive |= RenderPipeline.moves;
             RenderPipeline.moves = false;
@@ -218,7 +219,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
                 v2.clear = CameraClearFlags.SolidColor;
                 v2.back = new Color(0.19f, 0.21f, 0.25f);
             }
-            RenderPipeline.Render(in v2, EditorState.Scene?.render ?? new SceneRender(), num5, 0, 0, num3, num4, null, ShowGrid && !flat);
+            RenderPipeline.RenderScene(in v2, EditorState.Scene?.render ?? new SceneRender(), num5, num3, num4, ShowGrid && !flat);
             Gizmos.Reset();
             SeeCamera(num5, num3, num4, num2);
             if (flag3)
@@ -239,7 +240,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         }
         GL.BindFbo(fb);
         Profiler.Begin("Waiting for graphics");
-        GL.Finish();
+        double fromGpu = clock.Elapsed.TotalSeconds; GL.Finish(); gpuNow = (float)(clock.Elapsed.TotalSeconds - fromGpu) * 1000;
         Profiler.End();
         Profiler.Close(RenderPipeline.stats);
     }
@@ -247,6 +248,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     {
         Debug.LogException(e2);
     }
+    finally { limits?.Release(); }
     if (!EditorState.Playing && !settling && !alive)
     {
         if (settle == null)
@@ -261,9 +263,10 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         settle.Stop();
         settle.Start();
     }
-    settling = false; Drawn++;
+    bool still = settling; settling = false; Drawn++;
     float cost = (float)(clock.Elapsed.TotalSeconds - totalSeconds) * 1000f;
     Cost = Cost <= 0f || cost > Cost * 4f || cost < Cost / 4f ? cost : Mathf.Lerp(Cost, cost, 0.15f);
+    gpuCost = gpuNow; if (!still) ViewQuality.Of(EditorState.Playing).Took(cost, gpuNow);
     if (totalSeconds - lastEnd > 0.25)
     {
         frames = 0;
@@ -287,8 +290,11 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
             return;
         }
     }
+    if (ViewQuality.Of(EditorState.Playing).Frames is > 0 and var cap && 1.0 / cap - (clock.Elapsed.TotalSeconds - totalSeconds) is > .004 and var rest) { pace ??= new(); pace.Stop(); pace.Interval = TimeSpan.FromSeconds(rest - .002); if (!paced) { paced = true; pace.Tick += (_, _) => { pace.Stop(); RequestNextFrameRendering(); }; } pace.Start(); return; }
     RequestNextFrameRendering();
 }
+    DispatcherTimer pace; bool paced; RenderLimits limits; float gpuNow, gpuCost; /// How much of the resolution is drawn, for the line of numbers.
+    public string Says { get; private set; } = "";
     double lastEnd; /// How long the last pictures took, in thousandths of a second.
     public float Cost { get; private set; } /// Pictures follow each other now, so their rate can be measured. A still scene is drawn only when it changes.
     public bool Running => Fps > 0f && EditorState.Playing && !EditorState.Paused;

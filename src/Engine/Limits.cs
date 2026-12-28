@@ -1,0 +1,19 @@
+namespace Star3D;
+/// What the editor allows a picture to cost on this phone. It only ever lowers what the project asks for, and the project itself is not changed.
+public sealed class RenderLimits { public float scale = 1, shadowDistance = float.MaxValue; public int antiAliasing = 4, shadowResolution = 4096, shadowCascades = 4, lights = 32; public bool shadows = true, softShadows = true, effects = true, simple;
+    (float d, int aa, int r, int c, int l, ShadowQuality s) was; bool on;
+    /// Lowers the project's own quality for the time of one picture. Scripts always see the project's values.
+    internal void Hold() { if (on) return; on = true; was = (QualitySettings.shadowDistance, QualitySettings.antiAliasing, QualitySettings.shadowResolution, QualitySettings.shadowCascades, QualitySettings.pixelLightCount, QualitySettings.shadows); QualitySettings.shadowDistance = Mathf.Min(was.d, shadowDistance); QualitySettings.antiAliasing = Math.Min(was.aa, antiAliasing); QualitySettings.shadowResolution = Math.Min(was.r, shadowResolution); QualitySettings.shadowCascades = Math.Min(was.c, shadowCascades); QualitySettings.pixelLightCount = Math.Min(was.l, lights); if (!shadows) QualitySettings.shadows = ShadowQuality.Disable; else if (!softShadows && was.s == ShadowQuality.All) QualitySettings.shadows = ShadowQuality.HardOnly; ShaderProgram.simple = simple; RenderPipeline.now = this; }
+    internal void Release() { if (!on) return; on = false; (QualitySettings.shadowDistance, QualitySettings.antiAliasing, QualitySettings.shadowResolution, QualitySettings.shadowCascades, QualitySettings.pixelLightCount, QualitySettings.shadows) = was; ShaderProgram.simple = false; RenderPipeline.now = null; } }
+public static partial class RenderPipeline {
+    /// The limits of the picture that is being drawn, or null for a picture as the project wants it.
+    internal static RenderLimits now; static bool topLater;
+    /// True when the 3D part of this picture is drawn with fewer dots. Games made of whole pixels keep all of them.
+    internal static bool Shrinks(bool game) { if (now is not { scale: < .995f }) return false; if (game) foreach (var p in PixelPerfectCamera.all) if (p.enabled) return false; return true; }
+    static (int, int) Small(int w, int h) => (Math.Max(16, (int)MathF.Round(w * now.scale)), Math.Max(16, (int)MathF.Round(h * now.scale)));
+    static Target SmallTarget(int w, int h) => Target.Get("small", w, h, GL.RGBA8, Math.Min(QualitySettings.antiAliasing, GL.maxSamples), z: true);
+    /// Spreads the small picture over the whole one, softly.
+    static void Spread(Target small, int fbo, int x, int y, int w, int h) { GL.Enable(GL.SCISSOR, false); var from = small; if (small.samples > 1) { from = Target.Get("smallFlat", small.w, small.h); GL.BindFbo(small.fbo, GL.READ_FBO); GL.BindFbo(from.fbo, GL.DRAW_FBO); GL.Blit(small.w, small.h); } GL.BindFbo(small.fbo); GL.Done(small.samples > 1); GL.BindFbo(from.fbo, GL.READ_FBO); GL.BindFbo(fbo, GL.DRAW_FBO); GL.Stretch(from.w, from.h, x, y, w, h); GL.BindFbo(fbo); }
+    /// The scene as the editor sees it: the scene itself may be small, while handles and marks on top are always sharp.
+    public static void RenderScene(in View v, SceneRender rs, int fbo, int w, int h, bool editorGrid) { if (!Shrinks(false)) { Render(in v, rs, fbo, 0, 0, w, h, null, editorGrid); return; } var (sw, sh) = Small(w, h); var t = SmallTarget(sw, sh); topLater = true; try { Render(in v, rs, t.fbo, 0, 0, sw, sh, null, editorGrid); } finally { topLater = false; } Spread(t, fbo, 0, 0, w, h); GL.Viewport(0, 0, w, h); GL.ClearDepth(); GL.Enable(GL.BLEND); GL.BlendAlpha(); var vp = v.proj * v.view; OnTop(in vp); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Enable(GL.CULL, false); GL.Enable(GL.DEPTH_TEST, false); GL.BindVao(0); GL.Use(0); }
+}
