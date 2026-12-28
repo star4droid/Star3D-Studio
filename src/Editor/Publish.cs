@@ -219,21 +219,24 @@ static class Publish {
         c.ThrowIfCancellationRequested();
         say("Choosing the files", 0.12);
         List<string> source2 = GameContents.Of(pj, sc, set, P.everyFile);
+        say("Putting sprites together", 0.14);
+        AtlasPacker.Plan plan = AtlasPacker.Prepare(pj, source2, Thumbs.Png);
+        foreach (string x in plan.says) Debug.LogWarning(x);
         string text5 = Path.Combine(Work, "game.s3d");
         List<(string, long)> parts = new List<(string, long)>();
         say("Packing the files", 0.18);
         using (FileStream o = File.Create(text5))
         {
-            GamePack.Write(o, set, code, source2.Select((string u) => ((string u, string, JsonObject, Func<byte[]>))(u: u, pj.GuidOf(u), pj.Info(u), () =>
+            GamePack.Write(o, set, code, source2.Select((string u) => ((string u, string, JsonObject, Func<byte[]>))(u: u, pj.GuidOf(u), plan.changed.TryGetValue(u, out var ch) ? ch.info : pj.Info(u), () =>
             {
                 c.ThrowIfCancellationRequested();
-                byte[] array3 = pj.Read(u);
+                byte[] array3 = plan.changed.TryGetValue(u, out var ch) ? ch.data : pj.Read(u);
                 lock (parts)
                 {
                     parts.Add((u, array3.Length));
                     return array3;
                 }
-            })).Concat(pj.Scripts.Libs.Where(l => !l.EditorOnly && l.Code != null).Select(l => (("//lib/" + l.Name, (string)null, (JsonObject)null, (Func<byte[]>)(() => l.Code))))).ToList(), (float k) =>
+            })).Concat(plan.added.Select(a => (a.path, a.guid, a.info, (Func<byte[]>)(() => { lock (parts) parts.Add((a.path, a.data.Length)); return a.data; })))).Concat(pj.Scripts.Libs.Where(l => !l.EditorOnly && l.Code != null).Select(l => (("//lib/" + l.Name, (string)null, (JsonObject)null, (Func<byte[]>)(() => l.Code))))).ToList(), (float k) =>
             {
                 say("Packing the files", 0.18 + 0.55 * (double)k);
             });

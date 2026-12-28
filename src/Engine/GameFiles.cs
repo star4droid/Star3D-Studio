@@ -14,7 +14,7 @@ public abstract class GameFiles {
     ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".hdr", ".tga", ".psd", ".tif",
     ".tiff", ".exr"
 }; public static bool IsFont(string p) => Path.GetExtension(p).ToLowerInvariant() is ".ttf" or ".otf" or ".ttc"; public static bool IsSound(string p) => Path.GetExtension(p).ToLowerInvariant() is ".wav" or ".mp3" or ".ogg" or ".flac"; public static bool IsVideo(string p) => Path.GetExtension(p).ToLowerInvariant() is ".mp4" or ".webm" or ".mkv" or ".3gp" or ".mov" or ".m4v"; /// Files that hold one object of a class, as text.
-    public static bool IsAsset(string f) => Path.GetExtension(f).ToLowerInvariant() is ".asset" or ".preset" or ".guiskin" or ".brush" or ".signal" or ".fontsettings";
+    public static bool IsAsset(string f) => Path.GetExtension(f).ToLowerInvariant() is ".asset" or ".preset" or ".guiskin" or ".brush" or ".signal" or ".fontsettings" or ".spriteatlas";
     public static bool IsImage(string p) => images.Contains(Path.GetExtension(p).ToLowerInvariant());
     static float F(JsonNode n, float d) => n is JsonValue v && v.TryGetValue(out double x) ? (float)x : d; static JsonObject tuned; /// Puts the numbers of the project settings back that a game may have changed.
     readonly Dictionary<string, (long at, string name)> shaderNames = new(); /// The shader file whose text begins with this name.
@@ -277,7 +277,7 @@ public abstract class GameFiles {
                 json = Text(rel)
             };
             break;
-        case ".asset": case ".preset": case ".guiskin": case ".brush": case ".signal":  case ".fontsettings":
+        case ".asset": case ".preset": case ".guiskin": case ".brush": case ".signal":  case ".fontsettings": case ".spriteatlas":
         {
             if (Read(rel) is { Length: > 4 } land && land.AsSpan(0, 4).SequenceEqual("S3DT"u8)) { asset = TerrainData.Load(land, Ref); break; }
             if (Read(rel) is var whole && Mesh.IsFile(whole)) { asset = Mesh.FromFile(whole); asset.name = Path.GetFileNameWithoutExtension(rel); break; }

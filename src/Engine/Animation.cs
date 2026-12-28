@@ -997,7 +997,7 @@ static class HumanNames {
 }
 
 /// The state of every animated value under one object, for mixing clips.
-sealed class BonePose {
+sealed partial class BonePose {
     internal readonly Transform root; internal readonly Transform[] t; readonly Dictionary<string, int> at = new(); internal readonly Vector3[] p, s; internal readonly Quaternion[] r; readonly bool[] touched; readonly Dictionary<(string, string, string), Prop> props = new(); internal readonly Avatar avatar; internal readonly HumanRig rig; internal readonly int[] rigAt; internal readonly Quaternion[] body; internal Vector3 hips; internal bool bodyOn; Vector3 hipsAcc; readonly Dictionary<string, int> bodyAt = new(); internal sealed class Prop { public bool whole; public Action<float> set; public Func<float> get; public float v, first; public bool on; }
     Vector3[] p0, s0; Quaternion[] r0;
     internal BonePose(Transform root, Avatar av) { this.root = root; avatar = av; var l = new List<Transform>(); void Go(Transform x, string path) { at.TryAdd(path, l.Count); l.Add(x); foreach (var k in x.kids) Go(k, path == "" ? k.name : path + "/" + k.name); } Go(root, ""); t = l.ToArray(); p = new Vector3[t.Length]; s = new Vector3[t.Length]; r = new Quaternion[t.Length]; touched = new bool[t.Length]; Read(); p0 = (Vector3[])p.Clone(); s0 = (Vector3[])s.Clone(); r0 = (Quaternion[])r.Clone(); if (av is { isHuman: true }) { rig = av.Rig(); rigAt = av.bones.Select(b => at.GetValueOrDefault(b.path, -1)).ToArray(); body = new Quaternion[rig.bones.Length]; for (int i = 0; i < body.Length; i++) { body[i] = Quaternion.identity; bodyAt["#" + rig.bones[i]] = i; } } }

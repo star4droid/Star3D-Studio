@@ -670,6 +670,9 @@ sealed class ProjectPanel : UserControl {
     case ".physicsmaterial2d":
         result = "circle-dot";
         break;
+    case ".spriteatlas":
+        result = "blocks";
+        break;
     case ".preset":
         result = "sliders-horizontal";
         break;
@@ -843,6 +846,11 @@ sealed class ProjectPanel : UserControl {
         EditorState.SelectFile(p.CreateFile(folder, "New Physics Material 2D", ".physicsMaterial2D", Json.Block(new PhysicsMaterial2D(), SceneFile.AssetRef).ToJsonString(Json.Pretty)));
         main.Show("Inspector");
     }, "circle-dot"));
+    list.Add(new MenuItem2(L.T("Sprite Atlas"), () =>
+    {
+        EditorState.SelectFile(p.CreateFile(folder, "New Sprite Atlas", ".spriteatlas", new JsonObject { ["type"] = "SpriteAtlas", ["data"] = Json.Block(new Star3D.U2D.SpriteAtlas(), SceneFile.AssetRef) }.ToJsonString(Json.Pretty)));
+        main.Show("Inspector");
+    }, "blocks"));
     list.Add(Tl("Rule Tile"));
     list.Add(Tl("Animated Tile"));
     list.Add(Tl("Tile"));

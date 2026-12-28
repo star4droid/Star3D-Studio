@@ -687,21 +687,21 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
             {
                 id = "0",
                 name = name,
-                rect = new Rect(0f, 0f, width, height)
+                rect = new Rect(0f, 0f, SheetW, SheetH)
             });
         }
         List<SpriteRect> list2 = list;
         foreach (SpriteRect item in list2)
         {
-            SpriteRect spriteRect2 = ((shrunk == 1f || (item == list2[0] && item.rect.width == (float)width)) ? item : item.Scaled(shrunk));
-            Sprite sprite = Sprite.Make(this, spriteRect2, sheet.pixelsPerUnit * shrunk);
+            SpriteRect spriteRect2 = ((shrunk == 1f || (item == list2[0] && item.rect.width == (float)SheetW)) ? item : item.Scaled(shrunk));
+            Sprite sprite = FromAtlas(spriteRect2, sheet.pixelsPerUnit * shrunk, (sheet.mode == SheetMode.Single) ? "0" : spriteRect2.id) ?? Sprite.Make(this, spriteRect2, sheet.pixelsPerUnit * shrunk);
             sprite.guid = guid + "#Sprite/" + ((sheet.mode == SheetMode.Single) ? "0" : spriteRect2.id);
             sprite.assetPath = assetPath;
             cut.Add(sprite);
         }
         return cut;
     }
-} SpriteRect Whole(SpriteRect r) { r = r.Clone(); r.name = name; r.rect = new(0, 0, width, height); return r; } public void Recut() { cut = null; tiles = null; } Dictionary<string, Star3D.Tilemaps.Tile> tiles; /// The tile that shows one of this picture's sprites. It needs no file of its own.
+} SpriteRect Whole(SpriteRect r) { r = r.Clone(); r.name = name; r.rect = new(0, 0, SheetW, SheetH); return r; } public void Recut() { cut = null; tiles = null; } Dictionary<string, Star3D.Tilemaps.Tile> tiles; /// The tile that shows one of this picture's sprites. It needs no file of its own.
     public Star3D.Tilemaps.Tile TileOf(Sprite s) { tiles ??= new(); var k = s.guid[(s.guid.LastIndexOf('/') + 1)..]; if (!tiles.TryGetValue(k, out var t)) tiles[k] = t = new() { name = s.name, sprite = s, guid = guid + "#Tile/" + k, assetPath = assetPath }; return t; } internal Asset Part(string k) { if (k.StartsWith("Tile/")) return sprites.FirstOrDefault(s => s.guid.EndsWith("#Sprite/" + k[5..])) is { } sp ? TileOf(sp) : null; return sprites.FirstOrDefault(s => s.guid.EndsWith("#" + k)); }
     int id, epoch, stamp = 1, sent; internal int Version => HashCode.Combine(GetInstanceID(), stamp); public bool isHdr => half != null; public bool mipmaps = true; readonly bool lin; public static Func<byte[], (int w, int h, byte[] rgba)?> decoder; public Texture2D(int w, int h, bool linear = false) { width = w; height = h; lin = linear; px = new byte[w * h * 4]; } public Texture2D(int w, int h, byte[] rgba, bool linear = false) { width = w; height = h; lin = linear; px = rgba; } static Texture2D Flat(string n, byte v) => new Texture2D(1, 1, [v, v, v, 255], true) { name = n, mipmaps = false }; static Texture2D bk, gy; public static Texture2D blackTexture => bk ??= Flat("Black", 0); public static Texture2D grayTexture => gy ??= Flat("Gray", 128); public static Texture2D whiteTexture { get; } = new(1, 1, [255, 255, 255, 255]); internal static Texture2D flatNormal { get; } = new(1, 1, [128, 128, 255, 255], true);
     /// A copy of the pixels at another size.

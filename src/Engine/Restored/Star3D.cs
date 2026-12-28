@@ -6237,6 +6237,7 @@ public sealed class TextureImport
         {
             return null;
         }
+        if (meta?["atlas"] is JsonObject at) { texture2D.atlas = at; if ((bool?)at["stub"] == true) { texture2D.shrunk = (float)at["k"]; return texture2D; } }
         if (compression != TextureCompression.None)
         {
             print = Convert.ToHexString(MD5.HashData(file));

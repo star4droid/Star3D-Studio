@@ -2276,6 +2276,11 @@ sealed partial class InspectorPanel : UserControl {
                             p.Children.Add(textBlock2);
                         }
                     }
+                    else if (selectedAsset is Star3D.U2D.SpriteAtlas atl)
+                    {
+                        Fill(selectedAsset);
+                        p.Children.Add(new AtlasPage(atl));
+                    }
                     else if (selectedAsset is TerrainLayer)
                     {
                         Fill(selectedAsset);
