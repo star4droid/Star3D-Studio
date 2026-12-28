@@ -1649,6 +1649,7 @@ public static partial class RenderPipeline {
         {
             VisualEffect.StepAll(tick);
         }
+        else if (!v.capture && v.only != null) foreach (Renderer o in v.only) if (o is VisualEffect { destroyed: false } e) e.Watch(tick);
         if (v.only == null)
         {
             foreach (LODGroup item in LODGroup.all)

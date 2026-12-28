@@ -12,7 +12,8 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     protected override void OnOpenGlInit(GlInterface gl) { try { GL.Load(n => gl.GetProcAddress(n)); Error = null; ready = true; Starts++; mine = GL.epoch; } catch (Exception e) { Error = e.Message; } } protected override void OnOpenGlLost() { ready = false; } protected override void OnOpenGlDeinit(GlInterface gl) { ready = false; try { GL.Free(mine); } catch (Exception e) { Star3D.Animations.Rigging.RigBuilder.HideAll(); Debug.LogException(e); } } int mine;
     /// Something shown instead of the scene: a model, a clip on its model, a material.
     public sealed class Show_ { public GameObject root; public AnimationClip clip; public float time; public bool playing = true, loop = true; public string name; internal Renderer[] parts; internal Pose_ pose; public Action<float> tick; 
-    public bool edit;
+    public bool edit; /// Moves by itself and is seen on a dark ground.
+    public bool moves;
 } internal sealed class Pose_ { } public Show_ Preview { get; private set; } (Vector3, float, float, float) camKeep; public event Action PreviewChanged;
     public void Look(Show_ p) { bool first = Preview == null; if (first && p != null) camKeep = Cam; if (p != null) { bool same = Preview != null && Preview.name == p.name; if (p.root != null) { p.parts = p.root.GetComponentsInChildren<Renderer>(true); if (!same) { var b = new Bounds(Vector3.zero, Vector3.one); bool any = false; foreach (var r in p.parts) { var q = r.bounds; if (!any) { b = q; any = true; } else b.Encapsulate(q); } pivot = b.center; dist = Mathf.Max(.05f, b.extents.magnitude * 2.6f); yaw = 205; pitch = 12; } } } else if (!first) Cam = camKeep; Preview = p; PreviewChanged?.Invoke(); Redraw(); }
     internal Quaternion CamRot => Quaternion.Euler(pitch, yaw, 0); internal Vector3 CamPos => pivot - CamRot * Vector3.forward * dist;
@@ -131,9 +132,17 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
             }
             RenderPipeline.View v = View();
             v.only = preview.parts;
+            if (preview.moves)
+            {
+                v.clear = CameraClearFlags.SolidColor;
+                v.back = new Color(0.1f, 0.11f, 0.13f);
+                RenderPipeline.NextFrame();
+            }
             v.lightFrom = CamRot * new Vector3(-0.45f, -0.6f, 1f);
             RenderPipeline.Render(in v, new SceneRender(), num5, 0, 0, num3, num4, null, editorGrid: true);
             Gizmos.Reset();
+            alive |= RenderPipeline.moves;
+            RenderPipeline.moves = false;
         }
         else if (Game)
         {

@@ -419,6 +419,7 @@ sealed partial class InspectorPanel {
                                     }
                                     return false;
                                 }
+                                if (f is "own" or "materialsList" || visualEffect.visualEffectAsset == null && f is "initialEventName" or "startSeed" or "resetSeedOnPlay" || visualEffect.visualEffectAsset != null && f is not ("visualEffectAsset" or "initialEventName" or "startSeed" or "resetSeedOnPlay" or "sortingLayerID" or "sortingOrder" or "enabled")) return true;
                                 if (((!(f == "groundHeight") && !(f == "bounce")) || visualEffect.ground) && ((!(f == "turbulenceSize") && !(f == "turbulenceSpeed")) || visualEffect.turbulence != 0f) && (!(f == "attraction") || !(visualEffect.attractor == null)) && (!(f == "ground") || !visualEffect.localSpace) && (!(f == "shapeSize") || visualEffect.shape != VfxShape.Point))
                                 {
                                     if (!(f == "materialsList") && !(f == "shadowCastingMode"))

@@ -2087,7 +2087,7 @@ public static partial class AssetDatabase
         ["animationclip"] = new string[1] { ".anim" },
         ["animatorcontroller"] = new string[1] { ".controller" },
         ["shader"] = new string[2] { ".shader", ".shadergraph" },
-        ["font"] = new string[3] { ".ttf", ".otf", ".ttc" },
+        ["visualeffectasset"] = new string[1] { ".vfx" }, ["font"] = new string[3] { ".ttf", ".otf", ".ttc" },
         ["textasset"] = new string[8] { ".txt", ".json", ".csv", ".xml", ".md", ".yaml", ".bytes", ".html" },
         ["visualtreeasset"] = new string[1] { ".uxml" },
         ["stylesheet"] = new string[2] { ".uss", ".tss" },

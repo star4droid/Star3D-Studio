@@ -598,6 +598,9 @@ sealed class ProjectPanel : UserControl {
     case ".cs":
         result = "file-code";
         break;
+    case ".vfx":
+        result = "sparkles";
+        break;
     case ".vgraph":
         result = "blocks";
         break;
@@ -713,6 +716,10 @@ sealed class ProjectPanel : UserControl {
     {
         main.Visual.Open(f);
     }
+    else if (f.EndsWith(".vfx"))
+    {
+        main.Effect.Open(f);
+    }
     else if (f.EndsWith(".shadergraph") || f.EndsWith(".shadersubgraph"))
     {
         main.Graph.Open(f);
@@ -786,6 +793,7 @@ sealed class ProjectPanel : UserControl {
     {
         VisualPanel.New(main, folder);
     }, "blocks"));
+    list.Add(new MenuItem2(L.T("Effect graph"), () => EffectPanel.New(main, folder), "sparkles"));
     list.Add(new MenuItem2(L.T("Shader graph"), () =>
     {
         GraphPanel.New(main, folder);
