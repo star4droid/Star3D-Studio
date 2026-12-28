@@ -112,7 +112,7 @@ __glsl float3 s3Pbr(float3 albedo, float metallic, float3 specular, float smooth
 #define UNITY_DECLARE_TEX2D_NOSAMPLER(t) sampler2D t
 #define UNITY_DECLARE_TEXCUBE(t) samplerCUBE t
 #define UNITY_DECLARE_TEX2DARRAY(t) Texture2DArray t
-#define UNITY_DECLARE_DEPTH_TEXTURE(t) sampler2D t
+#define UNITY_DECLARE_DEPTH_TEXTURE(t) sampler2D_float t
 #define UNITY_DECLARE_SCREENSPACE_TEXTURE(t) sampler2D t
 #define UNITY_SAMPLE_SCREENSPACE_TEXTURE(t, uv) tex2D(t, uv)
 #define UNITY_ARGS_TEX2D(t) t
@@ -125,10 +125,10 @@ __glsl float3 s3Pbr(float3 albedo, float metallic, float3 specular, float smooth
 #define SCREENSPACE_TEXTURE sampler2D
 SamplerState s3State;
 #define TEXTURE2D(t) Texture2D t
-#define TEXTURE2D_FLOAT(t) Texture2D t
+#define TEXTURE2D_FLOAT(t) Texture2D_float t
 #define TEXTURE2D_HALF(t) Texture2D t
 #define TEXTURE2D_X(t) Texture2D t
-#define TEXTURE2D_X_FLOAT(t) Texture2D t
+#define TEXTURE2D_X_FLOAT(t) Texture2D_float t
 #define TEXTURE2D_ARRAY(t) Texture2DArray t
 #define TEXTURECUBE(t) TextureCube t
 #define TEXTURE3D(t) Texture3D t

@@ -5,6 +5,8 @@ namespace Star3D.Editor;
 sealed class ViewQuality(string key) {
     public static readonly ViewQuality Edit = new("edit"), Play = new("play"); public static ViewQuality Of(bool playing) => playing ? Play : Edit;
     /// Something that measures decides the limits for now.
+    /// Saves every text that goes to the driver from now on, to look at its cost.
+    internal static void Texts(string dir) { Directory.CreateDirectory(dir); int no = 0; GL.told = (n, v, f) => { int i = Interlocked.Increment(ref no); File.WriteAllText(Path.Combine(dir, $"{i:000}_{string.Concat(n.Split(Path.GetInvalidFileNameChars())).Replace(' ', '_')}.txt"), v + "\n=====\n" + f); }; }
     internal static void Mute() => GL.Mute(); internal static bool PhoneRules { get => GL.phone; set => GL.phone = value; } internal static string Kept() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return $"{GC.GetTotalMemory(true) / 1048576.0:0.0} MB kept, {Process.GetCurrentProcess().WorkingSet64 >> 20} MB in all, {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20} MB heap, {AppDomain.CurrentDomain.GetAssemblies().Count(a => a.GetName().Name.StartsWith("Game"))} game parts, {GL.Kept()}"; } internal static string Refused => string.Join(" | ", GL.refused.Distinct().Take(5));
     public static RenderLimits forced; public static bool measuring;
     string Get(string k, string d) => Prefs.Get($"view.{key}.{k}", d); void Put(string k, string v) { Prefs.Set($"view.{key}.{k}", v); made = null; }
