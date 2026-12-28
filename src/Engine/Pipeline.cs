@@ -237,7 +237,7 @@ public static partial class RenderPipeline {
     static bool Shown(GameObject g) { for (var t = g.transform; t is not null; t = t.parent) if (!t.gameObject.activeSelf) return false; return true; } static Light studio; static Light Studio(Vector3 d) { if (studio is null || studio.destroyed) { studio = new Light { type = LightType.Directional, shadows = LightShadows.Soft }; new GameObject("studio", (Scene)null).Attach(studio); } studio.transform.rotation = Quaternion.LookRotation(d); return studio; }
     static readonly List<Vector4> boneData = new(); static int boneTex, boneEpoch; static int BoneTex() { if (boneEpoch == GL.epoch) return boneTex; boneEpoch = GL.epoch; boneTex = GL.NewTexture(); GL.BindTexture(5, boneTex); GL.TexImage(0, 0x8814, 1, 1, GL.RGBA, GL.FLOAT, default); foreach (var (k, x) in new[] { (0x2801, 0x2600), (0x2800, 0x2600), (0x2802, 0x812F), (0x2803, 0x812F) }) GL.TexParam(k, x); return boneTex; } static void Bones() { int rows = (boneData.Count + 1022) / 1023; while (boneData.Count < rows * 1023) boneData.Add(default); GL.BindTexture(5, BoneTex()); GL.TexImage(0, 0x8814, 1023, rows, GL.RGBA, GL.FLOAT, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(boneData))); }
     static readonly Plane[] fr = new Plane[6]; static void Frustum(in Matrix4x4 m) { Vector4 a = m.GetRow(3); for (int i = 0; i < 6; i++) { var r = m.GetRow(i / 2); var p = (i & 1) == 0 ? a + r : a - r; Vector3 n = p; float l = n.magnitude; fr[i] = new() { normal = n / l, distance = p.w / l }; } } static bool Inside(in Bounds b, int planes = 6) { for (int i = 0; i < planes; i++) { var n = fr[i].normal; if (Vector3.Dot(n, b.center) + fr[i].distance + MathF.Abs(n.x) * b.extents.x + MathF.Abs(n.y) * b.extents.y + MathF.Abs(n.z) * b.extents.z < 0) return false; } return true; }
-    static void Instances(List<Matrix4x4> l) { GL.BindBuffer(GL.ARRAY, ibo); GL.Data<Matrix4x4>(GL.ARRAY, CollectionsMarshal.AsSpan(l), GL.STREAM); for (int i = 0; i < 4; i++) GL.Attrib(8 + i, 4, GL.FLOAT, false, 64, i * 16, 1); }
+    static void Instances(List<Matrix4x4> l) { nint at = GL.Stream(ibo, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(l))); for (int i = 0; i < 4; i++) GL.Attrib(8 + i, 4, GL.FLOAT, false, 64, (int)at + i * 16, 1); }
     internal static void Texture(int unit, Texture t, Texture2D fallback) => GL.BindTexture(unit, (t == null ? fallback : t).Handle() is var h && h != 0 ? h : fallback.Handle());
     /// Draws one camera into the framebuffer. Sizes are in pixels.
     
@@ -2321,7 +2321,9 @@ public static partial class RenderPipeline {
                 GL.BindFbo(target7.fbo, 36009);
                 GL.BlitDepth(w, h);
             }
-            if (v.clear is CameraClearFlags.Skybox or CameraClearFlags.SolidColor && target.samples > 1) { GL.BindFbo(target.fbo); GL.Done(!target.inside); }
+            if (v.clear is (CameraClearFlags.Skybox or CameraClearFlags.SolidColor) && target.samples > 1) { GL.BindFbo(target.fbo); GL.Done(!target.inside); }
+            // the finished picture covers all of it, so what stands there need not be read back into the chip first
+            if (screen.fbo == fbo && x == 0 && y == 0 && w == screen.w && h == screen.h && v.clear is (CameraClearFlags.Skybox or CameraClearFlags.SolidColor)) { GL.BindFbo(fbo); GL.Done(true); }
             Profiler.Begin("Effects"); GpuClock.Mark("Effects");
             PostProcess.Run(volumeProfile, target6, target7, v.cam, in v, rs.exposure, fbo, x, y, w, h, flag11, v.smooth);
             Profiler.End();

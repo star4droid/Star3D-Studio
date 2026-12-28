@@ -2779,6 +2779,8 @@ internal static class Scripted
             if (text3 != null)
             {
                 asset2.guid = text3;
+                // what stood in this file before is gone, also for whoever loads it next
+                if (asset2 is Texture2D or PrefabAsset) Assets.Forget(text3); else Assets.Put(asset2);
             }
         }
     }

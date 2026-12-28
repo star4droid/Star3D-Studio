@@ -35,7 +35,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         return;
     }
     double totalSeconds = clock.Elapsed.TotalSeconds;
-    float num = EditorState.Playing ? beat.Next(totalSeconds, 1 / Math.Max(30.0, Host.refresh)) : (float)Math.Min(totalSeconds - last, 0.25); if (!EditorState.Playing) beat.Reset();
+    float num = EditorState.Playing ? beat.Next(totalSeconds, 1 / Math.Max(30.0, Host.refresh), Work / 1000.0) : (float)Math.Min(totalSeconds - last, 0.25); if (!EditorState.Playing || EditorState.Paused) beat.Reset();
     last = totalSeconds;
     float num2 = (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0);
     int num3 = Math.Max(1, (int)(Bounds.Width * (double)num2));
@@ -299,7 +299,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         }
     }
     if (ViewQuality.Of(EditorState.Playing).Frames is > 0 and var cap && 1.0 / cap - (clock.Elapsed.TotalSeconds - totalSeconds) is > .004 and var rest && !EditorState.Playing) { pace ??= new(); pace.Stop(); pace.Interval = TimeSpan.FromSeconds(rest - .002); if (!paced) { paced = true; pace.Tick += (_, _) => { pace.Stop(); RequestNextFrameRendering(); }; } pace.Start(); return; }
-    if (EditorState.Playing && !EditorState.Paused) { double turn = 1 / Math.Max(30.0, Host.refresh); var q = ViewQuality.Play; int n = q.Turns(turn); if (q.Frames > 0) n = Math.Max(n, (int)Math.Round(1 / turn / q.Frames)); if (n > 1 && TopLevel.GetTopLevel(this) is { } top) { int left = n - 1 - Math.Min(n - 1, (int)((clock.Elapsed.TotalSeconds - totalSeconds) / turn)); void Turn(TimeSpan _) { if (left-- <= 0) RequestNextFrameRendering(); else top.RequestAnimationFrame(Turn); } if (left > 0) { left--; top.RequestAnimationFrame(Turn); return; } } }
+    if (EditorState.Playing && !EditorState.Paused) { double turn = 1 / Math.Max(30.0, Host.refresh); var q = ViewQuality.Play; int n = ViewQuality.measuring ? 1 : beat.Pace; if (q.Frames > 0) n = Math.Max(n, (int)Math.Round(1 / turn / q.Frames)); if (n > 1 && TopLevel.GetTopLevel(this) is { } top) { int left = n - 1 - Math.Min(n - 1, (int)((clock.Elapsed.TotalSeconds - totalSeconds) / turn)); void Turn(TimeSpan _) { if (left-- <= 0) RequestNextFrameRendering(); else top.RequestAnimationFrame(Turn); } if (left > 0) { left--; top.RequestAnimationFrame(Turn); return; } } }
     RequestNextFrameRendering();
 }
     /// What the slower of the processor and the graphics chip needed for a picture.
