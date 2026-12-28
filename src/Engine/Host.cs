@@ -256,7 +256,8 @@ public static partial class Resources {
 public sealed class ResourceRequest : AsyncOperation { public Object asset { get; internal set; } }
 public class AsyncOperation : YieldInstruction { public bool isDone { get; private set; } public float progress { get; internal set; } public bool allowSceneActivation { get; set; } = true; public int priority { get; set; } Action<AsyncOperation> then; public event Action<AsyncOperation> completed { add { if (isDone) value(this); else then += value; } remove => then -= value; } internal void Finish() { if (isDone) return; progress = 1; isDone = true; var t = then; then = null; try { t?.Invoke(this); } catch (Exception e) { Debug.LogException(e); } }
     public System.Runtime.CompilerServices.TaskAwaiter GetAwaiter() { var s = new TaskCompletionSource(); completed += _ => s.TrySetResult(); return ((Task)s.Task).GetAwaiter(); } }
-[Serializable] public sealed class QualityLevel { public string name = "Medium"; [Tooltip("Lower draws fewer dots and is faster")] [Range(.3f, 1)] public float renderScale = 1; [Tooltip("Smooths edges: 1, 2 or 4")] [Range(1, 4)] public int antiAliasing = 4; [Range(256, 4096)] public int shadowResolution = 2048; [Range(1, 4)] public int shadowCascades = 2; [Min(1)] public float shadowDistance = 60; [Tooltip("0 follows the screen")] [Range(0, 120)] public int frameRate; 
+public enum PictureFilter { Automatic, [InspectorName("Bilinear")] Bilinear, [InspectorName("Nearest-Neighbor")] Nearest, [InspectorName("Super Resolution")] SuperResolution }
+[Serializable] public sealed class QualityLevel { public string name = "Medium"; [Tooltip("Lower draws fewer dots and is faster")] [Range(.3f, 1)] public float renderScale = 1; [Tooltip("How the picture of fewer dots is made as large as the screen. Automatic leaves it to the screen, which costs nothing but makes the interface coarser too. The others keep the interface sharp, and Super Resolution follows the edges")] public PictureFilter upscaling; [Tooltip("Smooths edges: 1, 2 or 4")] [Range(1, 4)] public int antiAliasing = 4; [Range(256, 4096)] public int shadowResolution = 2048; [Range(1, 4)] public int shadowCascades = 2; [Min(1)] public float shadowDistance = 60; [Tooltip("0 follows the screen")] [Range(0, 120)] public int frameRate; 
     [Tooltip("The most lamps drawn at once")]
     [Range(1f, 32f)]
     public int pixelLights = 32;
@@ -278,13 +279,14 @@ public class AsyncOperation : YieldInstruction { public bool isDone { get; priva
     [Range(0f, 7f)]
     public int maximumLOD;
 }
-public static partial class QualitySettings { public static int shadowCascades = 2, shadowResolution = 2048, antiAliasing = 4; public static float shadowDistance = 60; public static float renderScale = 1; public static int vSyncCount { get; set; } = 1;
+public static partial class QualitySettings { /// How a picture drawn with fewer dots is made as large as the screen, and how sharp.
+    public static Rendering.Universal.UpscalingFilterSelection upscaling; public static float sharpness = .92f; public static int shadowCascades = 2, shadowResolution = 2048, antiAliasing = 4; public static float shadowDistance = 60; public static float renderScale = 1; public static int vSyncCount { get; set; } = 1;
     static List<QualityLevel> Fresh() => [new() { name = "Low", renderScale = .7f, antiAliasing = 1, shadowResolution = 1024, shadowCascades = 1, shadowDistance = 30, frameRate = 30 }, new(), new() { name = "High", shadowCascades = 4, shadowResolution = 4096, shadowDistance = 120 }]; public static List<QualityLevel> levels = Fresh(); static int level = 1; public static string[] names => levels.Select(l => l.name).ToArray(); public static int GetQualityLevel() => level;
     public static void SetQualityLevel(int index, bool applyExpensiveChanges = true)
 {
     level = Mathf.Clamp(index, 0, levels.Count - 1);
     QualityLevel qualityLevel = levels[level];
-    renderScale = Mathf.Clamp(qualityLevel.renderScale, 0.25f, 1f);
+    renderScale = Mathf.Clamp(qualityLevel.renderScale, 0.25f, 1f); upscaling = (Rendering.Universal.UpscalingFilterSelection)(int)qualityLevel.upscaling;
     antiAliasing = ((qualityLevel.antiAliasing >= 4) ? 4 : ((qualityLevel.antiAliasing < 2) ? 1 : 2));
     int num = 256;
     while (num < qualityLevel.shadowResolution && num < 4096)

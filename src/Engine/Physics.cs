@@ -65,7 +65,7 @@ public class Collision {
 }
 /// Everything the simulation holds, and the traffic between it and the scene.
 static unsafe class World {
-    static bool? have; internal static bool open; static readonly Dictionary<int, Collider> cols = new(); internal static readonly Dictionary<int, Rigidbody> bodies = new(); internal static readonly Dictionary<int, Joint> joints = new(); internal static readonly List<Collider> tracked = new(); internal static readonly List<WheelCollider> wheels = new();
+    static bool? have; internal static readonly System.Collections.Concurrent.ConcurrentQueue<nint> spent = new(); internal static bool open; static readonly Dictionary<int, Collider> cols = new(); internal static readonly Dictionary<int, Rigidbody> bodies = new(); internal static readonly Dictionary<int, Joint> joints = new(); internal static readonly List<Collider> tracked = new(); internal static readonly List<WheelCollider> wheels = new();
     static readonly HashSet<(int, int)> touching = new(), inside = new(); static readonly List<Rigidbody> smooth = new(); static readonly HashSet<GameObject> listeners = new();
     /// False when the library is missing, so a scene still opens and plays without physics.
     internal static bool Have { get { if (have is { } h) return h; try { have = Px.px_init(0) == 1; } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { have = false; Debug.LogError("The physics library could not be loaded: " + e.Message); } return have.Value; } }

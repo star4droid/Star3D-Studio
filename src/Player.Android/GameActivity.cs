@@ -171,7 +171,7 @@ public sealed class GameActivity : Activity {
         senses?.Answer(c, r);
     }
 }
-sealed class Surface_(GameActivity a) : GLSurfaceView(a) { public override bool OnTouchEvent(MotionEvent e) => a.Touch(e); public override WindowInsets OnApplyWindowInsets(WindowInsets i) { a.Insets(i); return base.OnApplyWindowInsets(i); } protected override void OnSizeChanged(int w, int h, int ow, int oh) { base.OnSizeChanged(w, h, ow, oh); a.Sized(w, h); float k = QualitySettings.ScaleNow; if (k < .99f) Holder.SetFixedSize(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k))); } }
+sealed class Surface_(GameActivity a) : GLSurfaceView(a) { public override bool OnTouchEvent(MotionEvent e) => a.Touch(e); public override WindowInsets OnApplyWindowInsets(WindowInsets i) { a.Insets(i); return base.OnApplyWindowInsets(i); } protected override void OnSizeChanged(int w, int h, int ow, int oh) { base.OnSizeChanged(w, h, ow, oh); a.Sized(w, h); float k = QualitySettings.SurfaceScale; if (k < .99f) Holder.SetFixedSize(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k))); } }
 /// The game itself, on its own drawing thread.
 sealed class Game : Java.Lang.Object, GLSurfaceView.IRenderer {
     readonly GameActivity act; readonly GamePack pack; public GameSettings Setup { get; } public Bitmap Splash { get; } public bool Going { get; private set; } bool front = true, broken; int w = 1, h = 1, frames; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); double last, next, fpsAt; readonly LinkedList<string> lines = new(); float fps; readonly GameScreen screen = new(); readonly Beat beat = new();
