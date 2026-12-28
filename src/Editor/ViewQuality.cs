@@ -5,7 +5,7 @@ namespace Star3D.Editor;
 sealed class ViewQuality(string key) {
     public static readonly ViewQuality Edit = new("edit"), Play = new("play"); public static ViewQuality Of(bool playing) => playing ? Play : Edit;
     /// Something that measures decides the limits for now.
-    internal static bool PhoneRules { get => GL.phone; set => GL.phone = value; } internal static string Kept() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return $"{GC.GetTotalMemory(true) / 1048576.0:0.0} MB kept, {Process.GetCurrentProcess().WorkingSet64 >> 20} MB in all, {GL.Kept()}"; } internal static string Refused => string.Join(" | ", GL.refused.Distinct().Take(5));
+    internal static bool PhoneRules { get => GL.phone; set => GL.phone = value; } internal static string Kept() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return $"{GC.GetTotalMemory(true) / 1048576.0:0.0} MB kept, {Process.GetCurrentProcess().WorkingSet64 >> 20} MB in all, {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20} MB heap, {AppDomain.CurrentDomain.GetAssemblies().Count(a => a.GetName().Name.StartsWith("Game"))} game parts, {GL.Kept()}"; } internal static string Refused => string.Join(" | ", GL.refused.Distinct().Take(5));
     public static RenderLimits forced; public static bool measuring;
     string Get(string k, string d) => Prefs.Get($"view.{key}.{k}", d); void Put(string k, string v) { Prefs.Set($"view.{key}.{k}", v); made = null; }
     public string Mode { get => mode ??= Get("mode", "auto"); set { mode = value; Put("mode", value); } } string mode;

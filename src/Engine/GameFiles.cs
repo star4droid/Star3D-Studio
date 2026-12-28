@@ -34,14 +34,15 @@ public abstract class GameFiles {
     if (Info(rel)?["main"] is JsonValue mv && (string)mv is { Length: 32 } main && main != guid) return Assets.Get(main, t); /* what a reader made by a script got out of this file */
     if (unready && Read(rel).Length == 0) return null;
     if (Path.GetExtension(rel).ToLowerInvariant() is ".asset" or ".lighting" or ".mixer" or ".playable" or ".preset" or ".guiskin" or ".signal" && Read(rel) is { Length: > 5 } raw && (raw[0] == (byte)'%' && raw[1] == (byte)'Y' || raw[0] == 0 && raw[1] == 0)) return null; /* a file of Unity that could not be taken over */
-    Asset asset = null;
+    Asset asset = null, early = null;
     try
     {
         switch (Path.GetExtension(rel).ToLowerInvariant())
         {
         case ".mat":
         {
-            Material material = new Material();
+            Material material = new Material { guid = guid }; early = material;
+            Assets.Put(material); // a picture inside a model may belong to it while the model wears it
             Json.Fill(material, JsonNode.Parse(Text(rel)).AsObject(), Ref);
             material.Sync();
             asset = material;
@@ -207,7 +208,7 @@ public abstract class GameFiles {
             break;
         case ".playable":
         {
-            TimelineAsset timelineAsset = new TimelineAsset();
+            TimelineAsset timelineAsset = new TimelineAsset { guid = guid }; early = timelineAsset; Assets.Put(timelineAsset);
             Json.Fill(timelineAsset, JsonNode.Parse(Text(rel)).AsObject(), Ref);
             asset = timelineAsset;
             break;
@@ -249,7 +250,7 @@ public abstract class GameFiles {
             };
             if (Info(rel)?["model"] is JsonObject o)
             {
-                Json.Fill(modelAsset.settings, o, Ref);
+                Json.Fill(modelAsset.settings, o, (_, _) => null); // first what the file itself needs
             }
             try
             {
@@ -261,6 +262,7 @@ public abstract class GameFiles {
                 modelAsset.source = new ModelData();
                 Debug.LogError(rel + ": " + ex.Message);
             }
+            Assets.Put(early = modelAsset); if (Info(rel)?["model"] is JsonObject whole2) { var full = new ModelSettings(); Json.Fill(full, whole2, Ref); modelAsset.Wear(full); }
             asset = modelAsset;
             break;
         }
@@ -268,10 +270,10 @@ public abstract class GameFiles {
             asset = Json.Read(JsonNode.Parse(Text(rel)), new AnimationClip(), Ref);
             break;
         case ".controller":
-            asset = Json.Read(JsonNode.Parse(Text(rel)), new AnimatorController(), Ref);
+            Assets.Put(early = new AnimatorController { guid = guid }); asset = Json.Read(JsonNode.Parse(Text(rel)), (AnimatorController)early, Ref);
             break;
         case ".overridecontroller":
-            asset = Json.Read(JsonNode.Parse(Text(rel)), new AnimatorOverrideController(), Ref);
+            Assets.Put(early = new AnimatorOverrideController { guid = guid }); asset = Json.Read(JsonNode.Parse(Text(rel)), (AnimatorOverrideController)early, Ref);
             break;
         case ".mask":
             asset = Json.Read(JsonNode.Parse(Text(rel)), new AvatarMask(), Ref);
@@ -317,6 +319,7 @@ public abstract class GameFiles {
             {
                 break;
             }
+            tMP_FontAsset.guid = guid; Assets.Put(early = tMP_FontAsset);
             if (Info(rel)?["fallbacks"] is JsonArray jsonArray)
             {
                 foreach (JsonNode item2 in jsonArray)
@@ -341,7 +344,7 @@ public abstract class GameFiles {
     }
     catch (Exception ex3)
     {
-        Debug.LogError(rel + " couldn't be read: " + ex3.Message);
+        Debug.LogError(rel + " couldn't be read: " + ex3.Message); if (early != null) Assets.Forget(guid);
     }
     if (asset != null)
     {
