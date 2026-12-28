@@ -74,7 +74,7 @@ cd tests/Physics.Tests && dotnet run -c Release
 - يحتاج أندرويد 8 أو أحدث، ومعالج 64 بت (arm64)، وOpenGL ES 3.1.
 - الألعاب المصدّرة لأندرويد arm64 فقط.
 - شيدرات ShaderLab/HLSL تُحوَّل إلى GLSL. لا يعمل منها ما يحتاج Geometry Shader أو Tessellation، ولا ما كُتب لـ HDRP.
-- نوافذ وأدوات المحرر المكتوبة بـ C# تعمل (EditorWindow وCustomEditor وPropertyDrawer وShaderGUI وEditorTool وMenuItem وScriptedImporter)، بواجهة OnGUI أو UI Toolkit. البحث الشامل (Unity Search) يعمل بمرشحاته ومزوداته، ولا تعمل Overlays.
+- نوافذ وأدوات المحرر المكتوبة بـ C# تعمل (EditorWindow وCustomEditor وPropertyDrawer وShaderGUI وEditorTool وMenuItem وScriptedImporter)، بواجهة OnGUI أو UI Toolkit. البحث الشامل (Unity Search) يعمل بمرشحاته ومزوداته، وكذلك لوحات Overlays فوق المشهد.
 - ملفات DLL الجاهزة تعمل إن كانت C# خالصة ولا تطلب شيئاً غير موجود من Unity. المكتبات الأصلية (‎.so) تُنقل من مشروع Unity إن كانت لـ arm64، وملفات ‎.jar و‎.aar لا تُنقل.
 - مخطط المؤثرات (Effect Graph) يشبه VFX Graph في سياقاته وكتله، لكنه يعمل على المعالج لا على كرت الرسوم، ولا يفتح ملفات ‎.vfx القادمة من Unity.
 - لا يوجد: خطوط رسم مكتوبة بسكربت (Scriptable Render Pipeline)، ولا XR.
