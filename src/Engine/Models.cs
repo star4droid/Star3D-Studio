@@ -823,7 +823,7 @@ public sealed class ModelAsset : PrefabAsset {
     if (st.stripBones)
     {
         keep = new HashSet<Transform>(ReferenceEqualityComparer.Instance);
-        SkinnedMeshRenderer[] componentsInChildren = root.GetComponentsInChildren<SkinnedMeshRenderer>(inactive: true);
+        SkinnedMeshRenderer[] componentsInChildren = root.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
         foreach (SkinnedMeshRenderer skinnedMeshRenderer2 in componentsInChildren)
         {
             HashSet<int> hashSet = skinnedMeshRenderer2.sharedMesh?.rawBoneWeights?.SelectMany((BoneWeight q) => new int[4]

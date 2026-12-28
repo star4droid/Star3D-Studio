@@ -306,9 +306,9 @@ static class Ops {
                     }
                     IKManager2D iKManager2D = transform.GetComponent<IKManager2D>() ?? transform.gameObject.AddComponent<IKManager2D>();
                     GameObject gameObject = new GameObject(bone.name + " IK");
-                    gameObject.transform.SetParent(transform, keepWorld: false);
+                    gameObject.transform.SetParent(transform, worldPositionStays: false);
                     GameObject gameObject2 = new GameObject(bone.name + " Target");
-                    gameObject2.transform.SetParent(gameObject.transform, keepWorld: false);
+                    gameObject2.transform.SetParent(gameObject.transform, worldPositionStays: false);
                     gameObject2.transform.position = bone.position;
                     gameObject2.transform.rotation = bone.rotation;
                     T val = gameObject.AddComponent<T>();

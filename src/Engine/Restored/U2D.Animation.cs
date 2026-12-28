@@ -302,7 +302,7 @@ public sealed class SpriteSkin : Behaviour
         for (int i = 0; i + 1 < at.Count || i == 0; i++)
         {
             GameObject gameObject = new GameObject("bone_" + (i + 1), base.gameObject.scene);
-            gameObject.transform.SetParent(p, keepWorld: false);
+            gameObject.transform.SetParent(p, worldPositionStays: false);
             Vector3 vector = transform.TransformPoint(at[i]);
             Vector3 vector2 = ((i + 1 < at.Count) ? transform.TransformPoint(at[i + 1]) : (vector + transform.right));
             gameObject.transform.position = vector;
@@ -529,7 +529,7 @@ public sealed class SpriteLibrary : Behaviour
     {
         if ((object)gameObject != null)
         {
-            SpriteResolver[] componentsInChildren = GetComponentsInChildren<SpriteResolver>(inactive: true);
+            SpriteResolver[] componentsInChildren = GetComponentsInChildren<SpriteResolver>(includeInactive: true);
             for (int i = 0; i < componentsInChildren.Length; i++)
             {
                 componentsInChildren[i].ResolveSpriteToSpriteRenderer();

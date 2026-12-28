@@ -19,14 +19,14 @@ public class ReorderableList
     Type et; int at = -1; readonly HashSet<int> more = new(); int drag = -1, over; float grab;
 
     public class Defaults { public const int padding = 6, dragHandleWidth = 20; public GUIStyle headerBackground => EditorStyles.toolbar; public GUIStyle boxBackground => EditorStyles.helpBox; public GUIContent iconToolbarPlus = new("+"), iconToolbarPlusMore = new("+ \u25be"), iconToolbarMinus = new("\u2212"); public GUIStyle preButton => EditorStyles.miniButton; public GUIStyle draggingHandle => EditorStyles.miniLabel; public GUIStyle footerBackground => EditorStyles.toolbar; public GUIStyle elementBackground => EditorStyles.helpBox;
-        public void DrawHeader(Rect r, SerializedObject o, SerializedProperty p, IList l) => EditorGUI.LabelField(r, p?.displayName ?? "List", EditorStyles.boldLabel);
-        public void DrawHeaderBackground(Rect r) => EditorGUI.DrawRect(r, new Color(.15f, .17f, .2f));
-        public void DrawFooter(Rect r, ReorderableList l) => l.Foot(r);
-        public void DrawElementBackground(Rect r, int index, bool selected, bool focused, bool draggable) { if (index >= 0 && selected) EditorGUI.DrawRect(r, new Color(.2f, .36f, .56f, .7f)); }
-        public void DrawElementDraggingHandle(Rect r, int index, bool selected, bool focused, bool draggable) { if (draggable) for (int i = 0; i < 3; i++) EditorGUI.DrawRect(new Rect(r.x + 5, r.center.y - 4 + i * 4, 10, 1.5f), new Color(.6f, .63f, .68f)); }
-        public void DrawElement(Rect r, SerializedProperty e, object item, bool selected, bool focused, bool draggable) { if (e != null) EditorGUI.PropertyField(r, e, true); else EditorGUI.LabelField(r, item?.ToString() ?? "Null"); }
-        public void DrawNoneElement(Rect r, bool draggable) => EditorGUI.LabelField(r, "List is Empty");
-        public void DoAddButton(ReorderableList l) => l.Fresh(null); public void DoAddButton(ReorderableList l, Object value) => l.Fresh(value); public void DoRemoveButton(ReorderableList l) => l.Drop(l.index); }
+        public void DrawHeader(Rect headerRect, SerializedObject serializedObject, SerializedProperty element, IList elementList) => EditorGUI.LabelField(headerRect, element?.displayName ?? "List", EditorStyles.boldLabel);
+        public void DrawHeaderBackground(Rect headerRect) => EditorGUI.DrawRect(headerRect, new Color(.15f, .17f, .2f));
+        public void DrawFooter(Rect rect, ReorderableList list) => list.Foot(rect);
+        public void DrawElementBackground(Rect rect, int index, bool selected, bool focused, bool draggable) { if (index >= 0 && selected) EditorGUI.DrawRect(rect, new Color(.2f, .36f, .56f, .7f)); }
+        public void DrawElementDraggingHandle(Rect rect, int index, bool selected, bool focused, bool draggable) { if (draggable) for (int i = 0; i < 3; i++) EditorGUI.DrawRect(new Rect(rect.x + 5, rect.center.y - 4 + i * 4, 10, 1.5f), new Color(.6f, .63f, .68f)); }
+        public void DrawElement(Rect rect, SerializedProperty element, object listItem, bool selected, bool focused, bool draggable) { if (element != null) EditorGUI.PropertyField(rect, element, true); else EditorGUI.LabelField(rect, listItem?.ToString() ?? "Null"); }
+        public void DrawNoneElement(Rect rect, bool draggable) => EditorGUI.LabelField(rect, "List is Empty");
+        public void DoAddButton(ReorderableList list) => list.Fresh(null); public void DoAddButton(ReorderableList l, Object value) => l.Fresh(value); public void DoRemoveButton(ReorderableList list) => list.Drop(list.index); }
     public static Defaults defaultBehaviours { get; } = new();
 
     public SerializedProperty serializedProperty { get; set; } public IList list { get; set; }
@@ -50,20 +50,20 @@ public class ReorderableList
     public void DoList(Rect rect, Rect visibleRect) => DoList(rect);
 
     /// Draws the list in a place of its own, with handles that drag its rows.
-    public void DoList(Rect r)
+    public void DoList(Rect rect)
     {
         if (GuiPaint.pen == null) { Rows(); return; }
-        var d = defaultBehaviours; float y = r.y;
-        if (displayHeader) { var h = new Rect(r.x, y, r.width, headerHeight); d.DrawHeaderBackground(h); h.xMin += 6; if (drawHeaderCallback != null) drawHeaderCallback(h); else d.DrawHeader(h, serializedProperty?.serializedObject, serializedProperty, list); y += headerHeight; }
-        float body = All() + 8; if (showDefaultBackground) EditorGUI.DrawRect(new Rect(r.x, y, r.width, body), new Color(.1f, .115f, .135f)); y += 4; var e = Event.current; int id = GUIUtility.GetControlID(FocusType.Passive); var kind = e.GetTypeForControl(id);
-        if (count == 0) { var n = new Rect(r.x + 8, y, r.width - 16, elementHeight); if (drawNoneElementCallback != null) drawNoneElementCallback(n); else d.DrawNoneElement(n, draggable); }
+        var d = defaultBehaviours; float y = rect.y;
+        if (displayHeader) { var h = new Rect(rect.x, y, rect.width, headerHeight); d.DrawHeaderBackground(h); h.xMin += 6; if (drawHeaderCallback != null) drawHeaderCallback(h); else d.DrawHeader(h, serializedProperty?.serializedObject, serializedProperty, list); y += headerHeight; }
+        float body = All() + 8; if (showDefaultBackground) EditorGUI.DrawRect(new Rect(rect.x, y, rect.width, body), new Color(.1f, .115f, .135f)); y += 4; var e = Event.current; int id = GUIUtility.GetControlID(FocusType.Passive); var kind = e.GetTypeForControl(id);
+        if (count == 0) { var n = new Rect(rect.x + 8, y, rect.width - 16, elementHeight); if (drawNoneElementCallback != null) drawNoneElementCallback(n); else d.DrawNoneElement(n, draggable); }
         var tops = new float[count + 1]; tops[0] = y; for (int i = 0; i < count; i++) tops[i + 1] = tops[i] + H(i) + 2;
         if (drag >= 0 && drag < count) { float mid = e.mousePosition.y - grab + (tops[drag + 1] - tops[drag]) / 2; over = 0; for (int i = 0; i < count; i++) if (i != drag && mid > (tops[i] + tops[i + 1]) / 2) over++; }
-        if (kind == EventType.MouseDown && e.button == 0) for (int i = 0; i < count; i++) { var row = new Rect(r.x, tops[i], r.width, tops[i + 1] - tops[i]); if (!row.Contains(e.mousePosition)) continue; bool add = multiSelect && (e.control || e.command); if (add && IsSelected(i)) Deselect(i); else Select(i, add); focus = true; onSelectCallback?.Invoke(this); if (draggable && e.mousePosition.x < r.x + 26) { drag = over = i; grab = e.mousePosition.y - tops[i]; GUIUtility.hotControl = id; e.Use(); } EditorHost.repaint?.Invoke(); break; }
+        if (kind == EventType.MouseDown && e.button == 0) for (int i = 0; i < count; i++) { var row = new Rect(rect.x, tops[i], rect.width, tops[i + 1] - tops[i]); if (!row.Contains(e.mousePosition)) continue; bool add = multiSelect && (e.control || e.command); if (add && IsSelected(i)) Deselect(i); else Select(i, add); focus = true; onSelectCallback?.Invoke(this); if (draggable && e.mousePosition.x < rect.x + 26) { drag = over = i; grab = e.mousePosition.y - tops[i]; GUIUtility.hotControl = id; e.Use(); } EditorHost.repaint?.Invoke(); break; }
         else if (kind == EventType.MouseDrag && GUIUtility.hotControl == id) { onMouseDragCallback?.Invoke(this); e.Use(); }
         else if (kind == EventType.MouseUp && GUIUtility.hotControl == id) { GUIUtility.hotControl = 0; int a = drag; drag = -1; if (over != a) { Move(a, over); GUI.changed = true; } onMouseUpCallback?.Invoke(this); e.Use(); EditorHost.repaint?.Invoke(); }
-        for (int k = 0, seat = 0; k < count; k++) { int i = k; float top = tops[i]; if (drag >= 0) { if (i == drag) top = e.mousePosition.y - grab; else { float t = y; int put = 0; for (int j = 0; j < i; j++) if (j != drag) { t += tops[j + 1] - tops[j]; put++; } if (put >= over) t += tops[drag + 1] - tops[drag]; top = t; } } seat++; float h = tops[i + 1] - tops[i] - 2; var row = new Rect(r.x + 2, top, r.width - 4, h); bool sel = IsSelected(i); if (drawElementBackgroundCallback != null) drawElementBackgroundCallback(row, i, sel, focus); else d.DrawElementBackground(row, i, sel, focus, draggable); d.DrawElementDraggingHandle(row, i, sel, focus, draggable); row.xMin += draggable ? 24 : 6; row.xMax -= 6; if (drawElementCallback != null) drawElementCallback(row, i, sel, focus); else d.DrawElement(row, serializedProperty?.GetArrayElementAtIndex(i), list != null ? list[i] : null, sel, focus, draggable); }
-        var f = new Rect(r.x, tops[count == 0 ? 0 : count] + (count == 0 ? elementHeight : 0) + 6, r.width, Mathf.Max(footerHeight, 28)); if (drawFooterCallback != null) drawFooterCallback(f); else if (displayAdd || displayRemove) Foot(f);
+        for (int k = 0, seat = 0; k < count; k++) { int i = k; float top = tops[i]; if (drag >= 0) { if (i == drag) top = e.mousePosition.y - grab; else { float t = y; int put = 0; for (int j = 0; j < i; j++) if (j != drag) { t += tops[j + 1] - tops[j]; put++; } if (put >= over) t += tops[drag + 1] - tops[drag]; top = t; } } seat++; float h = tops[i + 1] - tops[i] - 2; var row = new Rect(rect.x + 2, top, rect.width - 4, h); bool sel = IsSelected(i); if (drawElementBackgroundCallback != null) drawElementBackgroundCallback(row, i, sel, focus); else d.DrawElementBackground(row, i, sel, focus, draggable); d.DrawElementDraggingHandle(row, i, sel, focus, draggable); row.xMin += draggable ? 24 : 6; row.xMax -= 6; if (drawElementCallback != null) drawElementCallback(row, i, sel, focus); else d.DrawElement(row, serializedProperty?.GetArrayElementAtIndex(i), list != null ? list[i] : null, sel, focus, draggable); }
+        var f = new Rect(rect.x, tops[count == 0 ? 0 : count] + (count == 0 ? elementHeight : 0) + 6, rect.width, Mathf.Max(footerHeight, 28)); if (drawFooterCallback != null) drawFooterCallback(f); else if (displayAdd || displayRemove) Foot(f);
     }
 
     bool CanAdd => onCanAddCallback?.Invoke(this) != false; bool CanDrop => at >= 0 && at < count && onCanRemoveCallback?.Invoke(this) != false;

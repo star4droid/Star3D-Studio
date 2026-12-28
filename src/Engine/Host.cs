@@ -26,7 +26,7 @@ public static partial class Application {
     public static bool isPlaying { get; internal set; } public static bool isEditor { get; set; } public static bool isFocused { get; internal set; } = true; public static bool isMobilePlatform => OperatingSystem.IsAndroid(); public static bool runInBackground { get; set; } public static RuntimePlatform platform => OperatingSystem.IsAndroid() ? RuntimePlatform.Android : OperatingSystem.IsWindows() ? RuntimePlatform.WindowsPlayer : RuntimePlatform.LinuxPlayer;
     public static string persistentDataPath { get; set; } = Path.GetTempPath(); public static string temporaryCachePath { get; set; } = Path.GetTempPath(); public static string dataPath { get; set; } = ""; static string stream; public static string streamingAssetsPath { get => stream ?? Path.Combine(dataPath, "StreamingAssets"); set => stream = value; } public static int targetFrameRate { get; set; } = -1; public static string version { get; set; } = "1.0"; public static string productName { get; set; } = "Game"; public static string companyName { get; set; } = ""; public static string identifier { get; set; } = ""; public static string unityVersion => "6000.0"; public static bool genuine => true;
     public static event Action<bool> focusChanged; public static event Action quitting, lowMemory; public static event Func<bool> wantsToQuit; public delegate void LogCallback(string condition, string stackTrace, LogType type); public static event LogCallback logMessageReceived { add => Debug.logReceived += Same(value); remove => Debug.logReceived -= Same(value); } static Action<string, string, LogType> Same(LogCallback v) => v == null ? null : v.Method.CreateDelegate<Action<string, string, LogType>>(v.Target);
-    public static Action quitRequested; public static void Quit() => Quit(0); public static void Quit(int code) { if (wantsToQuit != null) foreach (Func<bool> f in wantsToQuit.GetInvocationList()) if (!f()) return; quitting?.Invoke(); quitRequested?.Invoke(); } public static void OpenURL(string url) { if (Host.openUrl != null) Host.openUrl(url); else Debug.Log("Would open " + url); } internal static void Focused(bool on) { isFocused = on; focusChanged?.Invoke(on); } public static void LowMemory() => lowMemory?.Invoke(); internal static void Forget() { focusChanged = null; quitting = lowMemory = null; wantsToQuit = null; }
+    public static Action quitRequested; public static void Quit() => Quit(0); public static void Quit(int exitCode) { if (wantsToQuit != null) foreach (Func<bool> f in wantsToQuit.GetInvocationList()) if (!f()) return; quitting?.Invoke(); quitRequested?.Invoke(); } public static void OpenURL(string url) { if (Host.openUrl != null) Host.openUrl(url); else Debug.Log("Would open " + url); } internal static void Focused(bool on) { isFocused = on; focusChanged?.Invoke(on); } public static void LowMemory() => lowMemory?.Invoke(); internal static void Forget() { focusChanged = null; quitting = lowMemory = null; wantsToQuit = null; }
     public static NetworkReachability internetReachability => (NetworkReachability)(Host.net?.Invoke() ?? 2); public static SystemLanguage systemLanguage => Host.language switch { "ar" => SystemLanguage.Arabic, "en" => SystemLanguage.English, "fr" => SystemLanguage.French, "de" => SystemLanguage.German, "es" => SystemLanguage.Spanish, "tr" => SystemLanguage.Turkish, "ru" => SystemLanguage.Russian, "zh" => SystemLanguage.Chinese, "ja" => SystemLanguage.Japanese, "ko" => SystemLanguage.Korean, "it" => SystemLanguage.Italian, "pt" => SystemLanguage.Portuguese, "nl" => SystemLanguage.Dutch, "pl" => SystemLanguage.Polish, "uk" => SystemLanguage.Ukrainian, "id" or "in" => SystemLanguage.Indonesian, "hi" => SystemLanguage.Hindi, "vi" => SystemLanguage.Vietnamese, "th" => SystemLanguage.Thai, "he" or "iw" => SystemLanguage.Hebrew, "sv" => SystemLanguage.Swedish, "da" => SystemLanguage.Danish, "fi" => SystemLanguage.Finnish, "no" or "nb" => SystemLanguage.Norwegian, "cs" => SystemLanguage.Czech, "el" => SystemLanguage.Greek, "hu" => SystemLanguage.Hungarian, "ro" => SystemLanguage.Romanian, "bg" => SystemLanguage.Bulgarian, _ => SystemLanguage.Unknown };
 
     public static string absoluteURL { get; set; } = "";
@@ -77,26 +77,26 @@ public static partial class Application {
         deepLinkActivated?.Invoke(url);
     }
 
-    public static bool CanStreamedLevelBeLoaded(int i)
+    public static bool CanStreamedLevelBeLoaded(int levelIndex)
     {
-        if (i >= 0)
+        if (levelIndex >= 0)
         {
-            return i < SceneManager.buildScenes.Count;
+            return levelIndex < SceneManager.buildScenes.Count;
         }
         return false;
     }
 
-    public static bool CanStreamedLevelBeLoaded(string n)
+    public static bool CanStreamedLevelBeLoaded(string levelName)
     {
-        return SceneManager.buildScenes.Any((string p) => p == n || Path.GetFileNameWithoutExtension(p) == n);
+        return SceneManager.buildScenes.Any((string p) => p == levelName || Path.GetFileNameWithoutExtension(p) == levelName);
     }
 
-    public static bool HasUserAuthorization(UserAuthorization a)
+    public static bool HasUserAuthorization(UserAuthorization mode)
     {
-        return Host.allowed?.Invoke((a == UserAuthorization.WebCam) ? "android.permission.CAMERA" : "android.permission.RECORD_AUDIO") ?? true;
+        return Host.allowed?.Invoke((mode == UserAuthorization.WebCam) ? "android.permission.CAMERA" : "android.permission.RECORD_AUDIO") ?? true;
     }
 
-    public static AsyncOperation RequestUserAuthorization(UserAuthorization a)
+    public static AsyncOperation RequestUserAuthorization(UserAuthorization mode)
     {
         AsyncOperation r = new AsyncOperation();
         if (Host.ask == null)
@@ -105,7 +105,7 @@ public static partial class Application {
         }
         else
         {
-            Host.ask((a == UserAuthorization.WebCam) ? "android.permission.CAMERA" : "android.permission.RECORD_AUDIO", (bool _) =>
+            Host.ask((mode == UserAuthorization.WebCam) ? "android.permission.CAMERA" : "android.permission.RECORD_AUDIO", (bool _) =>
             {
                 Host.Post(r.Finish);
             });
@@ -228,19 +228,19 @@ public static partial class Screen { public static int width { get; internal set
         }
     }
 
-    public static void SetResolution(int w, int h, FullScreenMode m)
+    public static void SetResolution(int width, int height, FullScreenMode fullscreenMode)
     {
-        SetResolution(w, h, m != FullScreenMode.Windowed);
+        SetResolution(width, height, fullscreenMode != FullScreenMode.Windowed);
     }
 }
 /// Files under any folder named Resources, loaded by name while the game runs.
 public static partial class Resources {
     static string Key(string p) { int i = p.LastIndexOf("/Resources/", StringComparison.Ordinal); if (i < 0) return null; p = p[(i + 11)..]; int d = p.LastIndexOf('.'); return d > p.LastIndexOf('/') ? p[..d] : p; }
     static Object As(string rel, Type t) { var a = Assets.Get(GameFiles.Current.GuidOf(rel), t); if (a == null) return null; if (a is PrefabAsset p && t != typeof(PrefabAsset)) return typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : t.IsAssignableFrom(typeof(GameObject)) ? p.Root : null; if (t == typeof(Sprite) && a is Texture2D x) return x.sprites.FirstOrDefault(); return t.IsInstanceOfType(a) ? a : null; }
-    public static Object Load(string path, Type t) { path = path.Trim('/'); foreach (var f in GameFiles.Current?.All.ToArray() ?? []) if (Key(f) == path && As(f, t) is { } o) return o; return null; } public static Object Load(string path) => Load(path, typeof(Object)); public static T Load<T>(string path) where T : Object => Load(path, typeof(T)) as T;
+    public static Object Load(string path, Type systemTypeInstance) { path = path.Trim('/'); foreach (var f in GameFiles.Current?.All.ToArray() ?? []) if (Key(f) == path && As(f, systemTypeInstance) is { } o) return o; return null; } public static Object Load(string path) => Load(path, typeof(Object)); public static T Load<T>(string path) where T : Object => Load(path, typeof(T)) as T;
     public static T[] LoadAll<T>(string path) where T : Object { path = path.Trim('/'); var l = new List<T>(); foreach (var f in GameFiles.Current?.All.ToArray() ?? []) if (Key(f) is { } k && (path == "" || k == path || k.StartsWith(path + "/"))) { if (typeof(T) == typeof(Sprite) && Assets.Get(GameFiles.Current.GuidOf(f)) is Texture2D x) l.AddRange(x.sprites.Cast<T>()); else if (As(f, typeof(T)) is T o) l.Add(o); } return l.ToArray(); }
     public static ResourceRequest LoadAsync<T>(string path) where T : Object { var r = new ResourceRequest(); Host.Post(() => { r.asset = Load<T>(path); r.Finish(); }); return r; } public static AsyncOperation UnloadUnusedAssets() { var r = new AsyncOperation(); r.Finish(); return r; } /// Frees a file of the project that was loaded; it is read again when something asks for it.
-    public static void UnloadAsset(Object o) { if (o is GameObject or Component) throw new ArgumentException("UnloadAsset may only be used on individual assets and can not be used on GameObject's / Components / AssetBundles"); if (o is Asset { guid: { } g } && !g.Contains('#')) Assets.Forget(g); } 
+    public static void UnloadAsset(Object assetToUnload) { if (assetToUnload is GameObject or Component) throw new ArgumentException("UnloadAsset may only be used on individual assets and can not be used on GameObject's / Components / AssetBundles"); if (assetToUnload is Asset { guid: { } g } && !g.Contains('#')) Assets.Forget(g); } 
     public static T[] FindObjectsOfTypeAll<T>() where T : Object
     {
         List<T> list = new List<T>();
@@ -279,9 +279,9 @@ public class AsyncOperation : YieldInstruction { public bool isDone { get; priva
 }
 public static partial class QualitySettings { public static int shadowCascades = 2, shadowResolution = 2048, antiAliasing = 4; public static float shadowDistance = 60; public static float renderScale = 1; public static int vSyncCount { get; set; } = 1;
     static List<QualityLevel> Fresh() => [new() { name = "Low", renderScale = .7f, antiAliasing = 1, shadowResolution = 1024, shadowCascades = 1, shadowDistance = 30, frameRate = 30 }, new(), new() { name = "High", shadowCascades = 4, shadowResolution = 4096, shadowDistance = 120 }]; public static List<QualityLevel> levels = Fresh(); static int level = 1; public static string[] names => levels.Select(l => l.name).ToArray(); public static int GetQualityLevel() => level;
-    public static void SetQualityLevel(int i, bool applyExpensiveChanges = true)
+    public static void SetQualityLevel(int index, bool applyExpensiveChanges = true)
 {
-    level = Mathf.Clamp(i, 0, levels.Count - 1);
+    level = Mathf.Clamp(index, 0, levels.Count - 1);
     QualityLevel qualityLevel = levels[level];
     renderScale = Mathf.Clamp(qualityLevel.renderScale, 0.25f, 1f);
     antiAliasing = ((qualityLevel.antiAliasing >= 4) ? 4 : ((qualityLevel.antiAliasing < 2) ? 1 : 2));
@@ -303,7 +303,7 @@ public static partial class QualitySettings { public static int shadowCascades =
     {
         Application.targetFrameRate = ((qualityLevel.frameRate > 0) ? qualityLevel.frameRate : (-1));
     }
-} public static void IncreaseLevel(bool a = false) => SetQualityLevel(level + 1); public static void DecreaseLevel(bool a = false) => SetQualityLevel(level - 1);
+} public static void IncreaseLevel(bool applyExpensiveChanges = false) => SetQualityLevel(level + 1); public static void DecreaseLevel(bool applyExpensiveChanges = false) => SetQualityLevel(level - 1);
     internal static void Load(JsonObject j) { levels = Fresh(); if (j?["levels"] is JsonArray a && a.Count > 0) levels = a.Select(x => Json.Read(x, new QualityLevel(), (_, _) => null)).ToList(); SetQualityLevel((int?)j?["level"] ?? 1); } public static JsonObject Save() => new() { ["level"] = level, ["levels"] = new JsonArray(levels.Select(l => (JsonNode)Json.Block(l, _ => null)).ToArray()) }; 
     public static float lodBias = 1f;
 

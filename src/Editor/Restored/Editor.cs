@@ -1174,7 +1174,7 @@ internal sealed class AvatarPanel : UserControl, IShaper, ISceneTool
         was = Text(s);
         dummy = SceneFile.Dummy(a.Root);
         Go(dummy.transform, "");
-        SkinnedMeshRenderer[] componentsInChildren = dummy.GetComponentsInChildren<SkinnedMeshRenderer>(inactive: true);
+        SkinnedMeshRenderer[] componentsInChildren = dummy.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
         for (int j = 0; j < componentsInChildren.Length; j++)
         {
             Transform[] array = componentsInChildren[j].bones ?? Array.Empty<Transform>();
@@ -1783,7 +1783,7 @@ internal sealed class AvatarPanel : UserControl, IShaper, ISceneTool
     {
         H.pose.Clear();
         Dictionary<Transform, Matrix4x4> dictionary = new Dictionary<Transform, Matrix4x4>(ReferenceEqualityComparer.Instance);
-        SkinnedMeshRenderer[] componentsInChildren = dummy.GetComponentsInChildren<SkinnedMeshRenderer>(inactive: true);
+        SkinnedMeshRenderer[] componentsInChildren = dummy.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
         foreach (SkinnedMeshRenderer skinnedMeshRenderer in componentsInChildren)
         {
             Matrix4x4[] array = skinnedMeshRenderer.sharedMesh?.rawBindposes;

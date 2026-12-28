@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices; using System; using System.Collections.Generic; using System.Linq;
 namespace Star3D;
-[Serializable] public struct GradientColorKey { public Color color; public float time; public GradientColorKey(Color c, float t) { color = c; time = t; } } [Serializable] public struct GradientAlphaKey { public float alpha, time; public GradientAlphaKey(float a, float t) { alpha = a; time = t; } } public enum GradientMode { Blend, Fixed }
+[Serializable] public struct GradientColorKey { public Color color; public float time; public GradientColorKey(Color col, float t) { color = col; time = t; } } [Serializable] public struct GradientAlphaKey { public float alpha, time; public GradientAlphaKey(float a, float t) { alpha = a; time = t; } } public enum GradientMode { Blend, Fixed }
 /// Colours along a line from 0 to 1.
 [Serializable] public class Gradient { public List<GradientColorKey> colors = new() { new(Color.white, 0), new(Color.white, 1) }; public List<GradientAlphaKey> alphas = new() { new(1, 0), new(1, 1) }; public GradientMode mode; public GradientColorKey[] colorKeys { get => colors.ToArray(); set => colors = value.OrderBy(k => k.time).ToList(); } public GradientAlphaKey[] alphaKeys { get => alphas.ToArray(); set => alphas = value.OrderBy(k => k.time).ToList(); } public void SetKeys(GradientColorKey[] c, GradientAlphaKey[] a) { colorKeys = c; alphaKeys = a; }
     public Color Evaluate(float t) { t = Mathf.Clamp01(t); var r = Color.white; int n = colors.Count; if (n > 0) { r = colors[n - 1].color; for (int i = 0; i < n; i++) if (t <= colors[i].time) { var b = colors[i]; if (i == 0 || mode == GradientMode.Fixed) r = b.color; else { var a = colors[i - 1]; r = Color.Lerp(a.color, b.color, (t - a.time) / Mathf.Max(1e-6f, b.time - a.time)); } break; } } n = alphas.Count; float al = n > 0 ? alphas[n - 1].alpha : 1; for (int i = 0; i < n; i++) if (t <= alphas[i].time) { var b = alphas[i]; if (i == 0 || mode == GradientMode.Fixed) al = b.alpha; else { var a = alphas[i - 1]; al = Mathf.Lerp(a.alpha, b.alpha, (t - a.time) / Mathf.Max(1e-6f, b.time - a.time)); } break; } r.a = al; return r; } }
@@ -8,10 +8,10 @@ namespace Star3D;
 public interface ISwitch { bool On { get; set; } }
 public enum ParticleSystemCurveMode { Constant, Curve, TwoCurves, TwoConstants } public enum ParticleSystemGradientMode { Color, Gradient, TwoColors, TwoGradients, RandomColor } public enum ParticleSystemSimulationSpace { Local, World, Custom } public enum ParticleSystemStopBehavior { StopEmittingAndClear, StopEmitting } public enum ParticleSystemStopAction { None, Disable, Destroy, Callback } public enum ParticleSystemShapeType { Cone, ConeVolume, Sphere, SphereShell, Hemisphere, Box, BoxShell, Circle, SingleSidedEdge, Rectangle, Mesh, HemisphereShell, ConeShell, ConeVolumeShell, CircleEdge, BoxEdge, Donut, MeshRenderer, SkinnedMeshRenderer, Sprite, SpriteRenderer, [Obsolete("Use SingleSidedEdge")] Edge = SingleSidedEdge } public enum ParticleSystemRenderMode { Billboard, Stretch, HorizontalBillboard, VerticalBillboard, Mesh, None } public enum ParticleSystemSortMode { None, Distance, OldestInFront, YoungestInFront, Depth = 4 } public enum ParticleSystemSubEmitterType { Birth, Collision, Death, Trigger, Manual } public enum ParticleSystemInheritVelocityMode { Initial, Current } public enum ParticleSystemCollisionType { Planes, World } public enum ParticleSystemAnimationType { WholeSheet, SingleRow } public enum ParticleSystemScalingMode { Hierarchy, Local, Shape }
 public sealed partial class ParticleSystem : Component {
-    [Serializable] public struct MinMaxCurve { public ParticleSystemCurveMode mode; public float constantMin, constantMax, curveMultiplier; public AnimationCurve curveMin, curveMax; public float constant { readonly get => constantMax; set => constantMax = value; } public AnimationCurve curve { readonly get => curveMax; set => curveMax = value; } public MinMaxCurve(float c) : this() { constantMin = constantMax = c; curveMultiplier = 1; } public MinMaxCurve(float a, float b) : this(b) { constantMin = a; mode = ParticleSystemCurveMode.TwoConstants; } public MinMaxCurve(float k, AnimationCurve c) : this(k) { curveMultiplier = k; curveMax = c; mode = ParticleSystemCurveMode.Curve; } public MinMaxCurve(float k, AnimationCurve a, AnimationCurve b) : this(k, b) { curveMin = a; mode = ParticleSystemCurveMode.TwoCurves; } public static implicit operator MinMaxCurve(float c) => new(c);
-        public readonly float Evaluate(float t, float r = 1) => mode switch { ParticleSystemCurveMode.TwoConstants => constantMin + (constantMax - constantMin) * r, ParticleSystemCurveMode.Curve => (curveMax?.Evaluate(t) ?? 1) * curveMultiplier, ParticleSystemCurveMode.TwoCurves => Mathf.Lerp(curveMin?.Evaluate(t) ?? 0, curveMax?.Evaluate(t) ?? 1, r) * curveMultiplier, _ => constantMax }; internal readonly bool Zero => mode == ParticleSystemCurveMode.Constant && constantMax == 0; }
-    [Serializable] public struct MinMaxGradient { public ParticleSystemGradientMode mode; public Color colorMin, colorMax; public Gradient gradientMin, gradientMax; public Color color { readonly get => colorMax; set => colorMax = value; } public Gradient gradient { readonly get => gradientMax; set => gradientMax = value; } public MinMaxGradient(Color c) : this() => colorMin = colorMax = c; public MinMaxGradient(Color a, Color b) : this(b) { colorMin = a; mode = ParticleSystemGradientMode.TwoColors; } public MinMaxGradient(Gradient g) : this(Color.white) { gradientMax = g; mode = ParticleSystemGradientMode.Gradient; } public MinMaxGradient(Gradient a, Gradient b) : this(b) { gradientMin = a; mode = ParticleSystemGradientMode.TwoGradients; } public static implicit operator MinMaxGradient(Color c) => new(c); public static implicit operator MinMaxGradient(Gradient g) => new(g);
-        public readonly Color Evaluate(float t, float r = 1) => mode switch { ParticleSystemGradientMode.TwoColors => Color.Lerp(colorMin, colorMax, r), ParticleSystemGradientMode.Gradient => gradientMax?.Evaluate(t) ?? Color.white, ParticleSystemGradientMode.TwoGradients => Color.Lerp(gradientMin?.Evaluate(t) ?? Color.white, gradientMax?.Evaluate(t) ?? Color.white, r), ParticleSystemGradientMode.RandomColor => gradientMax?.Evaluate(r) ?? Color.white, _ => colorMax }; }
+    [Serializable] public struct MinMaxCurve { public ParticleSystemCurveMode mode; public float constantMin, constantMax, curveMultiplier; public AnimationCurve curveMin, curveMax; public float constant { readonly get => constantMax; set => constantMax = value; } public AnimationCurve curve { readonly get => curveMax; set => curveMax = value; } public MinMaxCurve(float constant) : this() { constantMin = constantMax = constant; curveMultiplier = 1; } public MinMaxCurve(float min, float max) : this(max) { constantMin = min; mode = ParticleSystemCurveMode.TwoConstants; } public MinMaxCurve(float multiplier, AnimationCurve curve) : this(multiplier) { curveMultiplier = multiplier; curveMax = curve; mode = ParticleSystemCurveMode.Curve; } public MinMaxCurve(float multiplier, AnimationCurve min, AnimationCurve max) : this(multiplier, max) { curveMin = min; mode = ParticleSystemCurveMode.TwoCurves; } public static implicit operator MinMaxCurve(float c) => new(c);
+        public readonly float Evaluate(float time, float lerpFactor = 1) => mode switch { ParticleSystemCurveMode.TwoConstants => constantMin + (constantMax - constantMin) * lerpFactor, ParticleSystemCurveMode.Curve => (curveMax?.Evaluate(time) ?? 1) * curveMultiplier, ParticleSystemCurveMode.TwoCurves => Mathf.Lerp(curveMin?.Evaluate(time) ?? 0, curveMax?.Evaluate(time) ?? 1, lerpFactor) * curveMultiplier, _ => constantMax }; internal readonly bool Zero => mode == ParticleSystemCurveMode.Constant && constantMax == 0; }
+    [Serializable] public struct MinMaxGradient { public ParticleSystemGradientMode mode; public Color colorMin, colorMax; public Gradient gradientMin, gradientMax; public Color color { readonly get => colorMax; set => colorMax = value; } public Gradient gradient { readonly get => gradientMax; set => gradientMax = value; } public MinMaxGradient(Color color) : this() => colorMin = colorMax = color; public MinMaxGradient(Color min, Color max) : this(max) { colorMin = min; mode = ParticleSystemGradientMode.TwoColors; } public MinMaxGradient(Gradient gradient) : this(Color.white) { gradientMax = gradient; mode = ParticleSystemGradientMode.Gradient; } public MinMaxGradient(Gradient min, Gradient max) : this(max) { gradientMin = min; mode = ParticleSystemGradientMode.TwoGradients; } public static implicit operator MinMaxGradient(Color c) => new(c); public static implicit operator MinMaxGradient(Gradient g) => new(g);
+        public readonly Color Evaluate(float time, float lerpFactor = 1) => mode switch { ParticleSystemGradientMode.TwoColors => Color.Lerp(colorMin, colorMax, lerpFactor), ParticleSystemGradientMode.Gradient => gradientMax?.Evaluate(time) ?? Color.white, ParticleSystemGradientMode.TwoGradients => Color.Lerp(gradientMin?.Evaluate(time) ?? Color.white, gradientMax?.Evaluate(time) ?? Color.white, lerpFactor), ParticleSystemGradientMode.RandomColor => gradientMax?.Evaluate(lerpFactor) ?? Color.white, _ => colorMax }; }
     [Show] public MainModule main { get; set; } = new(); [Show] public EmissionModule emission { get; set; } = new(); [Show] public ShapeModule shape { get; set; } = new(); [Show] public VelocityOverLifetimeModule velocityOverLifetime { get; set; } = new(); [Show] public LimitVelocityOverLifetimeModule limitVelocityOverLifetime { get; set; } = new(); [Show] public InheritVelocityModule inheritVelocity { get; set; } = new(); [Show] public ForceOverLifetimeModule forceOverLifetime { get; set; } = new(); [Show] public ColorOverLifetimeModule colorOverLifetime { get; set; } = new(); [Show] public ColorBySpeedModule colorBySpeed { get; set; } = new(); [Show] public SizeOverLifetimeModule sizeOverLifetime { get; set; } = new(); [Show] public SizeBySpeedModule sizeBySpeed { get; set; } = new(); [Show] public RotationOverLifetimeModule rotationOverLifetime { get; set; } = new(); [Show] public RotationBySpeedModule rotationBySpeed { get; set; } = new(); [Show] public NoiseModule noise { get; set; } = new(); [Show] public CollisionModule collision { get; set; } = new(); [Show] public SubEmittersModule subEmitters { get; set; } = new(); [Show] public TextureSheetAnimationModule textureSheetAnimation { get; set; } = new(); [Show] public LightsModule lights { get; set; } = new(); [Show] public TrailModule trails { get; set; } = new(); [Show] public bool useAutoRandomSeed { get; set; } = true; [Show] public int randomSeed { get; set; } = 1;
     internal sealed class Track { public readonly List<(Vector3 p, float t)> pts = new(); public bool alive = true, used; public Color color; public float size, life; }
     internal Particle[] ps = new Particle[64]; internal int count; internal readonly List<Track> tracks = new(); internal static readonly List<ParticleSystem> all = new(); uint seq = 1; float t, acc, dacc, delay, cycle; int burstsAt; bool on, halted, primed; Vector3 last, move; bool haveLast; readonly List<Light> lamps = new(); internal readonly Dictionary<int, (int done, float next)> fired = new(); bool woke;
@@ -19,9 +19,9 @@ public sealed partial class ParticleSystem : Component {
     internal override void Enter() { all.Add(this); woke = false; haveLast = false; Wake(); } internal override void Leave() { all.Remove(this); Lamps(0); } internal void Wake() { if (woke || !Runtime.isPlaying) return; woke = true; if (main.playOnAwake && !Sub) Begin(); } internal static void Awaken() { foreach (var p in all.ToArray()) p.Wake(); } internal static void Quiet() { foreach (var p in all) { p.woke = false; p.on = false; p.Clear(false); } }
     IEnumerable<ParticleSystem> Tree(bool children) => children ? gameObject.GetComponentsInChildren<ParticleSystem>() : [this]; bool Sub => transform.parent != null && transform.parent.Above<ParticleSystem>() is { } p && p.subEmitters.enabled && p.subEmitters.list.Any(s => ReferenceEquals(s.system, this));
     public void Play(bool withChildren = true) { foreach (var p in Tree(withChildren)) if (!p.Sub || ReferenceEquals(p, this)) p.Begin(); } void Begin() { if (halted) { halted = false; return; } if (on && !stopping) return; bool had = on; on = true; stopping = false; t = acc = dacc = totalTime = 0; fired.Clear(); if (useAutoRandomSeed) { if (!had) seq = (uint)Random.Range(1, int.MaxValue); } else seq = (uint)Math.Max(1, randomSeed); delay = main.startDelay.Evaluate(0, R(seq, 90)); haveLast = false; if (main.prewarm && main.loop) { delay = 0; float len = Mathf.Min(main.duration, 30); for (float x = 0; x < len; x += .05f) Step(.05f); totalTime = 0; } }
-    public void Stop(bool withChildren = true, ParticleSystemStopBehavior b = ParticleSystemStopBehavior.StopEmitting) { foreach (var p in Tree(withChildren)) { p.stopping = true; p.halted = false; if (b == ParticleSystemStopBehavior.StopEmittingAndClear) { p.Clear(false); p.on = false; } } } public void Pause(bool withChildren = true) { foreach (var p in Tree(withChildren)) if (p.on) p.halted = true; } public void Clear(bool withChildren = true) { foreach (var p in Tree(withChildren)) { p.count = 0; p.tracks.Clear(); p.Lamps(0); } } public bool IsAlive(bool withChildren = true) => Tree(withChildren).Any(p => p.count > 0 || p.isEmitting);
-    public void Simulate(float time, bool withChildren = true, bool restart = true, bool fixedTimeStep = true) { foreach (var p in Tree(withChildren)) { if (p.Sub && !ReferenceEquals(p, this)) { if (restart) { p.Clear(false); p.on = true; p.stopping = true; } continue; } if (restart) { p.Clear(false); p.on = p.stopping = p.halted = false; p.Begin(); } } for (float x = 0; x < time - 1e-5f; x += .02f) foreach (var p in Tree(withChildren)) if (p.on) p.Step(Mathf.Min(.02f, time - x) * p.main.simulationSpeed); }
-    public void Emit(int n) { if (!on) { on = true; stopping = true; } burstOf = n; for (int i = 0; i < n; i++) { burstAt = i; Birth(default, 0); } burstOf = 0; } public void Emit(EmitParams e, int n) { if (!on) { on = true; stopping = true; } burstOf = n; for (int i = 0; i < n; i++) { burstAt = i; Birth(e, 0); } burstOf = 0; } public int GetParticles(Particle[] a) { int n = Math.Min(a.Length, count); Array.Copy(ps, a, n); return n; } public void SetParticles(Particle[] a, int n) { while (ps.Length < n) Array.Resize(ref ps, ps.Length * 2); Array.Copy(a, ps, n); count = n; if (n > 0) on = true; } public void SetParticles(Particle[] a) => SetParticles(a, a.Length); public void TriggerSubEmitter(int i) { for (int k = 0; k < count; k++) Child(subEmitters.list[i], ps[k], ps[k].velocity); }
+    public void Stop(bool withChildren = true, ParticleSystemStopBehavior stopBehavior = ParticleSystemStopBehavior.StopEmitting) { foreach (var p in Tree(withChildren)) { p.stopping = true; p.halted = false; if (stopBehavior == ParticleSystemStopBehavior.StopEmittingAndClear) { p.Clear(false); p.on = false; } } } public void Pause(bool withChildren = true) { foreach (var p in Tree(withChildren)) if (p.on) p.halted = true; } public void Clear(bool withChildren = true) { foreach (var p in Tree(withChildren)) { p.count = 0; p.tracks.Clear(); p.Lamps(0); } } public bool IsAlive(bool withChildren = true) => Tree(withChildren).Any(p => p.count > 0 || p.isEmitting);
+    public void Simulate(float t, bool withChildren = true, bool restart = true, bool fixedTimeStep = true) { foreach (var p in Tree(withChildren)) { if (p.Sub && !ReferenceEquals(p, this)) { if (restart) { p.Clear(false); p.on = true; p.stopping = true; } continue; } if (restart) { p.Clear(false); p.on = p.stopping = p.halted = false; p.Begin(); } } for (float x = 0; x < t - 1e-5f; x += .02f) foreach (var p in Tree(withChildren)) if (p.on) p.Step(Mathf.Min(.02f, t - x) * p.main.simulationSpeed); }
+    public void Emit(int count) { if (!on) { on = true; stopping = true; } burstOf = count; for (int i = 0; i < count; i++) { burstAt = i; Birth(default, 0); } burstOf = 0; } public void Emit(EmitParams emitParams, int count) { if (!on) { on = true; stopping = true; } burstOf = count; for (int i = 0; i < count; i++) { burstAt = i; Birth(emitParams, 0); } burstOf = 0; } public int GetParticles(Particle[] particles) { int n = Math.Min(particles.Length, count); Array.Copy(ps, particles, n); return n; } public void SetParticles(Particle[] particles, int size) { while (ps.Length < size) Array.Resize(ref ps, ps.Length * 2); Array.Copy(particles, ps, size); count = size; if (size > 0) on = true; } public void SetParticles(Particle[] particles) => SetParticles(particles, particles.Length); public void TriggerSubEmitter(int subEmitterIndex) { for (int k = 0; k < count; k++) Child(subEmitters.list[subEmitterIndex], ps[k], ps[k].velocity); }
     internal static float R(uint seed, uint k) { uint h = seed * 747796405u + k * 2891336453u; h = (h >> (int)((h >> 28) + 4) ^ h) * 277803737u; h = h >> 22 ^ h; return (h >> 8) * (1f / 16777216f); } bool World_ => main.simulationSpace == ParticleSystemSimulationSpace.World; float Scale => main.scalingMode == ParticleSystemScalingMode.Shape ? 1 : Mathf.Max(1e-5f, main.scalingMode == ParticleSystemScalingMode.Local ? Big(transform.localScale) : Big(transform.lossyScale)); static float Big(Vector3 s) => (MathF.Abs(s.x) + MathF.Abs(s.y) + MathF.Abs(s.z)) / 3;
     internal void Preview(float dt) { if (on && !halted) Step(dt * main.simulationSpeed); } internal static void TickAll(float dt, float real) { foreach (var p in all.ToArray()) if (p.on && !p.halted && !p.destroyed && p.gameObject.activeInHierarchy) { float d = (p.main.useUnscaledTime ? real : dt) * p.main.simulationSpeed; if (!p.Rests(d)) p.Step(d); } }
     internal void Step(float dt)
@@ -129,7 +129,7 @@ public sealed partial class ParticleSystem : Component {
                 Object.Destroy(gameObject);
                 break;
             case ParticleSystemStopAction.Disable:
-                gameObject.SetActive(v: false);
+                gameObject.SetActive(value: false);
                 break;
             case ParticleSystemStopAction.Callback:
                 Runtime.Notify(gameObject, "OnParticleSystemStopped", null);
@@ -189,10 +189,10 @@ public sealed partial class ParticleSystem : Component {
         return trails;
     }
 
-    public void SetTrails(Trails t)
+    public void SetTrails(Trails trailData)
     {
         tracks.Clear();
-        foreach (var item in t.l)
+        foreach (var item in trailData.l)
         {
             Track track = new Track
             {
@@ -461,18 +461,18 @@ public sealed partial class ParticleSystem : Component {
             colliders[i] = c;
         }
 
-        public Collider GetCollider(int i)
+        public Collider GetCollider(int index)
         {
-            if (i >= colliders.Count)
+            if (index >= colliders.Count)
             {
                 return null;
             }
-            return colliders[i];
+            return colliders[index];
         }
 
-        public void RemoveCollider(int i)
+        public void RemoveCollider(int index)
         {
-            colliders.RemoveAt(i);
+            colliders.RemoveAt(index);
         }
 
         public void RemoveCollider(Collider c)
@@ -495,14 +495,14 @@ public sealed partial class ParticleSystem : Component {
 
         public int influenceCount => fields.Count;
 
-        public void AddInfluence(ParticleSystemForceField f)
+        public void AddInfluence(ParticleSystemForceField field)
         {
-            fields.Add(f);
+            fields.Add(field);
         }
 
-        public void RemoveInfluence(ParticleSystemForceField f)
+        public void RemoveInfluence(ParticleSystemForceField field)
         {
-            fields.Remove(f);
+            fields.Remove(field);
         }
 
         public void RemoveAllInfluences()
@@ -750,7 +750,7 @@ public abstract partial class FlowRenderer : Renderer { internal int asked = -9,
 }
 /// A line through points.
 public sealed partial class LineRenderer : FlowRenderer { [Show] public bool loop { get; set; } [Show] public List<Vector3> positions { get; set; } = new() { Vector3.zero, new(0, 0, 1) }; [Show] public bool useWorldSpace { get; set; } = true; [Show, Min(0)] public float widthMultiplier { get; set; } = .1f; [Show] public AnimationCurve widthCurve { get; set; } = new(new Keyframe(0, 1)); [Show] public Gradient colorGradient { get; set; } = new(); [Show] public LineAlignment alignment { get; set; } [Show] public LineTextureMode textureMode { get; set; }
-    public int positionCount { get => positions.Count; set { while (positions.Count < value) positions.Add(default); while (positions.Count > Math.Max(0, value)) positions.RemoveAt(positions.Count - 1); } } public void SetPosition(int i, Vector3 p) => positions[i] = p; public Vector3 GetPosition(int i) => positions[i]; public void SetPositions(Vector3[] p) { for (int i = 0; i < Math.Min(p.Length, positions.Count); i++) positions[i] = p[i]; } public int GetPositions(Vector3[] p) { int n = Math.Min(p.Length, positions.Count); for (int i = 0; i < n; i++) p[i] = positions[i]; return n; } public float startWidth { get => widthMultiplier * widthCurve.Evaluate(0); set => Ends(value, endWidth); } public float endWidth { get => widthMultiplier * widthCurve.Evaluate(1); set => Ends(startWidth, value); } void Ends(float a, float b) { widthMultiplier = 1; widthCurve = AnimationCurve.Linear(0, a, 1, b); } public Color startColor { get => colorGradient.Evaluate(0); set => Tips(value, endColor); } public Color endColor { get => colorGradient.Evaluate(1); set => Tips(startColor, value); } void Tips(Color a, Color b) => colorGradient = new() { colors = { [0] = new(a, 0), [1] = new(b, 1) }, alphas = { [0] = new(a.a, 0), [1] = new(b.a, 1) } };
+    public int positionCount { get => positions.Count; set { while (positions.Count < value) positions.Add(default); while (positions.Count > Math.Max(0, value)) positions.RemoveAt(positions.Count - 1); } } public void SetPosition(int index, Vector3 position) => positions[index] = position; public Vector3 GetPosition(int index) => positions[index]; public void SetPositions(Vector3[] p) { for (int i = 0; i < Math.Min(p.Length, positions.Count); i++) positions[i] = p[i]; } public int GetPositions(Vector3[] p) { int n = Math.Min(p.Length, positions.Count); for (int i = 0; i < n; i++) p[i] = positions[i]; return n; } public float startWidth { get => widthMultiplier * widthCurve.Evaluate(0); set => Ends(value, endWidth); } public float endWidth { get => widthMultiplier * widthCurve.Evaluate(1); set => Ends(startWidth, value); } void Ends(float a, float b) { widthMultiplier = 1; widthCurve = AnimationCurve.Linear(0, a, 1, b); } public Color startColor { get => colorGradient.Evaluate(0); set => Tips(value, endColor); } public Color endColor { get => colorGradient.Evaluate(1); set => Tips(startColor, value); } void Tips(Color a, Color b) => colorGradient = new() { colors = { [0] = new(a, 0), [1] = new(b, 1) }, alphas = { [0] = new(a.a, 0), [1] = new(b.a, 1) } };
     static readonly List<Vector3> pts = new(); internal override Material PartMaterial(int i) => sharedMaterial == null ? RenderPipeline.GlowMat : sharedMaterial; internal override bool Any => positions.Count > 1; public override Bounds bounds { get { if (positions.Count == 0) return new(transform.position, Vector3.zero); Vector3 a = positions[0], b = a; foreach (var p in positions) { a = Vector3.Min(a, p); b = Vector3.Max(b, p); } var r = new Bounds(); r.SetMinMax(a, b); if (!useWorldSpace) r = r.Transformed(transform.localToWorldMatrix); r.Expand(widthMultiplier * 2); return r; } } internal override void Fill(int part, in RenderPipeline.View v, FlowMesh m)
 {
     pts.Clear();
@@ -785,13 +785,13 @@ public sealed partial class LineRenderer : FlowRenderer { [Show] public bool loo
         positions = o;
     }
 
-    public void BakeMesh(Mesh m, Camera c = null, bool useTransform = false)
+    public void BakeMesh(Mesh mesh, Camera camera = null, bool useTransform = false)
     {
-        Bake(m, c, useTransform);
+        Bake(mesh, camera, useTransform);
     }
 }
 /// A band left behind a moving object.
-public sealed partial class TrailRenderer : FlowRenderer { [Show, Min(0)] public float time { get; set; } = 5; [Show, Min(.0001f)] public float minVertexDistance { get; set; } = .1f; [Show] public bool emitting { get; set; } = true; [Show] public bool autodestruct { get; set; } [Show, Min(0)] public float widthMultiplier { get; set; } = 1; [Show] public AnimationCurve widthCurve { get; set; } = new(new Keyframe(0, 1)); [Show] public Gradient colorGradient { get; set; } = new(); [Show] public LineAlignment alignment { get; set; } [Show] public LineTextureMode textureMode { get; set; } readonly List<(Vector3 p, float t)> way = new(); internal static readonly List<TrailRenderer> trails = new(); float now; bool moved; internal override void Enter() { base.Enter(); trails.Add(this); way.Clear(); } internal override void Leave() { base.Leave(); trails.Remove(this); } public void Clear() => way.Clear(); public int positionCount => way.Count; public Vector3 GetPosition(int i) => way[i].p; public float startWidth { get => widthMultiplier * widthCurve.Evaluate(0); set { float e = endWidth; widthMultiplier = 1; widthCurve = AnimationCurve.Linear(0, value, 1, e); } } public float endWidth { get => widthMultiplier * widthCurve.Evaluate(1); set { float s = startWidth; widthMultiplier = 1; widthCurve = AnimationCurve.Linear(0, s, 1, value); } } public Color startColor { get => colorGradient.Evaluate(0); set { colorGradient.colors[0] = new(value, 0); colorGradient.alphas[0] = new(value.a, 0); } } public Color endColor { get => colorGradient.Evaluate(1); set { colorGradient.colors[^1] = new(value, 1); colorGradient.alphas[^1] = new(value.a, 1); } }
+public sealed partial class TrailRenderer : FlowRenderer { [Show, Min(0)] public float time { get; set; } = 5; [Show, Min(.0001f)] public float minVertexDistance { get; set; } = .1f; [Show] public bool emitting { get; set; } = true; [Show] public bool autodestruct { get; set; } [Show, Min(0)] public float widthMultiplier { get; set; } = 1; [Show] public AnimationCurve widthCurve { get; set; } = new(new Keyframe(0, 1)); [Show] public Gradient colorGradient { get; set; } = new(); [Show] public LineAlignment alignment { get; set; } [Show] public LineTextureMode textureMode { get; set; } readonly List<(Vector3 p, float t)> way = new(); internal static readonly List<TrailRenderer> trails = new(); float now; bool moved; internal override void Enter() { base.Enter(); trails.Add(this); way.Clear(); } internal override void Leave() { base.Leave(); trails.Remove(this); } public void Clear() => way.Clear(); public int positionCount => way.Count; public Vector3 GetPosition(int index) => way[index].p; public float startWidth { get => widthMultiplier * widthCurve.Evaluate(0); set { float e = endWidth; widthMultiplier = 1; widthCurve = AnimationCurve.Linear(0, value, 1, e); } } public float endWidth { get => widthMultiplier * widthCurve.Evaluate(1); set { float s = startWidth; widthMultiplier = 1; widthCurve = AnimationCurve.Linear(0, s, 1, value); } } public Color startColor { get => colorGradient.Evaluate(0); set { colorGradient.colors[0] = new(value, 0); colorGradient.alphas[0] = new(value.a, 0); } } public Color endColor { get => colorGradient.Evaluate(1); set { colorGradient.colors[^1] = new(value, 1); colorGradient.alphas[^1] = new(value.a, 1); } }
     internal static void TickAll(float dt) { foreach (var t in trails.ToArray()) t.Tick(dt); } void Tick(float dt) { now += dt; var p = transform.position; int n = 0; while (n < way.Count && now - way[n].t > time) n++; if (n > 0) way.RemoveRange(0, n); if (emitting && enabled && (way.Count == 0 || (way[^1].p - p).magnitude >= minVertexDistance)) { way.Add((p, now)); moved |= way.Count > 1; } if (autodestruct && moved && way.Count <= 1) Object.Destroy(gameObject); }
     static readonly List<Vector3> pts = new(); internal override Material PartMaterial(int i) => sharedMaterial == null ? RenderPipeline.GlowMat : sharedMaterial; internal override bool Any => way.Count > 0; public override Bounds bounds { get { var r = new Bounds(transform.position, Vector3.zero); foreach (var (p, _) in way) r.Encapsulate(p); r.Expand(widthMultiplier * 2); return r; } } internal override void Fill(int part, in RenderPipeline.View v, FlowMesh m)
 {
@@ -827,50 +827,50 @@ public sealed partial class TrailRenderer : FlowRenderer { [Show, Min(0)] public
     [Show]
     public Vector2 textureScale { get; set; } = Vector2.one;
 
-    public void AddPosition(Vector3 p)
+    public void AddPosition(Vector3 position)
     {
-        way.Add((p, now));
+        way.Add((position, now));
     }
 
-    public void AddPositions(Vector3[] p)
+    public void AddPositions(Vector3[] positions)
     {
-        foreach (Vector3 p2 in p)
+        foreach (Vector3 p2 in positions)
         {
             AddPosition(p2);
         }
     }
 
-    public void SetPosition(int i, Vector3 p)
+    public void SetPosition(int index, Vector3 position)
     {
-        way[i] = (p, way[i].t);
+        way[index] = (position, way[index].t);
     }
 
-    public void SetPositions(Vector3[] p)
+    public void SetPositions(Vector3[] positions)
     {
-        for (int i = 0; i < Math.Min(p.Length, way.Count); i++)
+        for (int i = 0; i < Math.Min(positions.Length, way.Count); i++)
         {
-            way[i] = (p[i], way[i].t);
+            way[i] = (positions[i], way[i].t);
         }
     }
 
-    public int GetPositions(Vector3[] p)
+    public int GetPositions(Vector3[] positions)
     {
-        int num = Math.Min(p.Length, way.Count);
+        int num = Math.Min(positions.Length, way.Count);
         for (int i = 0; i < num; i++)
         {
-            p[i] = way[i].p;
+            positions[i] = way[i].p;
         }
         return num;
     }
 
-    public int GetVisiblePositions(Vector3[] p)
+    public int GetVisiblePositions(Vector3[] positions)
     {
-        return GetPositions(p);
+        return GetPositions(positions);
     }
 
-    public void BakeMesh(Mesh m, Camera c = null, bool useTransform = false)
+    public void BakeMesh(Mesh mesh, Camera camera = null, bool useTransform = false)
     {
-        Bake(m, c, useTransform);
+        Bake(mesh, camera, useTransform);
     }
 }
 public static partial class RenderPipeline {

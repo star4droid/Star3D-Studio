@@ -17,15 +17,15 @@ public static partial class EditorSceneManager
         return SceneManager.GetActiveScene();
     }
 
-    public static Scene OpenScene(string p, OpenSceneMode m = OpenSceneMode.Single)
+    public static Scene OpenScene(string scenePath, OpenSceneMode mode = OpenSceneMode.Single)
     {
-        EditorHost.openScene?.Invoke(p);
+        EditorHost.openScene?.Invoke(scenePath);
         return SceneManager.GetActiveScene();
     }
 
-    public static bool SaveScene(Scene s, string p = "", bool copy = false)
+    public static bool SaveScene(Scene scene, string dstScenePath = "", bool saveAsCopy = false)
     {
-        return EditorHost.saveScene?.Invoke(p, copy) ?? EditorHost.save?.Invoke() ?? false;
+        return EditorHost.saveScene?.Invoke(dstScenePath, saveAsCopy) ?? EditorHost.save?.Invoke() ?? false;
     }
 
     public static bool SaveOpenScenes()
@@ -33,7 +33,7 @@ public static partial class EditorSceneManager
         return EditorHost.save?.Invoke() ?? false;
     }
 
-    public static bool MarkSceneDirty(Scene s)
+    public static bool MarkSceneDirty(Scene scene)
     {
         EditorHost.dirty?.Invoke();
         return true;

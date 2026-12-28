@@ -121,9 +121,9 @@ public static partial class ImageConversion
         return num;
     }).ToArray();
 
-    public static bool LoadImage(this Texture2D t, byte[] d, bool markNonReadable)
+    public static bool LoadImage(this Texture2D tex, byte[] data, bool markNonReadable)
     {
-        return t.LoadImage(d);
+        return tex.LoadImage(data);
     }
 
     private static void Chunk(Stream o, string n, byte[] d)
@@ -229,25 +229,25 @@ public static partial class ImageConversion
         return array;
     }
 
-    public static byte[] EncodeToPNG(this Texture2D t)
+    public static byte[] EncodeToPNG(this Texture2D tex)
     {
-        return Png(Bytes(t), t.width, t.height);
+        return Png(Bytes(tex), tex.width, tex.height);
     }
 
-    public static byte[] EncodeToJPG(this Texture2D t, int quality = 75)
+    public static byte[] EncodeToJPG(this Texture2D tex, int quality = 75)
     {
-        return Jpeg.Write(Bytes(t), t.width, t.height, quality);
+        return Jpeg.Write(Bytes(tex), tex.width, tex.height, quality);
     }
 
-    public static byte[] EncodeToTGA(this Texture2D t)
+    public static byte[] EncodeToTGA(this Texture2D tex)
     {
-        byte[] array = Bytes(t);
+        byte[] array = Bytes(tex);
         byte[] array2 = new byte[18 + array.Length];
         array2[2] = 2;
-        array2[12] = (byte)t.width;
-        array2[13] = (byte)(t.width >> 8);
-        array2[14] = (byte)t.height;
-        array2[15] = (byte)(t.height >> 8);
+        array2[12] = (byte)tex.width;
+        array2[13] = (byte)(tex.width >> 8);
+        array2[14] = (byte)tex.height;
+        array2[15] = (byte)(tex.height >> 8);
         array2[16] = 32;
         array2[17] = 8;
         for (int i = 0; i < array.Length; i += 4)
@@ -260,10 +260,10 @@ public static partial class ImageConversion
         return array2;
     }
 
-    public static byte[] EncodeToEXR(this Texture2D t)
+    public static byte[] EncodeToEXR(this Texture2D tex)
     {
-        int width = t.width;
-        int height = t.height;
+        int width = tex.width;
+        int height = tex.height;
         MemoryStream memoryStream = new MemoryStream();
         BinaryWriter b = new BinaryWriter(memoryStream);
         b.Write(20000630);
@@ -312,10 +312,10 @@ public static partial class ImageConversion
             Color[] array2 = new Color[width];
             for (int l = 0; l < width; l++)
             {
-                Color pixel = t.GetPixel(l, height - 1 - k);
+                Color pixel = tex.GetPixel(l, height - 1 - k);
                 int num2 = l;
                 Color color;
-                if (!t.isHdr)
+                if (!tex.isHdr)
                 {
                     Color linear = pixel.linear;
                     linear.a = pixel.a;
@@ -411,14 +411,14 @@ public partial class CustomRenderTexture : RenderTexture
         all.Add(new WeakReference<CustomRenderTexture>(this));
     }
 
-    public CustomRenderTexture(int w, int h)
-        : base(w, h)
+    public CustomRenderTexture(int width, int height)
+        : base(width, height)
     {
         all.Add(new WeakReference<CustomRenderTexture>(this));
     }
 
-    public CustomRenderTexture(int w, int h, RenderTextureFormat f)
-        : base(w, h, 0, f)
+    public CustomRenderTexture(int width, int height, RenderTextureFormat format)
+        : base(width, height, 0, format)
     {
         all.Add(new WeakReference<CustomRenderTexture>(this));
     }
@@ -1150,49 +1150,49 @@ public static partial class GUIUtility
 
     public static string systemCopyBuffer { get; set; } = "";
 
-    public static int GetControlID(FocusType f)
+    public static int GetControlID(FocusType focus)
     {
         return ++next;
     }
 
-    public static int GetControlID(int hint, FocusType f)
+    public static int GetControlID(int hint, FocusType focus)
     {
         return ++next;
     }
 
-    public static int GetControlID(FocusType f, Rect r)
+    public static int GetControlID(FocusType focus, Rect position)
     {
         return ++next;
     }
 
-    public static int GetControlID(int hint, FocusType f, Rect r)
+    public static int GetControlID(int hint, FocusType focusType, Rect rect)
     {
         return ++next;
     }
 
-    public static object GetStateObject(Type t, int id)
+    public static object GetStateObject(Type t, int controlID)
     {
-        if (!states.TryGetValue(id, out var value) || !(value.GetType() == t))
+        if (!states.TryGetValue(controlID, out var value) || !(value.GetType() == t))
         {
-            return states[id] = Activator.CreateInstance(t);
+            return states[controlID] = Activator.CreateInstance(t);
         }
         return value;
     }
 
-    public static Vector2 GUIToScreenPoint(Vector2 p)
+    public static Vector2 GUIToScreenPoint(Vector2 guiPoint)
     {
-        return GuiPaint.ToScreen(p);
+        return GuiPaint.ToScreen(guiPoint);
     }
 
-    public static Vector2 ScreenToGUIPoint(Vector2 p)
+    public static Vector2 ScreenToGUIPoint(Vector2 screenPoint)
     {
-        return GuiPaint.FromScreen(p);
+        return GuiPaint.FromScreen(screenPoint);
     }
 
-    public static Rect GUIToScreenRect(Rect r)
+    public static Rect GUIToScreenRect(Rect guiRect)
     {
-        Vector2 vector = GuiPaint.ToScreen(new Vector2(r.x, r.y));
-        return new Rect(vector.x, vector.y, r.width, r.height);
+        Vector2 vector = GuiPaint.ToScreen(new Vector2(guiRect.x, guiRect.y));
+        return new Rect(vector.x, vector.y, guiRect.width, guiRect.height);
     }
 
     public static void ExitGUI()
@@ -1200,14 +1200,14 @@ public static partial class GUIUtility
         throw new ExitGUIException();
     }
 
-    public static void RotateAroundPivot(float a, Vector2 p)
+    public static void RotateAroundPivot(float angle, Vector2 pivotPoint)
     {
-        GUI.matrix = Matrix4x4.TRS(p, Quaternion.Euler(0f, 0f, a), Vector3.one) * Matrix4x4.TRS(-(Vector3)p, Quaternion.identity, Vector3.one) * GUI.matrix;
+        GUI.matrix = Matrix4x4.TRS(pivotPoint, Quaternion.Euler(0f, 0f, angle), Vector3.one) * Matrix4x4.TRS(-(Vector3)pivotPoint, Quaternion.identity, Vector3.one) * GUI.matrix;
     }
 
-    public static void ScaleAroundPivot(Vector2 s, Vector2 p)
+    public static void ScaleAroundPivot(Vector2 scale, Vector2 pivotPoint)
     {
-        GUI.matrix = Matrix4x4.TRS(p, Quaternion.identity, new Vector3(s.x, s.y, 1f)) * Matrix4x4.TRS(-(Vector3)p, Quaternion.identity, Vector3.one) * GUI.matrix;
+        GUI.matrix = Matrix4x4.TRS(pivotPoint, Quaternion.identity, new Vector3(scale.x, scale.y, 1f)) * Matrix4x4.TRS(-(Vector3)pivotPoint, Quaternion.identity, Vector3.one) * GUI.matrix;
     }
 
     internal static void Forget()
@@ -1285,7 +1285,7 @@ public static partial class Cursor
 
     public static event Action changed;
 
-    public static void SetCursor(Texture2D t, Vector2 spot, CursorMode m)
+    public static void SetCursor(Texture2D t, Vector2 spot, CursorMode cursorMode)
     {
         texture = t;
         hotspot = spot;
@@ -1308,16 +1308,16 @@ public sealed class DelayedAttribute : PropertyAttribute
 
 public static class StaticBatchingUtility
 {
-    public static void Combine(GameObject root)
+    public static void Combine(GameObject staticBatchRoot)
     {
-        Combine((from f in root.GetComponentsInChildren<MeshFilter>()
-            select f.gameObject).ToArray(), root);
+        Combine((from f in staticBatchRoot.GetComponentsInChildren<MeshFilter>()
+            select f.gameObject).ToArray(), staticBatchRoot);
     }
 
-    public static void Combine(GameObject[] all, GameObject root)
+    public static void Combine(GameObject[] gos, GameObject staticBatchRoot)
     {
-        Matrix4x4 to = root.transform.worldToLocalMatrix;
-        foreach (IGrouping<string, (MeshFilter, MeshRenderer)> item2 in from x in all.Select((GameObject o) => (f: o.GetComponent<MeshFilter>(), r: o.GetComponent<MeshRenderer>())).Where(((MeshFilter f, MeshRenderer r) x) =>
+        Matrix4x4 to = staticBatchRoot.transform.worldToLocalMatrix;
+        foreach (IGrouping<string, (MeshFilter, MeshRenderer)> item2 in from x in gos.Select((GameObject o) => (f: o.GetComponent<MeshFilter>(), r: o.GetComponent<MeshRenderer>())).Where(((MeshFilter f, MeshRenderer r) x) =>
             {
                 if (x.f != null)
                 {
@@ -1360,8 +1360,8 @@ public static class StaticBatchingUtility
             };
             mesh2.CombineMeshes(array, mergeSubMeshes: false, useMatrices: false);
             GameObject gameObject = new GameObject("Combined Mesh");
-            gameObject.transform.SetParent(root.transform, keepWorld: false);
-            gameObject.layer = root.layer;
+            gameObject.transform.SetParent(staticBatchRoot.transform, worldPositionStays: false);
+            gameObject.layer = staticBatchRoot.layer;
             gameObject.AddComponent<MeshFilter>().sharedMesh = mesh2;
             MeshRenderer meshRenderer = gameObject.AddComponent<MeshRenderer>();
             meshRenderer.sharedMaterials = list[0].Item2.sharedMaterials;
@@ -1401,28 +1401,28 @@ public sealed partial class PhysicsShapeGroup2D
         l.Clear();
     }
 
-    public int AddCircle(Vector2 c, float r)
+    public int AddCircle(Vector2 center, float radius)
     {
-        l.Add(new Collider2D.Piece(0, new Vector2[1] { c }, r));
+        l.Add(new Collider2D.Piece(0, new Vector2[1] { center }, radius));
         return l.Count - 1;
     }
 
-    public int AddCapsule(Vector2 a, Vector2 b, float r)
+    public int AddCapsule(Vector2 vertex0, Vector2 vertex1, float radius)
     {
-        l.Add(new Collider2D.Piece(1, new Vector2[2] { a, b }, r));
+        l.Add(new Collider2D.Piece(1, new Vector2[2] { vertex0, vertex1 }, radius));
         return l.Count - 1;
     }
 
-    public int AddPolygon(List<Vector2> p)
+    public int AddPolygon(List<Vector2> vertices)
     {
-        foreach (Vector2[] item in Convex.Split(p.ToArray()))
+        foreach (Vector2[] item in Convex.Split(vertices.ToArray()))
         {
             l.Add(new Collider2D.Piece(2, item));
         }
         return l.Count - 1;
     }
 
-    public int AddBox(Vector2 c, Vector2 size, float angle = 0f, float edgeRadius = 0f)
+    public int AddBox(Vector2 center, Vector2 size, float angle = 0f, float edgeRadius = 0f)
     {
         Vector2 vector = size / 2f;
         float s = MathF.Sin(angle * ((float)Math.PI / 180f));
@@ -1437,31 +1437,31 @@ public sealed partial class PhysicsShapeGroup2D
         return l.Count - 1;
         Vector2 R(float x, float y)
         {
-            return c + new Vector2(x * k - y * s, x * s + y * k);
+            return center + new Vector2(x * k - y * s, x * s + y * k);
         }
     }
 
-    public int AddEdges(List<Vector2> p, float edgeRadius = 0f)
+    public int AddEdges(List<Vector2> vertices, float edgeRadius = 0f)
     {
-        for (int i = 0; i + 1 < p.Count; i++)
+        for (int i = 0; i + 1 < vertices.Count; i++)
         {
             l.Add(new Collider2D.Piece(3, new Vector2[2]
             {
-                p[i],
-                p[i + 1]
+                vertices[i],
+                vertices[i + 1]
             }));
         }
         return l.Count - 1;
     }
 
-    public void Add(PhysicsShapeGroup2D g)
+    public void Add(PhysicsShapeGroup2D physicsShapeGroup)
     {
-        l.AddRange(g.l);
+        l.AddRange(physicsShapeGroup.l);
     }
 
-    public void DeleteShape(int i)
+    public void DeleteShape(int shapeIndex)
     {
-        l.RemoveAt(i);
+        l.RemoveAt(shapeIndex);
     }
 }
 
@@ -1903,7 +1903,7 @@ public static partial class GUILayoutUtility
         open.Push(node);
         if (s != GUIStyle.none)
         {
-            s.Draw(node.r, c, hover: false, active: false, on: false, focus: false);
+            s.Draw(node.r, c, isHover: false, isActive: false, on: false, hasKeyboardFocus: false);
         }
         return node;
     }
@@ -2251,37 +2251,37 @@ public static partial class GUILayoutUtility
         }
     }
 
-    public static Rect GetRect(float w, float h, params GUILayoutOption[] o)
+    public static Rect GetRect(float width, float height, params GUILayoutOption[] options)
     {
         return Next(() =>
         {
             Node node = new Node
             {
-                w = w,
-                minW = w,
-                h = h,
-                minH = h,
+                w = width,
+                minW = width,
+                h = height,
+                minH = height,
                 growW = false,
                 growH = false
             };
-            Opt(node, o);
+            Opt(node, options);
             return node;
         }).r;
     }
 
-    public static Rect GetRect(float w, float h, GUIStyle s, params GUILayoutOption[] o) => GetRect(w, h, o);
+    public static Rect GetRect(float width, float height, GUIStyle style, params GUILayoutOption[] options) => GetRect(width, height, options);
 
     /// A place that takes at least the first width and height and grows up to the second ones.
-    public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, params GUILayoutOption[] o) => Next(() => { var n = new Node { w = minWidth, minW = minWidth, maxW = maxWidth, h = minHeight, minH = minHeight, maxH = maxHeight, growW = maxWidth > minWidth, growH = maxHeight > minHeight }; Opt(n, o); return n; }).r;
+    public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, params GUILayoutOption[] options) => Next(() => { var n = new Node { w = minWidth, minW = minWidth, maxW = maxWidth, h = minHeight, minH = minHeight, maxH = maxHeight, growW = maxWidth > minWidth, growH = maxHeight > minHeight }; Opt(n, options); return n; }).r;
 
-    public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, GUIStyle s, params GUILayoutOption[] o) => GetRect(minWidth, maxWidth, minHeight, maxHeight, o);
+    public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, GUIStyle style, params GUILayoutOption[] options) => GetRect(minWidth, maxWidth, minHeight, maxHeight, options);
 
     /// A place as wide as there is room for, with this width for each height.
-    public static Rect GetAspectRect(float aspect, params GUILayoutOption[] o) => Rect_(GUIContent.none, GUIStyle.none, [GUILayout.ExpandWidth(true), .. o], w => w / aspect);
+    public static Rect GetAspectRect(float aspect, params GUILayoutOption[] options) => Rect_(GUIContent.none, GUIStyle.none, [GUILayout.ExpandWidth(true), .. options], w => w / aspect);
 
-    public static Rect GetRect(GUIContent c, GUIStyle s, params GUILayoutOption[] o)
+    public static Rect GetRect(GUIContent content, GUIStyle style, params GUILayoutOption[] options)
     {
-        return Rect_(c, s, o);
+        return Rect_(content, style, options);
     }
 
     public static Rect GetLastRect()
@@ -2364,8 +2364,8 @@ public sealed partial class WebCamTexture : Texture
         live.Add(this);
     }
 
-    public WebCamTexture(int w, int h, int fps = 30)
-        : this("", w, h, fps)
+    public WebCamTexture(int requestedWidth, int requestedHeight, int requestedFPS = 30)
+        : this("", requestedWidth, requestedHeight, requestedFPS)
     {
     }
 
@@ -2509,15 +2509,15 @@ public sealed partial class WebCamTexture : Texture
         return pic.GetPixels();
     }
 
-    public Color32[] GetPixels32(Color32[] into = null)
+    public Color32[] GetPixels32(Color32[] colors = null)
     {
         Color32[] pixels = pic.GetPixels32();
-        if (into == null || into.Length != pixels.Length)
+        if (colors == null || colors.Length != pixels.Length)
         {
             return pixels;
         }
-        pixels.CopyTo(into, 0);
-        return into;
+        pixels.CopyTo(colors, 0);
+        return colors;
     }
 }
 
@@ -2671,11 +2671,11 @@ public sealed class GUIContent
         tooltip = tip ?? "";
     }
 
-    public GUIContent(GUIContent c)
+    public GUIContent(GUIContent src)
     {
-        text = c.text;
-        image = c.image;
-        tooltip = c.tooltip;
+        text = src.text;
+        image = src.image;
+        tooltip = src.tooltip;
     }
 
     public static implicit operator GUIContent(string s)
@@ -2799,24 +2799,24 @@ public partial class AndroidJavaObject : IDisposable
         return Up<T>(B.Call(null, Cls, methodName, Down(args), typeof(T)));
     }
 
-    public T Get<T>(string f)
+    public T Get<T>(string fieldName)
     {
-        return Up<T>(B.Get(raw ?? throw new ObjectDisposedException(cls), null, f, typeof(T)));
+        return Up<T>(B.Get(raw ?? throw new ObjectDisposedException(cls), null, fieldName, typeof(T)));
     }
 
-    public void Set<T>(string f, T v)
+    public void Set<T>(string fieldName, T val)
     {
-        B.Set(raw ?? throw new ObjectDisposedException(cls), null, f, Down(v));
+        B.Set(raw ?? throw new ObjectDisposedException(cls), null, fieldName, Down(val));
     }
 
-    public T GetStatic<T>(string f)
+    public T GetStatic<T>(string fieldName)
     {
-        return Up<T>(B.Get(null, Cls, f, typeof(T)));
+        return Up<T>(B.Get(null, Cls, fieldName, typeof(T)));
     }
 
-    public void SetStatic<T>(string f, T v)
+    public void SetStatic<T>(string fieldName, T val)
     {
-        B.Set(null, Cls, f, Down(v));
+        B.Set(null, Cls, fieldName, Down(val));
     }
 
     public void Dispose()
@@ -2918,7 +2918,7 @@ public sealed partial class Texture3D : Texture
 
     public int depth { get; }
 
-    public Texture3D(int w, int h, int d, TextureFormat f = TextureFormat.RGBA32, bool mips = false)
+    public Texture3D(int w, int h, int d, TextureFormat textureFormat = TextureFormat.RGBA32, bool mipChain = false)
     {
         width = w;
         height = h;
@@ -2926,11 +2926,11 @@ public sealed partial class Texture3D : Texture
         px = new byte[w * h * d * 4];
     }
 
-    public void SetPixels(Color[] c)
+    public void SetPixels(Color[] colors)
     {
-        for (int i = 0; i < c.Length && i * 4 < px.Length; i++)
+        for (int i = 0; i < colors.Length && i * 4 < px.Length; i++)
         {
-            Color32 color = c[i];
+            Color32 color = colors[i];
             px[i * 4] = color.r;
             px[i * 4 + 1] = color.g;
             px[i * 4 + 2] = color.b;
@@ -2964,7 +2964,7 @@ public sealed partial class Texture3D : Texture
         return new Color32(px[num], px[num + 1], px[num + 2], px[num + 3]);
     }
 
-    public void Apply(bool mips = false)
+    public void Apply(bool updateMipmaps = false)
     {
         stamp++;
     }
@@ -3177,18 +3177,18 @@ public sealed partial class HumanPoseHandler : IDisposable
         }
     }
 
-    public void GetHumanPose(ref HumanPose p)
+    public void GetHumanPose(ref HumanPose humanPose)
     {
         Read();
         rig.Solve();
         rig.Normalise();
-        ref float[] muscles = ref p.muscles;
+        ref float[] muscles = ref humanPose.muscles;
         if (muscles == null)
         {
             muscles = new float[HumanTrait.MuscleCount];
         }
-        p.bodyPosition = rig.hips;
-        p.bodyRotation = rig.norm[0];
+        humanPose.bodyPosition = rig.hips;
+        humanPose.bodyRotation = rig.norm[0];
         Span<float> deg = stackalloc float[3];
         for (int i = 0; i < rig.bones.Length; i++)
         {
@@ -3198,21 +3198,21 @@ public sealed partial class HumanPoseHandler : IDisposable
             for (int j = 0; j < array.Length; j++)
             {
                 HumanTrait.Muscle muscle = HumanTrait.all[array[j]];
-                p.muscles[array[j]] = ((deg[j] >= 0f) ? (deg[j] / muscle.max) : (deg[j] / (0f - muscle.min)));
+                humanPose.muscles[array[j]] = ((deg[j] >= 0f) ? (deg[j] / muscle.max) : (deg[j] / (0f - muscle.min)));
             }
         }
     }
 
-    public void SetHumanPose(ref HumanPose p)
+    public void SetHumanPose(ref HumanPose humanPose)
     {
         Read();
-        float[] m = p.muscles;
-        Quaternion br = p.bodyRotation;
+        float[] m = humanPose.muscles;
+        Quaternion br = humanPose.bodyRotation;
         if (br.x == 0f && br.y == 0f && br.z == 0f && br.w == 0f)
         {
             br = Quaternion.identity;
         }
-        rig.Pose((int r) => (r != 0) ? av.FromMuscles(rig.bones[r], m) : br, p.bodyPosition, move: true, upper: false);
+        rig.Pose((int r) => (r != 0) ? av.FromMuscles(rig.bones[r], m) : br, humanPose.bodyPosition, move: true, upper: false);
         for (int num = 0; num < t.Length; num++)
         {
             if (t[num] != null)
@@ -3245,7 +3245,7 @@ public sealed class LocationService
 
     public LocationInfo lastData { get; set; }
 
-    public void Start(float accuracy = 10f, float distance = 10f)
+    public void Start(float desiredAccuracyInMeters = 10f, float updateDistanceInMeters = 10f)
     {
         if (start == null)
         {
@@ -3274,7 +3274,7 @@ public sealed class LocationService
         });
         void Go()
         {
-            start(accuracy, distance);
+            start(desiredAccuracyInMeters, updateDistanceInMeters);
         }
     }
 
@@ -3348,65 +3348,65 @@ public static partial class Graphics
         return material;
     }
 
-    public static void DrawMesh(Mesh mesh, Matrix4x4 m, Material mat, int layer, Camera cam = null, int sub = 0, MaterialPropertyBlock b = null, ShadowCastingMode cast = ShadowCastingMode.On, bool receive = true)
+    public static void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer, Camera camera = null, int submeshIndex = 0, MaterialPropertyBlock properties = null, ShadowCastingMode castShadows = ShadowCastingMode.On, bool receiveShadows = true)
     {
         if (mesh != null)
         {
             shots.Add(new Shot
             {
                 mesh = mesh,
-                sub = sub,
+                sub = submeshIndex,
                 layer = layer,
-                mat = Dress(mat, b, out float tint),
+                mat = Dress(material, properties, out float tint),
                 tint = tint,
-                m = m,
-                cam = cam,
-                cast = (cast != ShadowCastingMode.Off),
-                only = (cast == ShadowCastingMode.ShadowsOnly),
-                receive = receive
+                m = matrix,
+                cam = camera,
+                cast = (castShadows != ShadowCastingMode.Off),
+                only = (castShadows == ShadowCastingMode.ShadowsOnly),
+                receive = receiveShadows
             });
         }
     }
 
-    public static void DrawMesh(Mesh mesh, Vector3 p, Quaternion r, Material mat, int layer, Camera cam = null, int sub = 0, MaterialPropertyBlock b = null)
+    public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation, Material material, int layer, Camera camera = null, int submeshIndex = 0, MaterialPropertyBlock properties = null)
     {
-        DrawMesh(mesh, Matrix4x4.TRS(p, r, Vector3.one), mat, layer, cam, sub, b);
+        DrawMesh(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), material, layer, camera, submeshIndex, properties);
     }
 
-    public static void DrawMesh(Mesh mesh, Matrix4x4 m, Material mat, int layer, Camera cam, int sub, MaterialPropertyBlock b, bool cast, bool receive = true)
+    public static void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties, bool castShadows, bool receiveShadows = true)
     {
-        DrawMesh(mesh, m, mat, layer, cam, sub, b, cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receive);
+        DrawMesh(mesh, matrix, material, layer, camera, submeshIndex, properties, castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows);
     }
 
-    public static void DrawMeshInstanced(Mesh mesh, int sub, Material mat, Matrix4x4[] m, int count = -1, MaterialPropertyBlock b = null, ShadowCastingMode cast = ShadowCastingMode.On, bool receive = true, int layer = 0, Camera cam = null)
+    public static void DrawMeshInstanced(Mesh mesh, int submeshIndex, Material material, Matrix4x4[] matrices, int count = -1, MaterialPropertyBlock properties = null, ShadowCastingMode castShadows = ShadowCastingMode.On, bool receiveShadows = true, int layer = 0, Camera camera = null)
     {
-        Material mat2 = Dress(mat, b, out float tint);
-        var many = b?.Colours();
+        Material mat2 = Dress(material, properties, out float tint);
+        var many = properties?.Colours();
         if (count < 0)
         {
-            count = m.Length;
+            count = matrices.Length;
         }
         for (int i = 0; i < count; i++)
         {
             shots.Add(new Shot
             {
                 mesh = mesh,
-                sub = sub,
+                sub = submeshIndex,
                 layer = layer,
                 mat = mat2,
                 tint = many != null && i < many.Length ? MaterialPropertyBlock.Pack(many[i]) : tint,
-                m = m[i],
-                cam = cam,
-                cast = (cast != ShadowCastingMode.Off),
-                only = (cast == ShadowCastingMode.ShadowsOnly),
-                receive = receive
+                m = matrices[i],
+                cam = camera,
+                cast = (castShadows != ShadowCastingMode.Off),
+                only = (castShadows == ShadowCastingMode.ShadowsOnly),
+                receive = receiveShadows
             });
         }
     }
 
-    public static void DrawMeshInstanced(Mesh mesh, int sub, Material mat, List<Matrix4x4> m, MaterialPropertyBlock b = null, ShadowCastingMode cast = ShadowCastingMode.On, bool receive = true, int layer = 0, Camera cam = null)
+    public static void DrawMeshInstanced(Mesh mesh, int submeshIndex, Material material, List<Matrix4x4> matrices, MaterialPropertyBlock properties = null, ShadowCastingMode castShadows = ShadowCastingMode.On, bool receiveShadows = true, int layer = 0, Camera camera = null)
     {
-        DrawMeshInstanced(mesh, sub, mat, m.ToArray(), m.Count, b, cast, receive, layer, cam);
+        DrawMeshInstanced(mesh, submeshIndex, material, matrices.ToArray(), matrices.Count, properties, castShadows, receiveShadows, layer, camera);
     }
 
     public static void RenderMesh(in RenderParams p, Mesh mesh, int sub, Matrix4x4 m)
@@ -3419,43 +3419,43 @@ public static partial class Graphics
         DrawMeshInstanced(mesh, sub, p.material, (start == 0) ? m : m[start..], count, p.matProps, p.shadowCastingMode, p.receiveShadows, p.layer, p.camera);
     }
 
-    public static void SetRenderTarget(RenderTexture t)
+    public static void SetRenderTarget(RenderTexture rt)
     {
-        RenderTexture.active = t;
+        RenderTexture.active = rt;
     }
 
-    public static void Blit(Texture src, RenderTexture dst)
+    public static void Blit(Texture source, RenderTexture dest)
     {
-        RenderPipeline.Copy(src, dst ?? RenderTexture.active, null, new Vector4(1f, 1f, 0f));
+        RenderPipeline.Copy(source, dest ?? RenderTexture.active, null, new Vector4(1f, 1f, 0f));
     }
 
-    public static void Blit(Texture src, RenderTexture dst, Vector2 scale, Vector2 offset)
+    public static void Blit(Texture source, RenderTexture dest, Vector2 scale, Vector2 offset)
     {
-        RenderPipeline.Copy(src, dst ?? RenderTexture.active, null, new Vector4(scale.x, scale.y, offset.x, offset.y));
+        RenderPipeline.Copy(source, dest ?? RenderTexture.active, null, new Vector4(scale.x, scale.y, offset.x, offset.y));
     }
 
-    public static void Blit(Texture src, RenderTexture dst, Material m, int pass = -1)
+    public static void Blit(Texture source, RenderTexture dest, Material mat, int pass = -1)
     {
-        RenderPipeline.Copy(src, dst ?? RenderTexture.active, m, new Vector4(1f, 1f, 0f), pass);
+        RenderPipeline.Copy(source, dest ?? RenderTexture.active, mat, new Vector4(1f, 1f, 0f), pass);
     }
 
-    public static void Blit(Texture src, Material m, int pass = -1)
+    public static void Blit(Texture source, Material mat, int pass = -1)
     {
-        Blit(src, null, m, pass);
+        Blit(source, null, mat, pass);
     }
 
-    public static void CopyTexture(Texture a, Texture b)
+    public static void CopyTexture(Texture src, Texture b)
     {
         if (b is RenderTexture dst)
         {
-            RenderPipeline.Copy(a, dst, null, new Vector4(1f, 1f, 0f));
+            RenderPipeline.Copy(src, dst, null, new Vector4(1f, 1f, 0f));
         }
-        else if (a is Texture2D texture2D && b is Texture2D texture2D2 && texture2D.width == texture2D2.width && texture2D.height == texture2D2.height)
+        else if (src is Texture2D texture2D && b is Texture2D texture2D2 && texture2D.width == texture2D2.width && texture2D.height == texture2D2.height)
         {
             texture2D2.SetPixels(texture2D.GetPixels());
             texture2D2.Apply();
         }
-        else if (a is RenderTexture renderTexture && b is Texture2D texture2D3)
+        else if (src is RenderTexture renderTexture && b is Texture2D texture2D3)
         {
             RenderTexture active = RenderTexture.active;
             RenderTexture.active = renderTexture;
@@ -3465,29 +3465,29 @@ public static partial class Graphics
         }
     }
 
-    public static void DrawMeshNow(Mesh mesh, Matrix4x4 m)
+    public static void DrawMeshNow(Mesh mesh, Matrix4x4 matrix)
     {
-        DrawMeshNow(mesh, m, 0);
+        DrawMeshNow(mesh, matrix, 0);
     }
 
-    public static void DrawMeshNow(Mesh mesh, Matrix4x4 m, int sub)
+    public static void DrawMeshNow(Mesh mesh, Matrix4x4 matrix, int materialIndex)
     {
-        DrawMesh(mesh, m, now, 0, null, sub);
+        DrawMesh(mesh, matrix, now, 0, null, materialIndex);
     }
 
-    public static void DrawMeshNow(Mesh mesh, Vector3 p, Quaternion r)
+    public static void DrawMeshNow(Mesh mesh, Vector3 position, Quaternion rotation)
     {
-        DrawMeshNow(mesh, Matrix4x4.TRS(p, r, Vector3.one));
+        DrawMeshNow(mesh, Matrix4x4.TRS(position, rotation, Vector3.one));
     }
 
-    public static void DrawTexture(Rect r, Texture t)
+    public static void DrawTexture(Rect screenRect, Texture texture)
     {
-        GUI.DrawTexture(r, t);
+        GUI.DrawTexture(screenRect, texture);
     }
 
-    public static void ExecuteCommandBuffer(CommandBuffer b)
+    public static void ExecuteCommandBuffer(CommandBuffer buffer)
     {
-        RenderPipeline.Execute(b);
+        RenderPipeline.Execute(buffer);
     }
 }
 
@@ -3678,7 +3678,7 @@ internal static class MeshTools
         {
             Vector3 vector = g.v[tris[num2 * 3]];
             Vector3 vector2 = g.v[tris[num2 * 3 + 1]];
-            Vector3 vector3 = Vector3.Cross(b: g.v[tris[num2 * 3 + 2]] - vector, a: vector2 - vector);
+            Vector3 vector3 = Vector3.Cross(rhs: g.v[tris[num2 * 3 + 2]] - vector, lhs: vector2 - vector);
             array3[num2] = vector3.magnitude;
             array2[num2] = ((array3[num2] > 1E-14f) ? (vector3 / array3[num2]) : Vector3.zero);
             for (int num3 = 0; num3 < 3; num3++)
@@ -3759,7 +3759,7 @@ internal static class MeshTools
             int num13 = i % 3;
             Vector3 vector5 = g.v[tris[i]];
             Vector3 vector6 = g.v[tris[num12 * 3 + (num13 + 1) % 3]];
-            return Vector3.Angle(b: g.v[tris[num12 * 3 + (num13 + 2) % 3]] - vector5, a: vector6 - vector5);
+            return Vector3.Angle(to: g.v[tris[num12 * 3 + (num13 + 2) % 3]] - vector5, from: vector6 - vector5);
         }
     }
 
@@ -4197,7 +4197,7 @@ internal static class MeshTools
                 {
                     Vector3 vector = g.v[item17[i]];
                     Vector3 vector2 = g.v[item17[i + 1]];
-                    Vector3 vector3 = Vector3.Cross(b: g.v[item17[i + 2]] - vector, a: vector2 - vector);
+                    Vector3 vector3 = Vector3.Cross(rhs: g.v[item17[i + 2]] - vector, lhs: vector2 - vector);
                     float magnitude = vector3.magnitude;
                     if (!(magnitude < 1E-14f))
                     {
@@ -4426,32 +4426,32 @@ public sealed class MuscleLimit
 
 public static class LineUtility
 {
-    public static void Simplify(List<Vector3> p, float tol, List<Vector3> o)
+    public static void Simplify(List<Vector3> points, float tolerance, List<Vector3> simplifiedPoints)
     {
-        o.Clear();
+        simplifiedPoints.Clear();
         List<int> list = new List<int>();
-        Simplify(p, tol, list);
+        Simplify(points, tolerance, list);
         foreach (int item in list)
         {
-            o.Add(p[item]);
+            simplifiedPoints.Add(points[item]);
         }
     }
 
-    public static void Simplify(List<Vector3> p, float tol, List<int> o)
+    public static void Simplify(List<Vector3> points, float tolerance, List<int> pointsToKeep)
     {
-        o.Clear();
-        if (p.Count < 3)
+        pointsToKeep.Clear();
+        if (points.Count < 3)
         {
-            for (int i = 0; i < p.Count; i++)
+            for (int i = 0; i < points.Count; i++)
             {
-                o.Add(i);
+                pointsToKeep.Add(i);
             }
             return;
         }
-        bool[] array = new bool[p.Count];
+        bool[] array = new bool[points.Count];
         array[0] = (array[^1] = true);
         Stack<(int, int)> stack = new Stack<(int, int)>();
-        stack.Push((0, p.Count - 1));
+        stack.Push((0, points.Count - 1));
         while (stack.Count > 0)
         {
             (int, int) tuple = stack.Pop();
@@ -4461,14 +4461,14 @@ public static class LineUtility
             int num2 = -1;
             for (int j = item + 1; j < item2; j++)
             {
-                float num3 = Off(p[j], p[item], p[item2]);
+                float num3 = Off(points[j], points[item], points[item2]);
                 if (num3 > num)
                 {
                     num = num3;
                     num2 = j;
                 }
             }
-            if (num2 >= 0 && !(num <= tol))
+            if (num2 >= 0 && !(num <= tolerance))
             {
                 array[num2] = true;
                 stack.Push((item, num2));
@@ -4479,7 +4479,7 @@ public static class LineUtility
         {
             if (array[k])
             {
-                o.Add(k);
+                pointsToKeep.Add(k);
             }
         }
     }
@@ -4610,7 +4610,7 @@ public partial class ComputeBuffer : IDisposable
 
     public int stride { get; }
 
-    public ComputeBuffer(int count, int stride, ComputeBufferType t = ComputeBufferType.Default)
+    public ComputeBuffer(int count, int stride, ComputeBufferType type = ComputeBufferType.Default)
     {
         if (count <= 0 || stride <= 0)
         {
@@ -4648,14 +4648,14 @@ public partial class ComputeBuffer : IDisposable
         ahead = true;
     }
 
-    public void SetData<T>(List<T> d) where T : struct
+    public void SetData<T>(List<T> data) where T : struct
     {
-        SetData(d.ToArray());
+        SetData(data.ToArray());
     }
 
-    public void SetData<T>(NativeArray<T> d) where T : struct
+    public void SetData<T>(NativeArray<T> data) where T : struct
     {
-        SetData(d.ToArray());
+        SetData(data.ToArray());
     }
 
     public void SetData<T>(T[] d, int from, int to, int n) where T : struct
@@ -4729,7 +4729,7 @@ public sealed partial class Cubemap : Texture
         }
     }
 
-    public Cubemap(int size, TextureFormat f = TextureFormat.RGBA32, bool mips = true)
+    public Cubemap(int size, TextureFormat textureFormat = TextureFormat.RGBA32, bool mipChain = true)
     {
         width = (height = size);
         face = (from _ in Enumerable.Range(0, 6)
@@ -4739,9 +4739,9 @@ public sealed partial class Cubemap : Texture
             }).ToArray();
     }
 
-    public void SetPixels(Color[] c, CubemapFace f)
+    public void SetPixels(Color[] colors, CubemapFace f)
     {
-        face[(int)f].SetPixels(Flip(c));
+        face[(int)f].SetPixels(Flip(colors));
     }
 
     public Color[] GetPixels(CubemapFace f)
@@ -4749,9 +4749,9 @@ public sealed partial class Cubemap : Texture
         return Flip(face[(int)f].GetPixels());
     }
 
-    public void SetPixel(CubemapFace f, int x, int y, Color c)
+    public void SetPixel(CubemapFace f, int x, int y, Color color)
     {
-        face[(int)f].SetPixel(x, height - 1 - y, c);
+        face[(int)f].SetPixel(x, height - 1 - y, color);
     }
 
     public Color GetPixel(CubemapFace f, int x, int y)
@@ -4950,10 +4950,10 @@ public static partial class GUI
 
     public partial class GroupScope : GUI.Scope
     {
-        public GroupScope(Rect r)
+        public GroupScope(Rect position)
             : base(EndGroup)
         {
-            BeginGroup(r);
+            BeginGroup(position);
         }
     }
 
@@ -4961,10 +4961,10 @@ public static partial class GUI
     {
         public Vector2 scrollPosition;
 
-        public ScrollViewScope(Rect r, Vector2 p, Rect v)
+        public ScrollViewScope(Rect position, Vector2 p, Rect viewRect)
             : base(EndScrollView)
         {
-            scrollPosition = BeginScrollView(r, p, v);
+            scrollPosition = BeginScrollView(position, p, viewRect);
         }
     }
 
@@ -5057,9 +5057,9 @@ public static partial class GUI
         return r.Contains(E.mousePosition);
     }
 
-    public static void SetNextControlName(string n)
+    public static void SetNextControlName(string name)
     {
-        nextName = n;
+        nextName = name;
     }
 
     public static string GetNameOfFocusedControl()
@@ -5067,10 +5067,10 @@ public static partial class GUI
         return named.FirstOrDefault((KeyValuePair<string, int> x) => x.Value == GUIUtility.keyboardControl && x.Value != 0).Key ?? "";
     }
 
-    public static void FocusControl(string n)
+    public static void FocusControl(string name)
     {
-        focusName = n;
-        GUIUtility.keyboardControl = ((n != null && named.TryGetValue(n, out var value)) ? value : 0);
+        focusName = name;
+        GUIUtility.keyboardControl = ((name != null && named.TryGetValue(name, out var value)) ? value : 0);
     }
 
     private static void Name(int id)
@@ -5122,217 +5122,217 @@ public static partial class GUI
 
     private static void Show(Rect r, GUIContent c, GUIStyle s, int id, bool on = false)
     {
-        s.Draw(r, c, enabled && Over(r), GUIUtility.hotControl == id && Over(r), on, focus: false);
+        s.Draw(r, c, enabled && Over(r), GUIUtility.hotControl == id && Over(r), on, hasKeyboardFocus: false);
     }
 
-    public static void Label(Rect r, GUIContent c)
+    public static void Label(Rect position, GUIContent content)
     {
-        Label(r, c, skin.label);
+        Label(position, content, skin.label);
     }
 
-    public static void Label(Rect r, GUIContent c, GUIStyle s)
+    public static void Label(Rect position, GUIContent content, GUIStyle style)
     {
         if (Form.On)
         {
-            Form.Now.At(r, () =>
+            Form.Now.At(position, () =>
             {
-                Form.Now.Label(c, s);
+                Form.Now.Label(content, style);
                 return 0;
             });
         }
         else
         {
-            s.Draw(r, c, hover: false, active: false, on: false, focus: false);
+            style.Draw(position, content, isHover: false, isActive: false, on: false, hasKeyboardFocus: false);
         }
     }
 
-    public static void Label(Rect r, string t)
+    public static void Label(Rect position, string text)
     {
-        Label(r, (GUIContent)t);
+        Label(position, (GUIContent)text);
     }
 
-    public static void Label(Rect r, string t, GUIStyle s)
+    public static void Label(Rect position, string text, GUIStyle style)
     {
-        Label(r, (GUIContent)t, s);
+        Label(position, (GUIContent)text, style);
     }
 
-    public static void Label(Rect r, Texture t)
+    public static void Label(Rect position, Texture image)
     {
-        Label(r, (GUIContent)t);
+        Label(position, (GUIContent)image);
     }
 
-    public static void Box(Rect r, GUIContent c)
+    public static void Box(Rect position, GUIContent content)
     {
-        Box(r, c, skin.box);
+        Box(position, content, skin.box);
     }
 
-    public static void Box(Rect r, GUIContent c, GUIStyle s)
+    public static void Box(Rect position, GUIContent content, GUIStyle style)
     {
         GUIUtility.GetControlID(FocusType.Passive);
-        s.Draw(r, c, hover: false, active: false, on: false, focus: false);
+        style.Draw(position, content, isHover: false, isActive: false, on: false, hasKeyboardFocus: false);
     }
 
-    public static void Box(Rect r, string t)
+    public static void Box(Rect position, string text)
     {
-        Box(r, (GUIContent)t);
+        Box(position, (GUIContent)text);
     }
 
-    public static void Box(Rect r, string t, GUIStyle s)
+    public static void Box(Rect position, string text, GUIStyle style)
     {
-        Box(r, (GUIContent)t, s);
+        Box(position, (GUIContent)text, style);
     }
 
-    public static void Box(Rect r, Texture t)
+    public static void Box(Rect position, Texture image)
     {
-        Box(r, (GUIContent)t);
+        Box(position, (GUIContent)image);
     }
 
-    public static bool Button(Rect r, GUIContent c)
+    public static bool Button(Rect position, GUIContent content)
     {
-        return Button(r, c, skin.button);
+        return Button(position, content, skin.button);
     }
 
-    public static bool Button(Rect r, GUIContent c, GUIStyle s)
+    public static bool Button(Rect position, GUIContent content, GUIStyle style)
     {
         if (Form.On)
         {
-            return Form.Now.At(r, () => Form.Now.Hit(c.text, null, (Form.Cell x) =>
+            return Form.Now.At(position, () => Form.Now.Hit(content.text, null, (Form.Cell x) =>
             {
-                x.image = c.image;
-                x.tip = c.tooltip;
+                x.image = content.image;
+                x.tip = content.tooltip;
             }));
         }
         int controlID = GUIUtility.GetControlID(FocusType.Passive);
         Name(controlID);
-        Show(r, c, s, controlID);
-        return Press(r, controlID);
+        Show(position, content, style, controlID);
+        return Press(position, controlID);
     }
 
-    public static bool Button(Rect r, string t)
+    public static bool Button(Rect position, string text)
     {
-        return Button(r, (GUIContent)t);
+        return Button(position, (GUIContent)text);
     }
 
-    public static bool Button(Rect r, string t, GUIStyle s)
+    public static bool Button(Rect position, string text, GUIStyle style)
     {
-        return Button(r, (GUIContent)t, s);
+        return Button(position, (GUIContent)text, style);
     }
 
-    public static bool Button(Rect r, Texture t)
+    public static bool Button(Rect position, Texture image)
     {
-        return Button(r, (GUIContent)t);
+        return Button(position, (GUIContent)image);
     }
 
-    public static bool Button(Rect r, Texture t, GUIStyle s)
+    public static bool Button(Rect position, Texture image, GUIStyle style)
     {
-        return Button(r, (GUIContent)t, s);
+        return Button(position, (GUIContent)image, style);
     }
 
-    public static bool RepeatButton(Rect r, GUIContent c)
+    public static bool RepeatButton(Rect position, GUIContent content)
     {
-        return RepeatButton(r, c, skin.button);
+        return RepeatButton(position, content, skin.button);
     }
 
-    public static bool RepeatButton(Rect r, GUIContent c, GUIStyle s)
+    public static bool RepeatButton(Rect position, GUIContent content, GUIStyle style)
     {
         int controlID = GUIUtility.GetControlID(FocusType.Passive);
-        Show(r, c, s, controlID);
-        Press(r, controlID);
+        Show(position, content, style, controlID);
+        Press(position, controlID);
         if (GUIUtility.hotControl == controlID && GuiPaint.Painting)
         {
-            return Over(r);
+            return Over(position);
         }
         return false;
     }
 
-    public static bool RepeatButton(Rect r, string t)
+    public static bool RepeatButton(Rect position, string text)
     {
-        return RepeatButton(r, (GUIContent)t);
+        return RepeatButton(position, (GUIContent)text);
     }
 
-    public static bool Toggle(Rect r, bool v, GUIContent c)
+    public static bool Toggle(Rect position, bool value, GUIContent content)
     {
-        return Toggle(r, v, c, skin.toggle);
+        return Toggle(position, value, content, skin.toggle);
     }
 
-    public static bool Toggle(Rect r, bool v, string t)
+    public static bool Toggle(Rect position, bool value, string text)
     {
-        return Toggle(r, v, (GUIContent)t);
+        return Toggle(position, value, (GUIContent)text);
     }
 
-    public static bool Toggle(Rect r, bool v, string t, GUIStyle s)
+    public static bool Toggle(Rect position, bool value, string text, GUIStyle style)
     {
-        return Toggle(r, v, (GUIContent)t, s);
+        return Toggle(position, value, (GUIContent)text, style);
     }
 
-    public static bool Toggle(Rect r, bool v, GUIContent c, GUIStyle s)
+    public static bool Toggle(Rect position, bool value, GUIContent content, GUIStyle style)
     {
         int controlID = GUIUtility.GetControlID(FocusType.Passive);
         Name(controlID);
-        Show(r, c, s, controlID, v);
-        if (s.name == "toggle" && s.normal.background == null && GuiPaint.Painting)
+        Show(position, content, style, controlID, value);
+        if (style.name == "toggle" && style.normal.background == null && GuiPaint.Painting)
         {
-            float num = Mathf.Min(r.height, 15f);
-            Rect r2 = new Rect(r.x + 1f, r.y + (r.height - num) / 2f, num, num);
+            float num = Mathf.Min(position.height, 15f);
+            Rect r2 = new Rect(position.x + 1f, position.y + (position.height - num) / 2f, num, num);
             GuiPaint.Back(r2, new GUIStyleState
             {
-                back = (v ? new Color(0.2f, 0.5f, 0.85f) : new Color(0.08f, 0.08f, 0.08f, 0.95f))
-            }, s.border);
-            if (v)
+                back = (value ? new Color(0.2f, 0.5f, 0.85f) : new Color(0.08f, 0.08f, 0.08f, 0.95f))
+            }, style.border);
+            if (value)
             {
                 GuiPaint.Picture(new Rect(r2.x + 1f, r2.y + 1f, num - 2f, num - 2f), Skin.Get("Checkmark").texture, color * contentColor);
             }
         }
-        if (!Press(r, controlID))
+        if (!Press(position, controlID))
         {
-            return v;
+            return value;
         }
-        return !v;
+        return !value;
     }
 
-    public static string TextField(Rect r, string t)
+    public static string TextField(Rect position, string text)
     {
-        return Field_(r, t, -1, skin.textField, many: false, secret: false);
+        return Field_(position, text, -1, skin.textField, many: false, secret: false);
     }
 
-    public static string TextField(Rect r, string t, int max)
+    public static string TextField(Rect position, string text, int maxLength)
     {
-        return Field_(r, t, max, skin.textField, many: false, secret: false);
+        return Field_(position, text, maxLength, skin.textField, many: false, secret: false);
     }
 
-    public static string TextField(Rect r, string t, GUIStyle s)
+    public static string TextField(Rect position, string text, GUIStyle style)
     {
-        return Field_(r, t, -1, s, many: false, secret: false);
+        return Field_(position, text, -1, style, many: false, secret: false);
     }
 
-    public static string TextField(Rect r, string t, int max, GUIStyle s)
+    public static string TextField(Rect position, string text, int maxLength, GUIStyle style)
     {
-        return Field_(r, t, max, s, many: false, secret: false);
+        return Field_(position, text, maxLength, style, many: false, secret: false);
     }
 
-    public static string TextArea(Rect r, string t)
+    public static string TextArea(Rect position, string text)
     {
-        return Field_(r, t, -1, skin.textArea, many: true, secret: false);
+        return Field_(position, text, -1, skin.textArea, many: true, secret: false);
     }
 
-    public static string TextArea(Rect r, string t, int max)
+    public static string TextArea(Rect position, string text, int maxLength)
     {
-        return Field_(r, t, max, skin.textArea, many: true, secret: false);
+        return Field_(position, text, maxLength, skin.textArea, many: true, secret: false);
     }
 
-    public static string TextArea(Rect r, string t, GUIStyle s)
+    public static string TextArea(Rect position, string text, GUIStyle style)
     {
-        return Field_(r, t, -1, s, many: true, secret: false);
+        return Field_(position, text, -1, style, many: true, secret: false);
     }
 
-    public static string PasswordField(Rect r, string t, char mask)
+    public static string PasswordField(Rect position, string password, char maskChar)
     {
-        return Field_(r, t, -1, skin.textField, many: false, secret: true, mask);
+        return Field_(position, password, -1, skin.textField, many: false, secret: true, maskChar);
     }
 
-    public static string PasswordField(Rect r, string t, char mask, int max)
+    public static string PasswordField(Rect position, string password, char maskChar, int maxLength)
     {
-        return Field_(r, t, max, skin.textField, many: false, secret: true, mask);
+        return Field_(position, password, maxLength, skin.textField, many: false, secret: true, maskChar);
     }
 
     private static string Field_(Rect r, string t, int max, GUIStyle s, bool many, bool secret, char mask = '*')
@@ -5359,7 +5359,7 @@ public static partial class GUI
                     typing.caret = t.Length;
                     if (TouchScreenKeyboard.isSupported)
                     {
-                        typing.key = TouchScreenKeyboard.Open(t, TouchScreenKeyboardType.Default, autocorrect: false, many, secret);
+                        typing.key = TouchScreenKeyboard.Open(t, TouchScreenKeyboardType.Default, autocorrection: false, many, secret);
                         typing.seen = t;
                     }
                     E.Use();
@@ -5462,7 +5462,7 @@ public static partial class GUI
         {
             GuiPaint.Push(r, default);
             Rect r2 = new Rect(0f, 0f, r.width, r.height);
-            s.Draw(r2, text2, hover: false, active: false, on: false, flag);
+            s.Draw(r2, text2, isHover: false, isActive: false, on: false, flag);
             if (flag && Time.unscaledTime % 1f < 0.6f)
             {
                 string text3 = text2[..Mathf.Clamp(typing.caret, 0, text2.Length)];
@@ -5545,134 +5545,134 @@ public static partial class GUI
             {
                 r3 = (tall ? new Rect(r.x + r.width / 2f - 3f, r.y, 6f, r.height) : new Rect(r.x, r.y + r.height / 2f - 3f, r.width, 6f));
             }
-            bar.Draw(r3, GUIContent.none, hover: false, active: false, on: false, focus: false);
-            knob.Draw(r2, GUIContent.none, Over(r2), GUIUtility.hotControl == controlID, on: false, focus: false);
+            bar.Draw(r3, GUIContent.none, isHover: false, isActive: false, on: false, hasKeyboardFocus: false);
+            knob.Draw(r2, GUIContent.none, Over(r2), GUIUtility.hotControl == controlID, on: false, hasKeyboardFocus: false);
         }
         return Mathf.Clamp(v, Mathf.Min(a, num4), Mathf.Max(a, num4));
     }
 
-    public static float HorizontalSlider(Rect r, float v, float a, float b)
+    public static float HorizontalSlider(Rect position, float value, float leftValue, float rightValue)
     {
-        return Slide(r, v, 0f, a, b, skin.horizontalSlider, skin.horizontalSliderThumb, tall: false);
+        return Slide(position, value, 0f, leftValue, rightValue, skin.horizontalSlider, skin.horizontalSliderThumb, tall: false);
     }
 
-    public static float HorizontalSlider(Rect r, float v, float a, float b, GUIStyle s, GUIStyle k)
+    public static float HorizontalSlider(Rect position, float value, float leftValue, float rightValue, GUIStyle slider, GUIStyle thumb)
     {
-        return Slide(r, v, 0f, a, b, s, k, tall: false);
+        return Slide(position, value, 0f, leftValue, rightValue, slider, thumb, tall: false);
     }
 
-    public static float VerticalSlider(Rect r, float v, float a, float b)
+    public static float VerticalSlider(Rect position, float value, float topValue, float bottomValue)
     {
-        return Slide(r, v, 0f, a, b, skin.verticalSlider, skin.verticalSliderThumb, tall: true);
+        return Slide(position, value, 0f, topValue, bottomValue, skin.verticalSlider, skin.verticalSliderThumb, tall: true);
     }
 
-    public static float VerticalSlider(Rect r, float v, float a, float b, GUIStyle s, GUIStyle k)
+    public static float VerticalSlider(Rect position, float value, float topValue, float bottomValue, GUIStyle slider, GUIStyle thumb)
     {
-        return Slide(r, v, 0f, a, b, s, k, tall: true);
+        return Slide(position, value, 0f, topValue, bottomValue, slider, thumb, tall: true);
     }
 
-    public static float HorizontalScrollbar(Rect r, float v, float size, float a, float b)
+    public static float HorizontalScrollbar(Rect position, float value, float size, float leftValue, float rightValue)
     {
-        return Slide(r, v, size, a, b, skin.horizontalScrollbar, skin.horizontalSliderThumb, tall: false);
+        return Slide(position, value, size, leftValue, rightValue, skin.horizontalScrollbar, skin.horizontalSliderThumb, tall: false);
     }
 
-    public static float VerticalScrollbar(Rect r, float v, float size, float a, float b)
+    public static float VerticalScrollbar(Rect position, float value, float size, float topValue, float bottomValue)
     {
-        return Slide(r, v, size, a, b, skin.verticalScrollbar, skin.verticalSliderThumb, tall: true);
+        return Slide(position, value, size, topValue, bottomValue, skin.verticalScrollbar, skin.verticalSliderThumb, tall: true);
     }
 
-    public static int Toolbar(Rect r, int sel, string[] t)
+    public static int Toolbar(Rect position, int selected, string[] texts)
     {
-        return SelectionGrid(r, sel, t, t.Length);
+        return SelectionGrid(position, selected, texts, texts.Length);
     }
 
-    public static int Toolbar(Rect r, int sel, GUIContent[] t)
+    public static int Toolbar(Rect position, int selected, GUIContent[] contents)
     {
-        return SelectionGrid(r, sel, t, t.Length, skin.button);
+        return SelectionGrid(position, selected, contents, contents.Length, skin.button);
     }
 
-    public static int Toolbar(Rect r, int sel, string[] t, GUIStyle s)
+    public static int Toolbar(Rect position, int selected, string[] texts, GUIStyle style)
     {
-        return SelectionGrid(r, sel, ((IEnumerable<string>)t).Select((Func<string, GUIContent>)((string x) => x)).ToArray(), t.Length, s);
+        return SelectionGrid(position, selected, ((IEnumerable<string>)texts).Select((Func<string, GUIContent>)((string x) => x)).ToArray(), texts.Length, style);
     }
 
-    public static int SelectionGrid(Rect r, int sel, string[] t, int cols)
+    public static int SelectionGrid(Rect position, int selected, string[] texts, int xCount)
     {
-        return SelectionGrid(r, sel, ((IEnumerable<string>)t).Select((Func<string, GUIContent>)((string x) => x)).ToArray(), cols, skin.button);
+        return SelectionGrid(position, selected, ((IEnumerable<string>)texts).Select((Func<string, GUIContent>)((string x) => x)).ToArray(), xCount, skin.button);
     }
 
-    public static int SelectionGrid(Rect r, int sel, GUIContent[] t, int cols, GUIStyle s)
+    public static int SelectionGrid(Rect position, int selected, GUIContent[] contents, int xCount, GUIStyle style)
     {
-        if (t.Length == 0)
+        if (contents.Length == 0)
         {
-            return sel;
+            return selected;
         }
-        cols = Math.Max(1, cols);
-        int num = (t.Length + cols - 1) / cols;
-        float num2 = (r.width - 3f * (float)(cols - 1)) / (float)cols;
-        float num3 = (r.height - 3f * (float)(num - 1)) / (float)num;
-        for (int i = 0; i < t.Length; i++)
+        xCount = Math.Max(1, xCount);
+        int num = (contents.Length + xCount - 1) / xCount;
+        float num2 = (position.width - 3f * (float)(xCount - 1)) / (float)xCount;
+        float num3 = (position.height - 3f * (float)(num - 1)) / (float)num;
+        for (int i = 0; i < contents.Length; i++)
         {
-            Rect r2 = new Rect(r.x + (float)(i % cols) * (num2 + 3f), r.y + (float)(i / cols) * (num3 + 3f), num2, num3);
+            Rect r2 = new Rect(position.x + (float)(i % xCount) * (num2 + 3f), position.y + (float)(i / xCount) * (num3 + 3f), num2, num3);
             int controlID = GUIUtility.GetControlID(FocusType.Passive);
-            Show(r2, t[i], s, controlID, i == sel);
+            Show(r2, contents[i], style, controlID, i == selected);
             if (Press(r2, controlID))
             {
-                sel = i;
+                selected = i;
             }
         }
-        return sel;
+        return selected;
     }
 
-    public static void DrawTexture(Rect r, Texture t)
+    public static void DrawTexture(Rect position, Texture image)
     {
-        GuiPaint.Picture(r, t, color);
+        GuiPaint.Picture(position, image, color);
     }
 
-    public static void DrawTexture(Rect r, Texture t, ScaleMode m)
+    public static void DrawTexture(Rect position, Texture image, ScaleMode scaleMode)
     {
-        GuiPaint.Picture(r, t, color, m);
+        GuiPaint.Picture(position, image, color, scaleMode);
     }
 
-    public static void DrawTexture(Rect r, Texture t, ScaleMode m, bool blend)
+    public static void DrawTexture(Rect position, Texture image, ScaleMode scaleMode, bool alphaBlend)
     {
-        GuiPaint.Picture(r, t, color, m);
+        GuiPaint.Picture(position, image, color, scaleMode);
     }
 
-    public static void DrawTexture(Rect r, Texture t, ScaleMode m, bool blend, float aspect)
+    public static void DrawTexture(Rect position, Texture image, ScaleMode scaleMode, bool alphaBlend, float imageAspect)
     {
-        GuiPaint.Picture(r, t, color, m, aspect);
+        GuiPaint.Picture(position, image, color, scaleMode, imageAspect);
     }
 
-    public static void DrawTexture(Rect r, Texture t, ScaleMode m, bool blend, float aspect, Color c, float border, float radius)
+    public static void DrawTexture(Rect position, Texture image, ScaleMode scaleMode, bool alphaBlend, float imageAspect, Color color, float borderWidth, float borderRadius)
     {
-        GuiPaint.Picture(r, t, c, m, aspect);
+        GuiPaint.Picture(position, image, color, scaleMode, imageAspect);
     }
 
-    public static void DrawTextureWithTexCoords(Rect r, Texture t, Rect uv, bool blend = true)
+    public static void DrawTextureWithTexCoords(Rect position, Texture image, Rect texCoords, bool alphaBlend = true)
     {
-        GuiPaint.Picture(r, t, color, ScaleMode.StretchToFill, 0f, uv);
+        GuiPaint.Picture(position, image, color, ScaleMode.StretchToFill, 0f, texCoords);
     }
 
-    public static void BeginGroup(Rect r)
+    public static void BeginGroup(Rect position)
     {
-        GuiPaint.Push(r, default);
+        GuiPaint.Push(position, default);
     }
 
-    public static void BeginGroup(Rect r, GUIContent c)
+    public static void BeginGroup(Rect position, GUIContent content)
     {
-        BeginGroup(r, c, skin.box);
+        BeginGroup(position, content, skin.box);
     }
 
-    public static void BeginGroup(Rect r, GUIStyle s)
+    public static void BeginGroup(Rect position, GUIStyle style)
     {
-        BeginGroup(r, GUIContent.none, s);
+        BeginGroup(position, GUIContent.none, style);
     }
 
-    public static void BeginGroup(Rect r, GUIContent c, GUIStyle s)
+    public static void BeginGroup(Rect position, GUIContent content, GUIStyle style)
     {
-        s.Draw(r, c, hover: false, active: false, on: false, focus: false);
-        GuiPaint.Push(r, default);
+        style.Draw(position, content, isHover: false, isActive: false, on: false, hasKeyboardFocus: false);
+        GuiPaint.Push(position, default);
     }
 
     public static void EndGroup()
@@ -5680,9 +5680,9 @@ public static partial class GUI
         GuiPaint.Pop();
     }
 
-    public static void BeginClip(Rect r)
+    public static void BeginClip(Rect position)
     {
-        GuiPaint.Push(r, default);
+        GuiPaint.Push(position, default);
     }
 
     public static void EndClip()
@@ -5690,46 +5690,46 @@ public static partial class GUI
         GuiPaint.Pop();
     }
 
-    public static Vector2 BeginScrollView(Rect r, Vector2 p, Rect v)
+    public static Vector2 BeginScrollView(Rect position, Vector2 scrollPosition, Rect viewRect)
     {
-        return BeginScrollView(r, p, v, hor: false, ver: false);
+        return BeginScrollView(position, scrollPosition, viewRect, alwaysShowHorizontal: false, alwaysShowVertical: false);
     }
 
-    public static Vector2 BeginScrollView(Rect r, Vector2 p, Rect v, bool hor, bool ver)
+    public static Vector2 BeginScrollView(Rect position, Vector2 scrollPosition, Rect viewRect, bool alwaysShowHorizontal, bool alwaysShowVertical)
     {
-        bool flag = ver || v.height > r.height;
-        bool flag2 = hor || v.width > r.width - (float)(flag ? 15 : 0);
+        bool flag = alwaysShowVertical || viewRect.height > position.height;
+        bool flag2 = alwaysShowHorizontal || viewRect.width > position.width - (float)(flag ? 15 : 0);
         if (flag2 && !flag)
         {
-            flag = v.height > r.height - 15f;
+            flag = viewRect.height > position.height - 15f;
         }
-        float num = r.width - (float)(flag ? 15 : 0);
-        float num2 = r.height - (float)(flag2 ? 15 : 0);
+        float num = position.width - (float)(flag ? 15 : 0);
+        float num2 = position.height - (float)(flag2 ? 15 : 0);
         int controlID = GUIUtility.GetControlID(FocusType.Passive);
         Rolling rolling = (Rolling)GUIUtility.GetStateObject(typeof(Rolling), controlID);
         if (rolling.on)
         {
-            p = rolling.at;
+            scrollPosition = rolling.at;
         }
         if (flag)
         {
-            p.y = VerticalScrollbar(new Rect(r.xMax - 15f, r.y, 15f, num2), p.y, num2, 0f, Mathf.Max(num2, v.height));
+            scrollPosition.y = VerticalScrollbar(new Rect(position.xMax - 15f, position.y, 15f, num2), scrollPosition.y, num2, 0f, Mathf.Max(num2, viewRect.height));
         }
         if (flag2)
         {
-            p.x = HorizontalScrollbar(new Rect(r.x, r.yMax - 15f, num, 15f), p.x, num, 0f, Mathf.Max(num, v.width));
+            scrollPosition.x = HorizontalScrollbar(new Rect(position.x, position.yMax - 15f, num, 15f), scrollPosition.x, num, 0f, Mathf.Max(num, viewRect.width));
         }
-        if (E.type == EventType.ScrollWheel && Over(r))
+        if (E.type == EventType.ScrollWheel && Over(position))
         {
-            p += E.delta * 10f;
+            scrollPosition += E.delta * 10f;
             E.Use();
         }
-        p = new Vector2(Mathf.Clamp(p.x, 0f, Mathf.Max(0f, v.width - num)), Mathf.Clamp(p.y, 0f, Mathf.Max(0f, v.height - num2)));
+        scrollPosition = new Vector2(Mathf.Clamp(scrollPosition.x, 0f, Mathf.Max(0f, viewRect.width - num)), Mathf.Clamp(scrollPosition.y, 0f, Mathf.Max(0f, viewRect.height - num2)));
         rolling.on = false;
-        scrolls.Push((new Rect(r.x, r.y, num, num2), v, rolling, controlID));
-        rolling.at = p;
-        GuiPaint.Push(new Rect(r.x, r.y, num, num2), p + new Vector2(0f - v.x, 0f - v.y));
-        return p;
+        scrolls.Push((new Rect(position.x, position.y, num, num2), viewRect, rolling, controlID));
+        rolling.at = scrollPosition;
+        GuiPaint.Push(new Rect(position.x, position.y, num, num2), scrollPosition + new Vector2(0f - viewRect.x, 0f - viewRect.y));
+        return scrollPosition;
     }
 
     public static void EndScrollView()
@@ -5753,30 +5753,30 @@ public static partial class GUI
         }
     }
 
-    public static Rect Window(int id, Rect r, WindowFunction f, GUIContent c)
+    public static Rect Window(int id, Rect clientRect, WindowFunction func, GUIContent content)
     {
-        return Window(id, r, f, c, skin.window);
+        return Window(id, clientRect, func, content, skin.window);
     }
 
-    public static Rect Window(int id, Rect r, WindowFunction f, string t)
+    public static Rect Window(int id, Rect clientRect, WindowFunction func, string text)
     {
-        return Window(id, r, f, (GUIContent)t);
+        return Window(id, clientRect, func, (GUIContent)text);
     }
 
-    public static Rect Window(int id, Rect r, WindowFunction f, string t, GUIStyle s)
+    public static Rect Window(int id, Rect clientRect, WindowFunction func, string text, GUIStyle style)
     {
-        return Window(id, r, f, (GUIContent)t, s);
+        return Window(id, clientRect, func, (GUIContent)text, style);
     }
 
-    public static Rect ModalWindow(int id, Rect r, WindowFunction f, string t)
+    public static Rect ModalWindow(int id, Rect clientRect, WindowFunction func, string text)
     {
         BringWindowToFront(id);
-        return Window(id, r, f, t);
+        return Window(id, clientRect, func, text);
     }
 
-    public static Rect Window(int id, Rect r, WindowFunction f, GUIContent c, GUIStyle s)
+    public static Rect Window(int id, Rect clientRect, WindowFunction func, GUIContent title, GUIStyle style)
     {
-        return Win_(id, r, f, c, s, lay: false);
+        return Win_(id, clientRect, func, title, style, lay: false);
     }
 
     internal static Rect Win_(int id, Rect r, WindowFunction f, GUIContent c, GUIStyle s, bool lay)
@@ -5808,17 +5808,17 @@ public static partial class GUI
         return r;
     }
 
-    public static void BringWindowToFront(int id)
+    public static void BringWindowToFront(int windowID)
     {
-        if (wins.TryGetValue(id, out var value))
+        if (wins.TryGetValue(windowID, out var value))
         {
             value.order = ++top;
         }
     }
 
-    public static void FocusWindow(int id)
+    public static void FocusWindow(int windowID)
     {
-        BringWindowToFront(id);
+        BringWindowToFront(windowID);
     }
 
     public static void DragWindow()
@@ -5826,13 +5826,13 @@ public static partial class GUI
         DragWindow(new Rect(0f, 0f, 100000f, 100000f));
     }
 
-    public static void DragWindow(Rect r)
+    public static void DragWindow(Rect position)
     {
         if (inside != null)
         {
             int controlID = GUIUtility.GetControlID(FocusType.Passive);
             EventType typeForControl = E.GetTypeForControl(controlID);
-            if (typeForControl == EventType.MouseDown && Over(r))
+            if (typeForControl == EventType.MouseDown && Over(position))
             {
                 GUIUtility.hotControl = controlID;
                 inside.grab = E.mousePosition;
@@ -5882,7 +5882,7 @@ public static partial class GUI
             {
                 win2.order = ++top;
             }
-            win2.s.Draw(new Rect(win2.r.x, win2.r.y, win2.r.width, win2.r.height), win2.c, hover: false, active: false, on: false, focus: false);
+            win2.s.Draw(new Rect(win2.r.x, win2.r.y, win2.r.width, win2.r.height), win2.c, isHover: false, isActive: false, on: false, hasKeyboardFocus: false);
             GuiPaint.Push(win2.r, default);
             GUILayoutUtility.Begin(win2, win2.r, win2.s.padding, win2.lay);
             try
@@ -5982,9 +5982,9 @@ public sealed partial class Event
         }
     }
 
-    public EventType GetTypeForControl(int id)
+    public EventType GetTypeForControl(int controlID)
     {
-        if (GUIUtility.hotControl == 0 || GUIUtility.hotControl == id || !isMouse)
+        if (GUIUtility.hotControl == 0 || GUIUtility.hotControl == controlID || !isMouse)
         {
             return type;
         }
@@ -6977,13 +6977,13 @@ public static class HumanTrait
         return -1;
     }
 
-    public static int MuscleFromBone(int bone, int dof)
+    public static int MuscleFromBone(int i, int dofIndex)
     {
-        if (!of.TryGetValue((HumanBodyBones)bone, out var value))
+        if (!of.TryGetValue((HumanBodyBones)i, out var value))
         {
             return -1;
         }
-        int num = ((dof != 0) ? dof : 0);
+        int num = ((dofIndex != 0) ? dofIndex : 0);
         int[] array = value;
         foreach (int num2 in array)
         {
@@ -7120,46 +7120,46 @@ public static partial class GUILayout
 {
     public partial class HorizontalScope : GUI.Scope
     {
-        public HorizontalScope(params GUILayoutOption[] o)
+        public HorizontalScope(params GUILayoutOption[] options)
             : base(EndHorizontal)
         {
-            BeginHorizontal(o);
+            BeginHorizontal(options);
         }
 
-        public HorizontalScope(GUIStyle s, params GUILayoutOption[] o)
+        public HorizontalScope(GUIStyle style, params GUILayoutOption[] options)
             : base(EndHorizontal)
         {
-            BeginHorizontal(s, o);
+            BeginHorizontal(style, options);
         }
     }
 
     public partial class VerticalScope : GUI.Scope
     {
-        public VerticalScope(params GUILayoutOption[] o)
+        public VerticalScope(params GUILayoutOption[] options)
             : base(EndVertical)
         {
-            BeginVertical(o);
+            BeginVertical(options);
         }
 
-        public VerticalScope(GUIStyle s, params GUILayoutOption[] o)
+        public VerticalScope(GUIStyle style, params GUILayoutOption[] options)
             : base(EndVertical)
         {
-            BeginVertical(s, o);
+            BeginVertical(style, options);
         }
     }
 
     public partial class AreaScope : GUI.Scope
     {
-        public AreaScope(Rect r)
+        public AreaScope(Rect screenRect)
             : base(EndArea)
         {
-            BeginArea(r);
+            BeginArea(screenRect);
         }
 
-        public AreaScope(Rect r, string t, GUIStyle s)
+        public AreaScope(Rect screenRect, string text, GUIStyle style)
             : base(EndArea)
         {
-            BeginArea(r, t, s);
+            BeginArea(screenRect, text, style);
         }
     }
 
@@ -7167,10 +7167,10 @@ public static partial class GUILayout
     {
         public Vector2 scrollPosition;
 
-        public ScrollViewScope(Vector2 p, params GUILayoutOption[] o)
+        public ScrollViewScope(Vector2 p, params GUILayoutOption[] options)
             : base(EndScrollView)
         {
-            scrollPosition = BeginScrollView(p, o);
+            scrollPosition = BeginScrollView(p, options);
         }
     }
 
@@ -7230,44 +7230,44 @@ public static partial class GUILayout
         };
     }
 
-    public static GUILayoutOption Width(float v)
+    public static GUILayoutOption Width(float width)
     {
-        return O(0, v);
+        return O(0, width);
     }
 
-    public static GUILayoutOption Height(float v)
+    public static GUILayoutOption Height(float height)
     {
-        return O(1, v);
+        return O(1, height);
     }
 
-    public static GUILayoutOption MinWidth(float v)
+    public static GUILayoutOption MinWidth(float minWidth)
     {
-        return O(2, v);
+        return O(2, minWidth);
     }
 
-    public static GUILayoutOption MaxWidth(float v)
+    public static GUILayoutOption MaxWidth(float maxWidth)
     {
-        return O(3, v);
+        return O(3, maxWidth);
     }
 
-    public static GUILayoutOption MinHeight(float v)
+    public static GUILayoutOption MinHeight(float minHeight)
     {
-        return O(4, v);
+        return O(4, minHeight);
     }
 
-    public static GUILayoutOption MaxHeight(float v)
+    public static GUILayoutOption MaxHeight(float maxHeight)
     {
-        return O(5, v);
+        return O(5, maxHeight);
     }
 
-    public static GUILayoutOption ExpandWidth(bool v)
+    public static GUILayoutOption ExpandWidth(bool expand)
     {
-        return O(6, v ? 1 : 0);
+        return O(6, expand ? 1 : 0);
     }
 
-    public static GUILayoutOption ExpandHeight(bool v)
+    public static GUILayoutOption ExpandHeight(bool expand)
     {
-        return O(7, v ? 1 : 0);
+        return O(7, expand ? 1 : 0);
     }
 
     private static Rect R(GUIContent c, GUIStyle s, GUILayoutOption[] o)
@@ -7275,138 +7275,138 @@ public static partial class GUILayout
         return GUILayoutUtility.Rect_(c, s, o);
     }
 
-    public static void Label(GUIContent c, GUIStyle s, params GUILayoutOption[] o)
+    public static void Label(GUIContent content, GUIStyle style, params GUILayoutOption[] options)
     {
         if (Form.On)
         {
-            Form.Now.Label(c, s, o);
+            Form.Now.Label(content, style, options);
         }
         else
         {
-            GUI.Label(R(c, s, o), c, s);
+            GUI.Label(R(content, style, options), content, style);
         }
     }
 
-    public static void Label(GUIContent c, params GUILayoutOption[] o)
+    public static void Label(GUIContent content, params GUILayoutOption[] options)
     {
-        Label(c, K.label, o);
+        Label(content, K.label, options);
     }
 
-    public static void Label(string t, params GUILayoutOption[] o)
+    public static void Label(string text, params GUILayoutOption[] options)
     {
-        Label((GUIContent)t, K.label, o);
+        Label((GUIContent)text, K.label, options);
     }
 
-    public static void Label(string t, GUIStyle s, params GUILayoutOption[] o)
+    public static void Label(string text, GUIStyle style, params GUILayoutOption[] options)
     {
-        Label((GUIContent)t, s, o);
+        Label((GUIContent)text, style, options);
     }
 
-    public static void Label(Texture t, params GUILayoutOption[] o)
+    public static void Label(Texture image, params GUILayoutOption[] options)
     {
-        Label(t, K.label, o);
+        Label(image, K.label, options);
     }
 
-    public static void Box(GUIContent c, GUIStyle s, params GUILayoutOption[] o)
+    public static void Box(GUIContent content, GUIStyle style, params GUILayoutOption[] options)
     {
         if (Form.On)
         {
-            if (c.image != null)
+            if (content.image != null)
             {
-                Form.Cell cell = Form.Now.Add("image", c.text, null, null, o);
-                cell.image = c.image;
+                Form.Cell cell = Form.Now.Add("image", content.text, null, null, options);
+                cell.image = content.image;
                 cell.max = 128f;
             }
             else
             {
                 Form.Now.Open("box");
-                Form.Now.Label(c, null, o);
+                Form.Now.Label(content, null, options);
                 Form.Now.Shut();
             }
         }
         else
         {
-            GUI.Box(R(c, s, o), c, s);
+            GUI.Box(R(content, style, options), content, style);
         }
     }
 
-    public static void Box(string t, params GUILayoutOption[] o)
+    public static void Box(string text, params GUILayoutOption[] options)
     {
-        Box((GUIContent)t, K.box, o);
+        Box((GUIContent)text, K.box, options);
     }
 
-    public static void Box(string t, GUIStyle s, params GUILayoutOption[] o)
+    public static void Box(string text, GUIStyle style, params GUILayoutOption[] options)
     {
-        Box((GUIContent)t, s, o);
+        Box((GUIContent)text, style, options);
     }
 
-    public static void Box(Texture t, params GUILayoutOption[] o)
+    public static void Box(Texture image, params GUILayoutOption[] options)
     {
-        Box(t, K.box, o);
+        Box(image, K.box, options);
     }
 
-    public static bool Button(GUIContent c, GUIStyle s, params GUILayoutOption[] o)
+    public static bool Button(GUIContent content, GUIStyle style, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.Button(R(c, s, o), c, s);
+            return GUI.Button(R(content, style, options), content, style);
         }
-        return Form.Now.Hit(c.text, o, (Form.Cell x) =>
+        return Form.Now.Hit(content.text, options, (Form.Cell x) =>
         {
-            x.image = c.image;
-            x.tip = c.tooltip;
+            x.image = content.image;
+            x.tip = content.tooltip;
         });
     }
 
-    public static bool Button(GUIContent c, params GUILayoutOption[] o)
+    public static bool Button(GUIContent content, params GUILayoutOption[] options)
     {
-        return Button(c, K.button, o);
+        return Button(content, K.button, options);
     }
 
-    public static bool Button(string t, params GUILayoutOption[] o)
+    public static bool Button(string text, params GUILayoutOption[] options)
     {
-        return Button((GUIContent)t, K.button, o);
+        return Button((GUIContent)text, K.button, options);
     }
 
-    public static bool Button(string t, GUIStyle s, params GUILayoutOption[] o)
+    public static bool Button(string text, GUIStyle style, params GUILayoutOption[] options)
     {
-        return Button((GUIContent)t, s, o);
+        return Button((GUIContent)text, style, options);
     }
 
-    public static bool Button(Texture t, params GUILayoutOption[] o)
+    public static bool Button(Texture image, params GUILayoutOption[] options)
     {
-        return Button(t, K.button, o);
+        return Button(image, K.button, options);
     }
 
-    public static bool RepeatButton(string t, params GUILayoutOption[] o)
+    public static bool RepeatButton(string text, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.RepeatButton(R(t, K.button, o), t);
+            return GUI.RepeatButton(R(text, K.button, options), text);
         }
-        return Form.Now.Hit(t, o);
+        return Form.Now.Hit(text, options);
     }
 
-    public static bool Toggle(bool v, GUIContent c, GUIStyle s, params GUILayoutOption[] o)
+    public static bool Toggle(bool value, GUIContent content, GUIStyle style, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.Toggle(R(c, s, o), v, c, s);
+            return GUI.Toggle(R(content, style, options), value, content, style);
         }
-        return Form.Now.Take("toggle", c.text, v, typeof(bool), o, (Form.Cell x) =>
+        return Form.Now.Take("toggle", content.text, value, typeof(bool), options, (Form.Cell x) =>
         {
-            x.text = s?.name;
+            x.text = style?.name;
         });
     }
 
-    public static bool Toggle(bool v, string t, params GUILayoutOption[] o)
+    public static bool Toggle(bool value, string text, params GUILayoutOption[] options)
     {
-        return Toggle(v, (GUIContent)t, K.toggle, o);
+        return Toggle(value, (GUIContent)text, K.toggle, options);
     }
 
-    public static bool Toggle(bool v, string t, GUIStyle s, params GUILayoutOption[] o)
+    public static bool Toggle(bool value, string text, GUIStyle style, params GUILayoutOption[] options)
     {
-        return Toggle(v, (GUIContent)t, s, o);
+        return Toggle(value, (GUIContent)text, style, options);
     }
 
     private static Rect F(string t, GUIStyle s, GUILayoutOption[] o)
@@ -7414,54 +7414,54 @@ public static partial class GUILayout
         return R(string.IsNullOrEmpty(t) ? " " : t, s, o);
     }
 
-    public static string TextField(string t, params GUILayoutOption[] o)
+    public static string TextField(string text, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.TextField(F(t, K.textField, o), t);
+            return GUI.TextField(F(text, K.textField, options), text);
         }
-        return EditorGUILayout.TextField(t, o);
+        return EditorGUILayout.TextField(text, options);
     }
 
-    public static string TextField(string t, int max, params GUILayoutOption[] o)
+    public static string TextField(string text, int maxLength, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.TextField(F(t, K.textField, o), t, max);
+            return GUI.TextField(F(text, K.textField, options), text, maxLength);
         }
-        return EditorGUILayout.TextField(t, o);
+        return EditorGUILayout.TextField(text, options);
     }
 
-    public static string TextField(string t, GUIStyle s, params GUILayoutOption[] o)
+    public static string TextField(string text, GUIStyle style, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.TextField(F(t, s, o), t, s);
+            return GUI.TextField(F(text, style, options), text, style);
         }
-        return EditorGUILayout.TextField(t, o);
+        return EditorGUILayout.TextField(text, options);
     }
 
-    public static string TextArea(string t, params GUILayoutOption[] o)
+    public static string TextArea(string text, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.TextArea(F(t, K.textArea, o), t);
+            return GUI.TextArea(F(text, K.textArea, options), text);
         }
-        return EditorGUILayout.TextArea(t, o);
+        return EditorGUILayout.TextArea(text, options);
     }
 
-    public static string TextArea(string t, int max, params GUILayoutOption[] o)
+    public static string TextArea(string text, int maxLength, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.TextArea(F(t, K.textArea, o), t, max);
+            return GUI.TextArea(F(text, K.textArea, options), text, maxLength);
         }
-        return EditorGUILayout.TextArea(t, o);
+        return EditorGUILayout.TextArea(text, options);
     }
 
-    public static string PasswordField(string t, char m, params GUILayoutOption[] o)
+    public static string PasswordField(string password, char maskChar, params GUILayoutOption[] options)
     {
-        return GUI.PasswordField(F(t, K.textField, o), t, m);
+        return GUI.PasswordField(F(password, K.textField, options), password, maskChar);
     }
 
     private static Rect Bar(GUIStyle s, GUILayoutOption[] o)
@@ -7484,60 +7484,60 @@ public static partial class GUILayout
         }).r;
     }
 
-    public static float HorizontalSlider(float v, float a, float b, params GUILayoutOption[] o)
+    public static float HorizontalSlider(float value, float leftValue, float rightValue, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.HorizontalSlider(Bar(K.horizontalSlider, o), v, a, b);
+            return GUI.HorizontalSlider(Bar(K.horizontalSlider, options), value, leftValue, rightValue);
         }
-        return EditorGUILayout.Slider(v, a, b, o);
+        return EditorGUILayout.Slider(value, leftValue, rightValue, options);
     }
 
-    public static float VerticalSlider(float v, float a, float b, params GUILayoutOption[] o)
+    public static float VerticalSlider(float value, float leftValue, float rightValue, params GUILayoutOption[] options)
     {
         if (!Form.On)
         {
-            return GUI.VerticalSlider(Bar(K.verticalSlider, o), v, a, b);
+            return GUI.VerticalSlider(Bar(K.verticalSlider, options), value, leftValue, rightValue);
         }
-        return EditorGUILayout.Slider(v, a, b, o);
+        return EditorGUILayout.Slider(value, leftValue, rightValue, options);
     }
 
-    public static float HorizontalScrollbar(float v, float z, float a, float b, params GUILayoutOption[] o)
+    public static float HorizontalScrollbar(float value, float size, float leftValue, float rightValue, params GUILayoutOption[] options)
     {
-        return GUI.HorizontalScrollbar(Bar(K.horizontalScrollbar, o), v, z, a, b);
+        return GUI.HorizontalScrollbar(Bar(K.horizontalScrollbar, options), value, size, leftValue, rightValue);
     }
 
-    public static float VerticalScrollbar(float v, float z, float a, float b, params GUILayoutOption[] o)
+    public static float VerticalScrollbar(float value, float size, float topValue, float bottomValue, params GUILayoutOption[] options)
     {
-        return GUI.VerticalScrollbar(Bar(K.verticalScrollbar, o), v, z, a, b);
+        return GUI.VerticalScrollbar(Bar(K.verticalScrollbar, options), value, size, topValue, bottomValue);
     }
 
-    public static int Toolbar(int sel, string[] t, params GUILayoutOption[] o)
+    public static int Toolbar(int selected, string[] texts, params GUILayoutOption[] options)
     {
-        return SelectionGrid(sel, t, t.Length, o);
+        return SelectionGrid(selected, texts, texts.Length, options);
     }
 
-    public static int SelectionGrid(int sel, string[] t, int cols, params GUILayoutOption[] o)
+    public static int SelectionGrid(int selected, string[] texts, int xCount, params GUILayoutOption[] o)
     {
-        cols = Math.Max(1, cols);
+        xCount = Math.Max(1, xCount);
         if (Form.On)
         {
-            return Form.Now.Take("tabs", "", sel, typeof(int), o, (Form.Cell c) =>
+            return Form.Now.Take("tabs", "", selected, typeof(int), o, (Form.Cell c) =>
             {
-                c.options = t;
-                c.max = cols;
+                c.options = texts;
+                c.max = xCount;
             });
         }
         return GUI.SelectionGrid(GUILayoutUtility.Next(() =>
         {
-            float num = t.Select((string x) => K.button.CalcSize(x).x).DefaultIfEmpty(0f).Max();
+            float num = texts.Select((string x) => K.button.CalcSize(x).x).DefaultIfEmpty(0f).Max();
             float y = K.button.CalcSize("A").y;
-            int num2 = (t.Length + cols - 1) / cols;
+            int num2 = (texts.Length + xCount - 1) / xCount;
             GUILayoutUtility.Node node = new GUILayoutUtility.Node
             {
                 s = K.button,
                 c = GUIContent.none,
-                w = num * (float)cols + (float)(3 * (cols - 1)),
+                w = num * (float)xCount + (float)(3 * (xCount - 1)),
                 minW = 40f,
                 h = y * (float)num2 + (float)(3 * (num2 - 1)),
                 growW = true,
@@ -7546,18 +7546,18 @@ public static partial class GUILayout
             node.minH = node.h;
             GUILayoutUtility.Opt(node, o);
             return node;
-        }).r, sel, t, cols);
+        }).r, selected, texts, xCount);
     }
 
-    public static void Space(float v)
+    public static void Space(float pixels)
     {
         if (Form.On)
         {
-            Form.Now.Add("space", "", v);
+            Form.Now.Add("space", "", pixels);
         }
         else
         {
-            Space_(v);
+            Space_(pixels);
         }
     }
 
@@ -7591,19 +7591,19 @@ public static partial class GUILayout
         });
     }
 
-    public static void BeginHorizontal(params GUILayoutOption[] o)
+    public static void BeginHorizontal(params GUILayoutOption[] options)
     {
-        Open_(tall: false, GUIContent.none, GUIStyle.none, o);
+        Open_(tall: false, GUIContent.none, GUIStyle.none, options);
     }
 
-    public static void BeginHorizontal(GUIStyle s, params GUILayoutOption[] o)
+    public static void BeginHorizontal(GUIStyle style, params GUILayoutOption[] options)
     {
-        Open_(tall: false, GUIContent.none, s, o);
+        Open_(tall: false, GUIContent.none, style, options);
     }
 
-    public static void BeginHorizontal(string t, GUIStyle s, params GUILayoutOption[] o)
+    public static void BeginHorizontal(string text, GUIStyle style, params GUILayoutOption[] options)
     {
-        Open_(tall: false, t, s, o);
+        Open_(tall: false, text, style, options);
     }
 
     public static void EndHorizontal()
@@ -7611,19 +7611,19 @@ public static partial class GUILayout
         Shut_();
     }
 
-    public static void BeginVertical(params GUILayoutOption[] o)
+    public static void BeginVertical(params GUILayoutOption[] options)
     {
-        Open_(tall: true, GUIContent.none, GUIStyle.none, o);
+        Open_(tall: true, GUIContent.none, GUIStyle.none, options);
     }
 
-    public static void BeginVertical(GUIStyle s, params GUILayoutOption[] o)
+    public static void BeginVertical(GUIStyle style, params GUILayoutOption[] options)
     {
-        Open_(tall: true, GUIContent.none, s, o);
+        Open_(tall: true, GUIContent.none, style, options);
     }
 
-    public static void BeginVertical(string t, GUIStyle s, params GUILayoutOption[] o)
+    public static void BeginVertical(string text, GUIStyle style, params GUILayoutOption[] options)
     {
-        Open_(tall: true, t, s, o);
+        Open_(tall: true, text, style, options);
     }
 
     public static void EndVertical()
@@ -7631,31 +7631,31 @@ public static partial class GUILayout
         Shut_();
     }
 
-    public static void BeginArea(Rect r)
+    public static void BeginArea(Rect screenRect)
     {
-        BeginArea(r, GUIContent.none, GUIStyle.none);
+        BeginArea(screenRect, GUIContent.none, GUIStyle.none);
     }
 
-    public static void BeginArea(Rect r, GUIStyle s)
+    public static void BeginArea(Rect screenRect, GUIStyle style)
     {
-        BeginArea(r, GUIContent.none, s);
+        BeginArea(screenRect, GUIContent.none, style);
     }
 
-    public static void BeginArea(Rect r, string t)
+    public static void BeginArea(Rect screenRect, string text)
     {
-        BeginArea(r, t, K.box);
+        BeginArea(screenRect, text, K.box);
     }
 
-    public static void BeginArea(Rect r, string t, GUIStyle s)
+    public static void BeginArea(Rect screenRect, string text, GUIStyle style)
     {
-        BeginArea(r, (GUIContent)t, s);
+        BeginArea(screenRect, (GUIContent)text, style);
     }
 
-    public static void BeginArea(Rect r, GUIContent c, GUIStyle s)
+    public static void BeginArea(Rect screenRect, GUIContent content, GUIStyle style)
     {
-        GUILayoutUtility.Area(r, s);
-        s.Draw(r, c, hover: false, active: false, on: false, focus: false);
-        GUI.BeginGroup(r);
+        GUILayoutUtility.Area(screenRect, style);
+        style.Draw(screenRect, content, isHover: false, isActive: false, on: false, hasKeyboardFocus: false);
+        GUI.BeginGroup(screenRect);
     }
 
     public static void EndArea()
@@ -7664,22 +7664,22 @@ public static partial class GUILayout
         GUILayoutUtility.EndArea();
     }
 
-    public static Vector2 BeginScrollView(Vector2 p, params GUILayoutOption[] o)
+    public static Vector2 BeginScrollView(Vector2 scrollPosition, params GUILayoutOption[] options)
     {
         if (Form.On)
         {
-            Form.Now.Open("v", "", o);
-            return p;
+            Form.Now.Open("v", "", options);
+            return scrollPosition;
         }
-        GUILayoutUtility.Node node = Open_(tall: true, GUIContent.none, GUIStyle.none, o);
+        GUILayoutUtility.Node node = Open_(tall: true, GUIContent.none, GUIStyle.none, options);
         node.view.x = 60f;
         if (GUILayoutUtility.layout)
         {
             GUIUtility.GetControlID(FocusType.Passive);
-            return p;
+            return scrollPosition;
         }
         bool flag = node.view.y > node.r.height;
-        return GUI.BeginScrollView(node.r, p, new Rect(0f, 0f, node.r.width - (float)(flag ? 16 : 0), node.view.y));
+        return GUI.BeginScrollView(node.r, scrollPosition, new Rect(0f, 0f, node.r.width - (float)(flag ? 16 : 0), node.view.y));
     }
 
     public static void EndScrollView()
@@ -7696,14 +7696,14 @@ public static partial class GUILayout
         Shut_();
     }
 
-    public static Rect Window(int id, Rect r, GUI.WindowFunction f, string t, params GUILayoutOption[] o)
+    public static Rect Window(int id, Rect screenRect, GUI.WindowFunction func, string text, params GUILayoutOption[] options)
     {
-        return GUI.Win_(id, r, f, t, K.window, lay: true);
+        return GUI.Win_(id, screenRect, func, text, K.window, lay: true);
     }
 
-    public static Rect Window(int id, Rect r, GUI.WindowFunction f, string t, GUIStyle s, params GUILayoutOption[] o)
+    public static Rect Window(int id, Rect screenRect, GUI.WindowFunction func, string text, GUIStyle style, params GUILayoutOption[] options)
     {
-        return GUI.Win_(id, r, f, t, s, lay: true);
+        return GUI.Win_(id, screenRect, func, text, style, lay: true);
     }
 }
 
@@ -8148,33 +8148,33 @@ public static class Etc2
 
 public static class GeometryUtility
 {
-    public static Plane[] CalculateFrustumPlanes(Camera c)
+    public static Plane[] CalculateFrustumPlanes(Camera camera)
     {
-        return CalculateFrustumPlanes(c.projectionMatrix * c.worldToCameraMatrix);
+        return CalculateFrustumPlanes(camera.projectionMatrix * camera.worldToCameraMatrix);
     }
 
-    public static Plane[] CalculateFrustumPlanes(Matrix4x4 m)
+    public static Plane[] CalculateFrustumPlanes(Matrix4x4 worldToProjectionMatrix)
     {
         Plane[] array = new Plane[6];
-        CalculateFrustumPlanes(m, array);
+        CalculateFrustumPlanes(worldToProjectionMatrix, array);
         return array;
     }
 
-    public static void CalculateFrustumPlanes(Camera c, Plane[] p)
+    public static void CalculateFrustumPlanes(Camera camera, Plane[] planes)
     {
-        CalculateFrustumPlanes(c.projectionMatrix * c.worldToCameraMatrix, p);
+        CalculateFrustumPlanes(camera.projectionMatrix * camera.worldToCameraMatrix, planes);
     }
 
-    public static void CalculateFrustumPlanes(Matrix4x4 m, Plane[] o)
+    public static void CalculateFrustumPlanes(Matrix4x4 worldToProjectionMatrix, Plane[] planes)
     {
-        Vector4 row = m.GetRow(3);
+        Vector4 row = worldToProjectionMatrix.GetRow(3);
         for (int i = 0; i < 6; i++)
         {
-            Vector4 row2 = m.GetRow(i / 2);
+            Vector4 row2 = worldToProjectionMatrix.GetRow(i / 2);
             Vector4 vector = (((i & 1) == 0) ? (row + row2) : (row - row2));
             Vector3 vector2 = vector;
             float magnitude = vector2.magnitude;
-            o[i] = new Plane
+            planes[i] = new Plane
             {
                 normal = vector2 / magnitude,
                 distance = vector.w / magnitude
@@ -8182,13 +8182,13 @@ public static class GeometryUtility
         }
     }
 
-    public static bool TestPlanesAABB(Plane[] p, Bounds b)
+    public static bool TestPlanesAABB(Plane[] planes, Bounds bounds)
     {
-        for (int i = 0; i < p.Length; i++)
+        for (int i = 0; i < planes.Length; i++)
         {
-            Plane plane = p[i];
+            Plane plane = planes[i];
             Vector3 normal = plane.normal;
-            if (Vector3.Dot(normal, b.center) + plane.distance + MathF.Abs(normal.x) * b.extents.x + MathF.Abs(normal.y) * b.extents.y + MathF.Abs(normal.z) * b.extents.z < 0f)
+            if (Vector3.Dot(normal, bounds.center) + plane.distance + MathF.Abs(normal.x) * bounds.extents.x + MathF.Abs(normal.y) * bounds.extents.y + MathF.Abs(normal.z) * bounds.extents.z < 0f)
             {
                 return false;
             }
@@ -8196,17 +8196,17 @@ public static class GeometryUtility
         return true;
     }
 
-    public static Bounds CalculateBounds(Vector3[] p, Matrix4x4 m)
+    public static Bounds CalculateBounds(Vector3[] positions, Matrix4x4 transform)
     {
-        if (p.Length == 0)
+        if (positions.Length == 0)
         {
             return default;
         }
         Vector3 vector = Vector3.one * float.MaxValue;
         Vector3 vector2 = -vector;
-        foreach (Vector3 v in p)
+        foreach (Vector3 v in positions)
         {
-            Vector3 b = m.MultiplyPoint(v);
+            Vector3 b = transform.MultiplyPoint(v);
             vector = Vector3.Min(vector, b);
             vector2 = Vector3.Max(vector2, b);
         }
@@ -8215,25 +8215,25 @@ public static class GeometryUtility
         return result;
     }
 
-    public static bool TryCreatePlaneFromPolygon(Vector3[] v, out Plane p)
+    public static bool TryCreatePlaneFromPolygon(Vector3[] vertices, out Plane plane)
     {
         Vector3 zero = Vector3.zero;
-        for (int i = 0; i < v.Length; i++)
+        for (int i = 0; i < vertices.Length; i++)
         {
-            Vector3 vector = v[i];
-            Vector3 vector2 = v[(i + 1) % v.Length];
+            Vector3 vector = vertices[i];
+            Vector3 vector2 = vertices[(i + 1) % vertices.Length];
             zero += new Vector3((vector.y - vector2.y) * (vector.z + vector2.z), (vector.z - vector2.z) * (vector.x + vector2.x), (vector.x - vector2.x) * (vector.y + vector2.y));
         }
-        p = default;
-        if (v.Length < 3 || zero.sqrMagnitude < 1E-12f)
+        plane = default;
+        if (vertices.Length < 3 || zero.sqrMagnitude < 1E-12f)
         {
             return false;
         }
         zero = zero.normalized;
-        p = new Plane
+        plane = new Plane
         {
             normal = zero,
-            distance = 0f - Vector3.Dot(zero, v[0])
+            distance = 0f - Vector3.Dot(zero, vertices[0])
         };
         return true;
     }
@@ -8320,67 +8320,67 @@ public sealed partial class MaterialPropertyBlock
         stamp++;
     }
 
-    public void SetFloatArray(string n, IReadOnlyList<float> x) => S(n, Shader.Row(x)); public void SetVectorArray(string n, IReadOnlyList<Vector4> x) => S(n, Shader.Row(x)); public void SetMatrixArray(string n, IReadOnlyList<Matrix4x4> x) => S(n, Shader.Row(x)); public void SetMatrix(string n, Matrix4x4 x) => S(n, Shader.Row([x]));
-    public void SetFloatArray(int n, IReadOnlyList<float> x) => SetFloatArray(Shader.NameOf(n), x); public void SetVectorArray(int n, IReadOnlyList<Vector4> x) => SetVectorArray(Shader.NameOf(n), x); public void SetMatrixArray(int n, IReadOnlyList<Matrix4x4> x) => SetMatrixArray(Shader.NameOf(n), x); public void SetMatrix(int n, Matrix4x4 x) => SetMatrix(Shader.NameOf(n), x);
+    public void SetFloatArray(string n, IReadOnlyList<float> x) => S(n, Shader.Row(x)); public void SetVectorArray(string n, IReadOnlyList<Vector4> x) => S(n, Shader.Row(x)); public void SetMatrixArray(string n, IReadOnlyList<Matrix4x4> x) => S(n, Shader.Row(x)); public void SetMatrix(string name, Matrix4x4 value) => S(name, Shader.Row([value]));
+    public void SetFloatArray(int n, IReadOnlyList<float> x) => SetFloatArray(Shader.NameOf(n), x); public void SetVectorArray(int n, IReadOnlyList<Vector4> x) => SetVectorArray(Shader.NameOf(n), x); public void SetMatrixArray(int n, IReadOnlyList<Matrix4x4> x) => SetMatrixArray(Shader.NameOf(n), x); public void SetMatrix(int nameID, Matrix4x4 value) => SetMatrix(Shader.NameOf(nameID), value);
 
-    public void SetFloat(string n, float x)
+    public void SetFloat(string name, float value)
     {
-        S(n, x);
+        S(name, value);
     }
 
-    public void SetInt(string n, int x)
+    public void SetInt(string name, int value)
     {
-        S(n, (float)x);
+        S(name, (float)value);
     }
 
-    public void SetInteger(string n, int x)
+    public void SetInteger(string name, int value)
     {
-        S(n, (float)x);
+        S(name, (float)value);
     }
 
-    public void SetColor(string n, Color x)
+    public void SetColor(string name, Color value)
     {
-        S(n, x);
+        S(name, value);
     }
 
-    public void SetVector(string n, Vector4 x)
+    public void SetVector(string name, Vector4 value)
     {
-        S(n, x);
+        S(name, value);
     }
 
-    public void SetTexture(string n, Texture x)
+    public void SetTexture(string name, Texture value)
     {
-        S(n, x);
+        S(name, value);
     }
 
-    public void SetFloat(int n, float x)
+    public void SetFloat(int nameID, float value)
     {
-        S(Shader.NameOf(n), x);
+        S(Shader.NameOf(nameID), value);
     }
 
-    public void SetInt(int n, int x)
+    public void SetInt(int nameID, int value)
     {
-        S(Shader.NameOf(n), (float)x);
+        S(Shader.NameOf(nameID), (float)value);
     }
 
-    public void SetColor(int n, Color x)
+    public void SetColor(int nameID, Color value)
     {
-        S(Shader.NameOf(n), x);
+        S(Shader.NameOf(nameID), value);
     }
 
-    public void SetVector(int n, Vector4 x)
+    public void SetVector(int nameID, Vector4 value)
     {
-        S(Shader.NameOf(n), x);
+        S(Shader.NameOf(nameID), value);
     }
 
-    public void SetTexture(int n, Texture x)
+    public void SetTexture(int nameID, Texture value)
     {
-        S(Shader.NameOf(n), x);
+        S(Shader.NameOf(nameID), value);
     }
 
-    public float GetFloat(string n)
+    public float GetFloat(string name)
     {
-        object valueOrDefault = v.GetValueOrDefault(n);
+        object valueOrDefault = v.GetValueOrDefault(name);
         if (valueOrDefault is float)
         {
             return (float)valueOrDefault;
@@ -8388,14 +8388,14 @@ public sealed partial class MaterialPropertyBlock
         return 0f;
     }
 
-    public int GetInt(string n)
+    public int GetInt(string name)
     {
-        return (int)GetFloat(n);
+        return (int)GetFloat(name);
     }
 
-    public Color GetColor(string n)
+    public Color GetColor(string name)
     {
-        object valueOrDefault = v.GetValueOrDefault(n);
+        object valueOrDefault = v.GetValueOrDefault(name);
         if (valueOrDefault is Color)
         {
             return (Color)valueOrDefault;
@@ -8403,9 +8403,9 @@ public sealed partial class MaterialPropertyBlock
         return default;
     }
 
-    public Vector4 GetVector(string n)
+    public Vector4 GetVector(string name)
     {
-        object valueOrDefault = v.GetValueOrDefault(n);
+        object valueOrDefault = v.GetValueOrDefault(name);
         if (!(valueOrDefault is Vector4 result))
         {
             if (valueOrDefault is Color color)
@@ -8417,34 +8417,34 @@ public sealed partial class MaterialPropertyBlock
         return result;
     }
 
-    public Texture GetTexture(string n)
+    public Texture GetTexture(string name)
     {
-        return v.GetValueOrDefault(n) as Texture;
+        return v.GetValueOrDefault(name) as Texture;
     }
 
-    public bool HasProperty(string n)
+    public bool HasProperty(string name)
     {
-        return v.ContainsKey(n);
+        return v.ContainsKey(name);
     }
 
-    public bool HasFloat(string n)
+    public bool HasFloat(string name)
     {
-        return v.GetValueOrDefault(n) is float;
+        return v.GetValueOrDefault(name) is float;
     }
 
-    public bool HasColor(string n)
+    public bool HasColor(string name)
     {
-        return v.GetValueOrDefault(n) is Color;
+        return v.GetValueOrDefault(name) is Color;
     }
 
-    public float GetFloat(int n)
+    public float GetFloat(int nameID)
     {
-        return GetFloat(Shader.NameOf(n));
+        return GetFloat(Shader.NameOf(nameID));
     }
 
-    public Color GetColor(int n)
+    public Color GetColor(int nameID)
     {
-        return GetColor(Shader.NameOf(n));
+        return GetColor(Shader.NameOf(nameID));
     }
 
     internal MaterialPropertyBlock Copy()
@@ -9434,7 +9434,7 @@ public sealed partial class Texture2DArray : Texture
 
     public int depth { get; }
 
-    public Texture2DArray(int w, int h, int n, TextureFormat f = TextureFormat.RGBA32, bool mips = true)
+    public Texture2DArray(int w, int h, int n, TextureFormat textureFormat = TextureFormat.RGBA32, bool mipChain = true)
     {
         width = w;
         height = h;
@@ -9443,12 +9443,12 @@ public sealed partial class Texture2DArray : Texture
             select new byte[w * h * 4]).ToArray();
     }
 
-    public void SetPixels(Color[] c, int layer)
+    public void SetPixels(Color[] colors, int arrayElement)
     {
-        byte[] array = px[layer];
-        for (int i = 0; i < c.Length && i * 4 < array.Length; i++)
+        byte[] array = px[arrayElement];
+        for (int i = 0; i < colors.Length && i * 4 < array.Length; i++)
         {
-            Color32 color = c[i];
+            Color32 color = colors[i];
             array[i * 4] = color.r;
             array[i * 4 + 1] = color.g;
             array[i * 4 + 2] = color.b;
@@ -9456,9 +9456,9 @@ public sealed partial class Texture2DArray : Texture
         }
     }
 
-    public Color[] GetPixels(int layer)
+    public Color[] GetPixels(int arrayElement)
     {
-        byte[] array = px[layer];
+        byte[] array = px[arrayElement];
         Color[] array2 = new Color[array.Length / 4];
         for (int i = 0; i < array2.Length; i++)
         {
@@ -9472,7 +9472,7 @@ public sealed partial class Texture2DArray : Texture
         px[layer] = t.Scaled(width, height);
     }
 
-    public void Apply(bool mips = true)
+    public void Apply(bool updateMipmaps = true)
     {
         stamp++;
     }
@@ -9540,10 +9540,10 @@ public partial struct RenderParams
 
     public Bounds worldBounds;
 
-    public RenderParams(Material m)
+    public RenderParams(Material mat)
     {
         this = default;
-        material = m;
+        material = mat;
         receiveShadows = false;
     }
 }
@@ -9575,15 +9575,15 @@ public struct Ray2D
         }
     }
 
-    public Ray2D(Vector2 o, Vector2 dir)
+    public Ray2D(Vector2 o, Vector2 direction)
     {
         origin = o;
-        d = dir.normalized;
+        d = direction.normalized;
     }
 
-    public readonly Vector2 GetPoint(float t)
+    public readonly Vector2 GetPoint(float distance)
     {
-        return origin + d * t;
+        return origin + d * distance;
     }
 }
 
@@ -9661,14 +9661,14 @@ public sealed partial class GUIStyle
     {
     }
 
-    public GUIStyle(GUIStyle o)
+    public GUIStyle(GUIStyle other)
     {
         foreach (FieldInfo item in from f in typeof(GUIStyle).GetFields()
             where !f.IsStatic
             select f)
         {
             FieldInfo current;
-            object value = (current = item).GetValue(o);
+            object value = (current = item).GetValue(other);
             object value2 = ((value is GUIStyleState gUIStyleState) ? gUIStyleState.Copy() : ((!(value is RectOffset rectOffset)) ? value : new RectOffset(rectOffset.left, rectOffset.right, rectOffset.top, rectOffset.bottom)));
             current.SetValue(this, value2);
         }
@@ -9679,58 +9679,58 @@ public sealed partial class GUIStyle
         return GUI.skin.GetStyle(n);
     }
 
-    public Vector2 CalcSize(GUIContent c)
+    public Vector2 CalcSize(GUIContent content)
     {
         float num = 0f;
         float a = 0f;
-        if (c.text != "")
+        if (content.text != "")
         {
-            (num, a) = GuiPaint.Measure(c.text, this, 0f);
+            (num, a) = GuiPaint.Measure(content.text, this, 0f);
         }
-        if (c.image != null)
+        if (content.image != null)
         {
-            num += (float)c.image.width;
-            a = Mathf.Max(a, c.image.height);
+            num += (float)content.image.width;
+            a = Mathf.Max(a, content.image.height);
         }
         num = ((fixedWidth > 0f) ? fixedWidth : (num + (float)padding.horizontal));
-        a = ((fixedHeight > 0f) ? fixedHeight : (Mathf.Max(a, (c.image == null) ? lineHeight : 0f) + (float)padding.vertical));
+        a = ((fixedHeight > 0f) ? fixedHeight : (Mathf.Max(a, (content.image == null) ? lineHeight : 0f) + (float)padding.vertical));
         return new Vector2(MathF.Ceiling(num), MathF.Ceiling(a));
     }
 
-    public float CalcHeight(GUIContent c, float w)
+    public float CalcHeight(GUIContent content, float width)
     {
         if (!(fixedHeight > 0f))
         {
-            return MathF.Ceiling(Mathf.Max(lineHeight, Mathf.Max(GuiPaint.Measure(c.text, this, wordWrap ? (w - (float)padding.horizontal) : 0f).h, (c.image != null) ? c.image.height : 0)) + (float)padding.vertical);
+            return MathF.Ceiling(Mathf.Max(lineHeight, Mathf.Max(GuiPaint.Measure(content.text, this, wordWrap ? (width - (float)padding.horizontal) : 0f).h, (content.image != null) ? content.image.height : 0)) + (float)padding.vertical);
         }
         return fixedHeight;
     }
 
-    public void Draw(Rect r, GUIContent c, bool hover, bool active, bool on, bool focus)
+    public void Draw(Rect position, GUIContent content, bool isHover, bool isActive, bool on, bool hasKeyboardFocus)
     {
         GUIStyleState st;
         if (on)
         {
-            st = (active ? onActive : onNormal);
+            st = (isActive ? onActive : onNormal);
         }
-        else if (active)
+        else if (isActive)
         {
             st = this.active;
         }
-        else if (focus)
+        else if (hasKeyboardFocus)
         {
             st = focused;
         }
         else
         {
-            st = (hover ? this.hover : normal);
+            st = (isHover ? this.hover : normal);
         }
-        GuiPaint.Styled(r, c, this, st);
+        GuiPaint.Styled(position, content, this, st);
     }
 
-    public void Draw(Rect r, GUIContent c, int id)
+    public void Draw(Rect position, GUIContent content, int controlID)
     {
-        Draw(r, c, hover: false, GUIUtility.hotControl == id, on: false, GUIUtility.keyboardControl == id);
+        Draw(position, content, isHover: false, GUIUtility.hotControl == controlID, on: false, GUIUtility.keyboardControl == controlID);
     }
 }
 
@@ -9861,9 +9861,9 @@ public static class ScreenCapture
         };
     }
 
-    public static void CaptureScreenshot(string file, int superSize = 1)
+    public static void CaptureScreenshot(string filename, int superSize = 1)
     {
-        string full = (Path.IsPathRooted(file) ? file : Path.Combine(Application.persistentDataPath, file));
+        string full = (Path.IsPathRooted(filename) ? filename : Path.Combine(Application.persistentDataPath, filename));
         RenderPipeline.afterFrame = (Action)Delegate.Combine(RenderPipeline.afterFrame, (Action)(() =>
         {
             Texture2D t = CaptureScreenshotAsTexture(superSize);
@@ -9872,13 +9872,13 @@ public static class ScreenCapture
         }));
     }
 
-    public static void CaptureScreenshotIntoRenderTexture(RenderTexture t)
+    public static void CaptureScreenshotIntoRenderTexture(RenderTexture renderTexture)
     {
-        byte[] rgba = RenderPipeline.Shoot(t.width, t.height);
-        Graphics.Blit(new Texture2D(t.width, t.height, rgba, linear: true)
+        byte[] rgba = RenderPipeline.Shoot(renderTexture.width, renderTexture.height);
+        Graphics.Blit(new Texture2D(renderTexture.width, renderTexture.height, rgba, linear: true)
         {
             mipmaps = false
-        }, t);
+        }, renderTexture);
     }
 }
 
@@ -9895,10 +9895,10 @@ public sealed partial class CustomCollider2D : Collider2D
 
     public int customShapeCount => own.Count;
 
-    public void SetCustomShapes(PhysicsShapeGroup2D g)
+    public void SetCustomShapes(PhysicsShapeGroup2D physicsShapeGroup)
     {
         own.Clear();
-        own.AddRange(g.l);
+        own.AddRange(physicsShapeGroup.l);
         Rebuild();
     }
 
@@ -9908,16 +9908,16 @@ public sealed partial class CustomCollider2D : Collider2D
         Rebuild();
     }
 
-    public void ClearCustomShapes(int at, int n)
+    public void ClearCustomShapes(int shapeIndex, int shapeCount)
     {
-        own.RemoveRange(at, n);
+        own.RemoveRange(shapeIndex, shapeCount);
         Rebuild();
     }
 
-    public int GetCustomShapes(PhysicsShapeGroup2D g)
+    public int GetCustomShapes(PhysicsShapeGroup2D physicsShapeGroup)
     {
-        g.Clear();
-        g.l.AddRange(own);
+        physicsShapeGroup.Clear();
+        physicsShapeGroup.l.AddRange(own);
         return own.Count;
     }
 
@@ -9947,13 +9947,13 @@ public static class JsonUtility
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    public static string ToJson(object o, bool prettyPrint = false)
+    public static string ToJson(object obj, bool prettyPrint = false)
     {
-        if (o == null)
+        if (obj == null)
         {
             return "";
         }
-        JsonNode jsonNode = W(o, o.GetType(), 0, top: true);
+        JsonNode jsonNode = W(obj, obj.GetType(), 0, top: true);
         if (!prettyPrint)
         {
             return jsonNode.ToJsonString(Tight);
@@ -9969,29 +9969,29 @@ public static class JsonUtility
         return (T)FromJson(json, typeof(T));
     }
 
-    public static object FromJson(string json, Type t)
+    public static object FromJson(string json, Type type)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
             return null;
         }
         JsonNode n = Parse(json);
-        if (typeof(Object).IsAssignableFrom(t) && !typeof(ScriptableObject).IsAssignableFrom(t))
+        if (typeof(Object).IsAssignableFrom(type) && !typeof(ScriptableObject).IsAssignableFrom(type))
         {
-            throw new ArgumentException("Cannot make a " + t.Name + " from JSON. Use FromJsonOverwrite on one that exists.");
+            throw new ArgumentException("Cannot make a " + type.Name + " from JSON. Use FromJsonOverwrite on one that exists.");
         }
-        return R(n, t, null, 0);
+        return R(n, type, null, 0);
     }
 
-    public static void FromJsonOverwrite(string json, object into)
+    public static void FromJsonOverwrite(string json, object objectToOverwrite)
     {
-        if (into == null)
+        if (objectToOverwrite == null)
         {
             throw new ArgumentNullException("into");
         }
         if (Parse(json) is JsonObject o)
         {
-            Fill(into, o, 0);
+            Fill(objectToOverwrite, o, 0);
         }
     }
 
@@ -10528,37 +10528,37 @@ public static class ColorUtility
         ["aqua"] = "#00FFFF"
     };
 
-    public static bool TryParseHtmlString(string s, out Color c)
+    public static bool TryParseHtmlString(string htmlString, out Color color)
     {
-        c = Color.white;
-        if (string.IsNullOrEmpty(s))
+        color = Color.white;
+        if (string.IsNullOrEmpty(htmlString))
         {
             return false;
         }
-        if (names.TryGetValue(s.ToLowerInvariant(), out var value))
+        if (names.TryGetValue(htmlString.ToLowerInvariant(), out var value))
         {
-            s = value;
+            htmlString = value;
         }
-        if (s[0] != '#')
+        if (htmlString[0] != '#')
         {
             return false;
         }
-        s = s.Substring(1);
-        int length = s.Length;
+        htmlString = htmlString.Substring(1);
+        int length = htmlString.Length;
         if (length == 3 || length == 4)
         {
-            s = string.Concat(s.Select((char x) => $"{x}{x}"));
+            htmlString = string.Concat(htmlString.Select((char x) => $"{x}{x}"));
         }
-        length = s.Length;
-        if ((length != 6 && length != 8) || !uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var result))
+        length = htmlString.Length;
+        if ((length != 6 && length != 8) || !uint.TryParse(htmlString, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var result))
         {
             return false;
         }
-        if (s.Length == 6)
+        if (htmlString.Length == 6)
         {
             result = (result << 8) | 0xFF;
         }
-        c = new Color((float)(result >> 24) / 255f, (float)((result >> 16) & 0xFF) / 255f, (float)((result >> 8) & 0xFF) / 255f, (float)(result & 0xFF) / 255f);
+        color = new Color((float)(result >> 24) / 255f, (float)((result >> 16) & 0xFF) / 255f, (float)((result >> 8) & 0xFF) / 255f, (float)(result & 0xFF) / 255f);
         return true;
     }
 
@@ -10567,14 +10567,14 @@ public static class ColorUtility
         return Mathf.Clamp(Mathf.RoundToInt(f * 255f), 0, 255);
     }
 
-    public static string ToHtmlStringRGB(Color c)
+    public static string ToHtmlStringRGB(Color color)
     {
-        return $"{B(c.r):X2}{B(c.g):X2}{B(c.b):X2}";
+        return $"{B(color.r):X2}{B(color.g):X2}{B(color.b):X2}";
     }
 
-    public static string ToHtmlStringRGBA(Color c)
+    public static string ToHtmlStringRGBA(Color color)
     {
-        return ToHtmlStringRGB(c) + $"{B(c.a):X2}";
+        return ToHtmlStringRGB(color) + $"{B(color.a):X2}";
     }
 }
 
@@ -11036,91 +11036,91 @@ public sealed partial class ComputeShader : Asset
         return kernels.Exists((Kernel k) => k.name == n);
     }
 
-    public void GetKernelThreadGroupSizes(int k, out uint x, out uint y, out uint z)
+    public void GetKernelThreadGroupSizes(int kernelIndex, out uint x, out uint y, out uint z)
     {
-        Vector3Int size = kernels[k].size;
+        Vector3Int size = kernels[kernelIndex].size;
         x = (uint)size.x;
         y = (uint)size.y;
         z = (uint)size.z;
     }
 
-    public bool IsSupported(int k)
+    public bool IsSupported(int kernelIndex)
     {
         if (GL.CanCompute)
         {
-            return Build(kernels[k]);
+            return Build(kernels[kernelIndex]);
         }
         return false;
     }
 
-    public void SetFloat(string n, float v)
+    public void SetFloat(string name, float val)
     {
-        values[n] = v;
+        values[name] = val;
     }
 
-    public void SetInt(string n, int v)
+    public void SetInt(string name, int val)
     {
-        values[n] = v;
+        values[name] = val;
     }
 
-    public void SetBool(string n, bool v)
+    public void SetBool(string name, bool val)
     {
-        values[n] = (v ? 1 : 0);
+        values[name] = (val ? 1 : 0);
     }
 
-    public void SetVector(string n, Vector4 v)
+    public void SetVector(string name, Vector4 val)
     {
-        values[n] = v;
+        values[name] = val;
     }
 
-    public void SetFloats(string n, params float[] v)
+    public void SetFloats(string name, params float[] v)
     {
-        values[n] = new Vector4(v.ElementAtOrDefault(0), v.ElementAtOrDefault(1), v.ElementAtOrDefault(2), v.ElementAtOrDefault(3));
+        values[name] = new Vector4(v.ElementAtOrDefault(0), v.ElementAtOrDefault(1), v.ElementAtOrDefault(2), v.ElementAtOrDefault(3));
     }
 
-    public void SetInts(string n, params int[] v)
+    public void SetInts(string name, params int[] v)
     {
-        values[n] = v;
+        values[name] = v;
     }
 
-    public void SetMatrix(string n, Matrix4x4 v)
+    public void SetMatrix(string name, Matrix4x4 val)
     {
-        values[n] = v;
+        values[name] = val;
     }
 
-    public void SetFloat(int n, float v)
+    public void SetFloat(int nameID, float val)
     {
-        SetFloat(Shader.NameOf(n), v);
+        SetFloat(Shader.NameOf(nameID), val);
     }
 
-    public void SetInt(int n, int v)
+    public void SetInt(int nameID, int val)
     {
-        SetInt(Shader.NameOf(n), v);
+        SetInt(Shader.NameOf(nameID), val);
     }
 
-    public void SetVector(int n, Vector4 v)
+    public void SetVector(int nameID, Vector4 val)
     {
-        SetVector(Shader.NameOf(n), v);
+        SetVector(Shader.NameOf(nameID), val);
     }
 
-    public void SetTexture(int k, string n, Texture t)
+    public void SetTexture(int kernelIndex, string name, Texture texture)
     {
-        bound[(k, n)] = t;
+        bound[(kernelIndex, name)] = texture;
     }
 
-    public void SetTexture(int k, int n, Texture t)
+    public void SetTexture(int kernelIndex, int nameID, Texture texture)
     {
-        SetTexture(k, Shader.NameOf(n), t);
+        SetTexture(kernelIndex, Shader.NameOf(nameID), texture);
     }
 
-    public void SetBuffer(int k, string n, ComputeBuffer b)
+    public void SetBuffer(int kernelIndex, string name, ComputeBuffer buffer)
     {
-        bound[(k, n)] = b;
+        bound[(kernelIndex, name)] = buffer;
     }
 
-    public void SetBuffer(int k, int n, ComputeBuffer b)
+    public void SetBuffer(int kernelIndex, int nameID, ComputeBuffer buffer)
     {
-        SetBuffer(k, Shader.NameOf(n), b);
+        SetBuffer(kernelIndex, Shader.NameOf(nameID), buffer);
     }
 
     private bool Build(Kernel k)
@@ -11153,7 +11153,7 @@ public sealed partial class ComputeShader : Asset
         return k.id != 0;
     }
 
-    public void Dispatch(int kernel, int x, int y, int z)
+    public void Dispatch(int kernelIndex, int threadGroupsX, int threadGroupsY, int threadGroupsZ)
     {
         if (Problem != null && kernels.Count == 0)
         {
@@ -11165,7 +11165,7 @@ public sealed partial class ComputeShader : Asset
             Debug.LogError("This device has no compute shaders. They need OpenGL ES 3.1.");
             return;
         }
-        Kernel k = kernels[kernel];
+        Kernel k = kernels[kernelIndex];
         if (!Build(k))
         {
             return;
@@ -11173,7 +11173,7 @@ public sealed partial class ComputeShader : Asset
         foreach (var slot in slots)
         {
             var (item, _) = slot;
-            if (slot.kind == "buffer" && bound.GetValueOrDefault((kernel, item)) is ComputeBuffer computeBuffer)
+            if (slot.kind == "buffer" && bound.GetValueOrDefault((kernelIndex, item)) is ComputeBuffer computeBuffer)
             {
                 computeBuffer.Handle();
             }
@@ -11228,7 +11228,7 @@ public sealed partial class ComputeShader : Asset
         {
             string item2 = slot2.name;
             string item3 = slot2.kind;
-            object valueOrDefault = bound.GetValueOrDefault((kernel, item2));
+            object valueOrDefault = bound.GetValueOrDefault((kernelIndex, item2));
             if (item3 == "buffer")
             {
                 GL.BindStore(num++, (valueOrDefault as ComputeBuffer)?.Handle() ?? 0);
@@ -11249,7 +11249,7 @@ public sealed partial class ComputeShader : Asset
                 GL.Set(U(item2), unit++);
             }
         }
-        GL.Dispatch(x, y, z);
+        GL.Dispatch(threadGroupsX, threadGroupsY, threadGroupsZ);
         GL.Use(0);
         int U(string text2)
         {
@@ -11707,19 +11707,19 @@ internal static partial class GuiPaint
     {
         for (int i = nb; i < boxes.Count; i++)
         {
-            boxes[i].gameObject.SetActive(v: false);
+            boxes[i].gameObject.SetActive(value: false);
         }
         for (int j = np; j < pics.Count; j++)
         {
-            pics[j].gameObject.SetActive(v: false);
+            pics[j].gameObject.SetActive(value: false);
         }
         for (int k = nt; k < texts.Count; k++)
         {
-            texts[k].gameObject.SetActive(v: false);
+            texts[k].gameObject.SetActive(value: false);
         }
         for (int l = nm; l < masks.Count; l++)
         {
-            masks[l].gameObject.SetActive(v: false);
+            masks[l].gameObject.SetActive(value: false);
         }
     }
 
@@ -11734,7 +11734,7 @@ internal static partial class GuiPaint
         {
             GameObject gameObject = new GameObject(typeof(T).Name, typeof(RectTransform));
             gameObject.layer = 5;
-            gameObject.transform.SetParent(root.transform, keepWorld: false);
+            gameObject.transform.SetParent(root.transform, worldPositionStays: false);
             val = gameObject.AddComponent<T>();
             if (val is Graphic graphic)
             {
@@ -11745,7 +11745,7 @@ internal static partial class GuiPaint
         n++;
         if (!val.gameObject.activeSelf)
         {
-            val.gameObject.SetActive(v: true);
+            val.gameObject.SetActive(value: true);
         }
         return val;
     }
@@ -11756,7 +11756,7 @@ internal static partial class GuiPaint
         Transform t = clips.Peek().t;
         if ((object)rectTransform.parent != t)
         {
-            rectTransform.SetParent(t, keepWorld: false);
+            rectTransform.SetParent(t, worldPositionStays: false);
         }
         int valueOrDefault = order.GetValueOrDefault(t);
         order[t] = valueOrDefault + 1;
@@ -11901,10 +11901,10 @@ internal static partial class GuiPaint
         if (ruler == null)
         {
             GameObject gameObject = new GameObject("Ruler", typeof(RectTransform));
-            gameObject.transform.SetParent(root.transform, keepWorld: false);
+            gameObject.transform.SetParent(root.transform, worldPositionStays: false);
             ruler = gameObject.AddComponent<Text>();
             ruler.raycastTarget = false;
-            gameObject.SetActive(v: false);
+            gameObject.SetActive(value: false);
         }
         Dress(ruler, st);
         ruler.text = s;
@@ -12394,19 +12394,19 @@ public partial interface ILogger
 {
     bool logEnabled { get; set; }
 
-    void Log(object m);
+    void Log(object message);
 
-    void Log(string tag, object m);
+    void Log(string tag, object message);
 
-    void Log(LogType t, object m);
+    void Log(LogType logType, object message);
 
-    void LogWarning(string tag, object m);
+    void LogWarning(string tag, object message);
 
-    void LogError(string tag, object m);
+    void LogError(string tag, object message);
 
-    void LogException(Exception e);
+    void LogException(Exception exception);
 
-    void LogFormat(LogType t, string f, params object[] a);
+    void LogFormat(LogType logType, string format, params object[] args);
 }
 
 public enum RenderTextureFormat
@@ -13858,7 +13858,7 @@ public sealed partial class ArticulationBody : Behaviour
         Tree();
         Lost();
         kept = false;
-        Collider[] componentsInChildren = GetComponentsInChildren<Collider>(inactive: true);
+        Collider[] componentsInChildren = GetComponentsInChildren<Collider>(includeInactive: true);
         foreach (Collider collider in componentsInChildren)
         {
             if (collider.entered)
@@ -14200,56 +14200,56 @@ public sealed partial class ArticulationBody : Behaviour
         }
     }
 
-    public Vector3 GetPointVelocity(Vector3 p)
+    public Vector3 GetPointVelocity(Vector3 worldPoint)
     {
-        return linearVelocity + Vector3.Cross(angularVelocity, p - worldCenterOfMass);
+        return linearVelocity + Vector3.Cross(angularVelocity, worldPoint - worldCenterOfMass);
     }
 
-    public Vector3 GetRelativePointVelocity(Vector3 p)
+    public Vector3 GetRelativePointVelocity(Vector3 relativePoint)
     {
-        return GetPointVelocity(transform.TransformPoint(p));
+        return GetPointVelocity(transform.TransformPoint(relativePoint));
     }
 
-    public void AddForce(Vector3 f, ForceMode mode = ForceMode.Force)
-    {
-        if (Live)
-        {
-            Px.px_force(ptr, in f, (int)mode);
-        }
-    }
-
-    public void AddRelativeForce(Vector3 f, ForceMode mode = ForceMode.Force)
-    {
-        AddForce(transform.rotation * f, mode);
-    }
-
-    public void AddTorque(Vector3 f, ForceMode mode = ForceMode.Force)
+    public void AddForce(Vector3 force, ForceMode mode = ForceMode.Force)
     {
         if (Live)
         {
-            Px.px_torque(ptr, in f, (int)mode);
+            Px.px_force(ptr, in force, (int)mode);
         }
     }
 
-    public void AddRelativeTorque(Vector3 f, ForceMode mode = ForceMode.Force)
+    public void AddRelativeForce(Vector3 force, ForceMode mode = ForceMode.Force)
     {
-        AddTorque(transform.rotation * f, mode);
+        AddForce(transform.rotation * force, mode);
     }
 
-    public void AddForceAtPosition(Vector3 f, Vector3 p, ForceMode mode = ForceMode.Force)
+    public void AddTorque(Vector3 torque, ForceMode mode = ForceMode.Force)
     {
         if (Live)
         {
-            Px.px_force_at(ptr, in f, in p, (int)mode);
+            Px.px_torque(ptr, in torque, (int)mode);
         }
     }
 
-    public void TeleportRoot(Vector3 p, Quaternion q)
+    public void AddRelativeTorque(Vector3 torque, ForceMode mode = ForceMode.Force)
+    {
+        AddTorque(transform.rotation * torque, mode);
+    }
+
+    public void AddForceAtPosition(Vector3 force, Vector3 position, ForceMode mode = ForceMode.Force)
+    {
+        if (Live)
+        {
+            Px.px_force_at(ptr, in force, in position, (int)mode);
+        }
+    }
+
+    public void TeleportRoot(Vector3 position, Quaternion rotation)
     {
         if (Live && (object)root == this)
         {
-            Px.px_art_root(art, in p, in q);
-            Push(p, q);
+            Px.px_art_root(art, in position, in rotation);
+            Push(position, rotation);
         }
     }
 
@@ -14392,18 +14392,18 @@ public sealed partial class GUISkin : ScriptableObject
 
     public GUIStyle[] customStyles = Array.Empty<GUIStyle>();
 
-    public GUIStyle GetStyle(string n)
+    public GUIStyle GetStyle(string styleName)
     {
-        return FindStyle(n) ?? GUIStyle.none;
+        return FindStyle(styleName) ?? GUIStyle.none;
     }
 
-    public GUIStyle FindStyle(string n)
+    public GUIStyle FindStyle(string styleName)
     {
-        return customStyles.FirstOrDefault((GUIStyle s) => s.name == n) ?? new GUIStyle[14]
+        return customStyles.FirstOrDefault((GUIStyle s) => s.name == styleName) ?? new GUIStyle[14]
         {
             label, box, button, toggle, textField, textArea, window, horizontalSlider, horizontalSliderThumb, verticalSlider,
             verticalSliderThumb, horizontalScrollbar, verticalScrollbar, scrollView
-        }.FirstOrDefault((GUIStyle s) => string.Equals(s?.name, n, StringComparison.OrdinalIgnoreCase));
+        }.FirstOrDefault((GUIStyle s) => string.Equals(s?.name, styleName, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static GUISkin Plain()

@@ -26,13 +26,13 @@ public sealed partial class Sprite : Asset {
     internal static Sprite Make(Texture2D t, SpriteRect r, float ppu) { var s = new Sprite { name = r.name, texture = t, rect = r.rect, pixelsPerUnit = ppu, border = r.border }; var pv = r.Pivot; s.pivot = new(pv.x * r.rect.width, pv.y * r.rect.height); Vector2 U(Vector2 px) => (px - s.pivot) / ppu; Vector2 T(Vector2 px) => new((r.rect.x + px.x) / t.width, (r.rect.y + px.y) / t.height);
         float w = r.rect.width, h = r.rect.height; Vector2[] v = [new(0, 0), new(w, 0), new(w, h), new(0, h)]; ushort[] ix = [0, 2, 1, 0, 3, 2]; if (r.outline.Count > 0) { var vs = new List<Vector2>(); var tr = new List<ushort>(); foreach (var o in r.outline) { var a = Polygon.Triangulate(o); int b = vs.Count; vs.AddRange(o); tr.AddRange(a.Select(i => (ushort)(b + i))); } if (tr.Count > 0) { v = vs.ToArray(); ix = tr.ToArray(); } }
         s.vertices = v.Select(U).ToArray(); s.uv = v.Select(T).ToArray(); s.triangles = ix; var lo = U(default); var hi = U(new(w, h)); s.bounds = new((lo + hi) / 2, new Vector3(hi.x - lo.x, hi.y - lo.y, .02f)); s.shapes = (r.physicsShape.Count > 0 ? r.physicsShape : r.outline.Count > 0 ? r.outline : [[new(0, 0), new(w, 0), new(w, h), new(0, h)]]).Select(o => o.Select(U).ToArray()).ToList(); return s; }
-    public int GetPhysicsShapeCount() => shapes.Count; public int GetPhysicsShape(int i, List<Vector2> to) { to.Clear(); to.AddRange(shapes[i]); return shapes[i].Length; } public void OverridePhysicsShape(IList<Vector2[]> l) => shapes = l.ToList(); public void OverrideGeometry(Vector2[] v, ushort[] t) { vertices = v.Select(p => (p - pivot) / pixelsPerUnit).ToArray(); uv = v.Select(p => new Vector2((rect.x + p.x) / texture.width, (rect.y + p.y) / texture.height)).ToArray(); triangles = t; }
+    public int GetPhysicsShapeCount() => shapes.Count; public int GetPhysicsShape(int shapeIdx, List<Vector2> physicsShape) { physicsShape.Clear(); physicsShape.AddRange(shapes[shapeIdx]); return shapes[shapeIdx].Length; } public void OverridePhysicsShape(IList<Vector2[]> physicsShapes) => shapes = physicsShapes.ToList(); public void OverrideGeometry(Vector2[] v, ushort[] t) { vertices = v.Select(p => (p - pivot) / pixelsPerUnit).ToArray(); uv = v.Select(p => new Vector2((rect.x + p.x) / texture.width, (rect.y + p.y) / texture.height)).ToArray(); triangles = t; }
 
-    public static Sprite Create(Texture2D t, Rect r, Vector2 pivot, float pixelsPerUnit = 100f, uint extrude = 0u, SpriteMeshType meshType = SpriteMeshType.Tight, Vector4 border = default(Vector4))
+    public static Sprite Create(Texture2D texture, Rect r, Vector2 pivot, float pixelsPerUnit = 100f, uint extrude = 0u, SpriteMeshType meshType = SpriteMeshType.Tight, Vector4 border = default(Vector4))
     {
-        return Make(t, new SpriteRect
+        return Make(texture, new SpriteRect
         {
-            name = t.name,
+            name = texture.name,
             rect = r,
             alignment = SpriteAlignment.Custom,
             pivot = pivot,
@@ -40,9 +40,9 @@ public sealed partial class Sprite : Asset {
         }, pixelsPerUnit);
     }
 
-    public int GetPhysicsShapePointCount(int i)
+    public int GetPhysicsShapePointCount(int shapeIdx)
     {
-        return shapes[i].Length;
+        return shapes[shapeIdx].Length;
     }
 }
 public static class Polygon {
@@ -74,7 +74,7 @@ public static class SpriteTools {
         return res; }
 }
 /// The drawing layers that decide which sprite covers which.
-public partial struct SortingLayer { public static List<string> names { get; internal set; } = new() { "Default" }; public int id; public string name => IDToName(id); public int value => id; public static SortingLayer[] layers => names.Select((_, i) => new SortingLayer { id = i }).ToArray(); public static int NameToID(string n) => Math.Max(0, names.IndexOf(n)); public static string IDToName(int i) => i >= 0 && i < names.Count ? names[i] : "Default"; public static int GetLayerValueFromID(int i) => i; public static bool IsValid(int i) => i >= 0 && i < names.Count; public static void SetNames(IEnumerable<string> l) { names = l.Where(x => !string.IsNullOrWhiteSpace(x)).ToList(); if (names.Count == 0) names.Add("Default"); } }
+public partial struct SortingLayer { public static List<string> names { get; internal set; } = new() { "Default" }; public int id; public string name => IDToName(id); public int value => id; public static SortingLayer[] layers => names.Select((_, i) => new SortingLayer { id = i }).ToArray(); public static int NameToID(string name) => Math.Max(0, names.IndexOf(name)); public static string IDToName(int id) => id >= 0 && id < names.Count ? names[id] : "Default"; public static int GetLayerValueFromID(int id) => id; public static bool IsValid(int id) => id >= 0 && id < names.Count; public static void SetNames(IEnumerable<string> l) { names = l.Where(x => !string.IsNullOrWhiteSpace(x)).ToList(); if (names.Count == 0) names.Add("Default"); } }
 public enum SpriteDrawMode { Simple, Sliced, Tiled } public enum SpriteMaskInteraction { None, VisibleInsideMask, VisibleOutsideMask } public enum SpriteTileMode { Continuous, Adaptive } public enum SpriteSortPoint { Center, Pivot }
 [DisallowMultipleComponent] public sealed partial class SpriteRenderer : Renderer {
     Sprite sp; Vector2 sz = Vector2.one; SpriteDrawMode dm; [Show] public Sprite sprite { get => sp; set { sp = value; geo = null; } } [Show] public Color color { get; set; } = Color.white; [Show] public bool flipX { get; set; } [Show] public bool flipY { get; set; } [Show] public SpriteDrawMode drawMode { get => dm; set { if (dm == SpriteDrawMode.Simple && value != dm && sp != null && sz == Vector2.one) sz = sp.bounds.size; dm = value; geo = null; } } [Show] public Vector2 size { get => dm == SpriteDrawMode.Simple && sp != null ? (Vector2)sp.bounds.size : sz; set { if (value == sz) return; sz = value; geo = null; } } [Show] public SpriteTileMode tileMode { get; set; } [Show] public SpriteMaskInteraction maskInteraction { get; set; } [Show] public SpriteSortPoint spriteSortPoint { get; set; }

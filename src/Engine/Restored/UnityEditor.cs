@@ -15,14 +15,14 @@ namespace UnityEditor;
 
 public static partial class HandleUtility
 {
-    public static float GetHandleSize(Vector3 p)
+    public static float GetHandleSize(Vector3 position)
     {
         Func<Vector3, float> unit = EditorHost.unit;
         if (unit == null)
         {
             return 1f;
         }
-        return unit(Gizmos.matrix.MultiplyPoint3x4(p)) * 80f;
+        return unit(Gizmos.matrix.MultiplyPoint3x4(position)) * 80f;
     }
 
     /// Set when a tool of a script takes the taps on empty places, so that they select nothing.
@@ -30,49 +30,49 @@ public static partial class HandleUtility
 
     static int nearest; static float near = float.MaxValue;
 
-    public static void AddDefaultControl(int id)
+    public static void AddDefaultControl(int controlId)
     {
         taken = true;
-        if (Event.current.type == EventType.Layout && near > 5f) { near = 5f; nearest = id; }
+        if (Event.current.type == EventType.Layout && near > 5f) { near = 5f; nearest = controlId; }
     }
 
     /// The control under the finger.
     public static int nearestControl { get => near <= 5f ? nearest : 0; set { nearest = value; near = 0; } }
 
-    public static void AddControl(int id, float distance) { if (Event.current.type == EventType.Layout && distance < near) { near = distance; nearest = id; } }
+    public static void AddControl(int controlId, float distance) { if (Event.current.type == EventType.Layout && distance < near) { near = distance; nearest = controlId; } }
 
     internal static void Fresh() { taken = false; near = float.MaxValue; nearest = 0; }
 
-    public static Ray GUIPointToWorldRay(Vector2 p) => EditorHost.rayAt?.Invoke(p) ?? default;
+    public static Ray GUIPointToWorldRay(Vector2 position) => EditorHost.rayAt?.Invoke(position) ?? default;
 
-    public static Vector2 WorldToGUIPoint(Vector3 w) => WorldToGUIPointWithDepth(w);
+    public static Vector2 WorldToGUIPoint(Vector3 world) => WorldToGUIPointWithDepth(world);
 
-    public static Vector3 WorldToGUIPointWithDepth(Vector3 w) => EditorHost.guiAt?.Invoke(Gizmos.matrix.MultiplyPoint3x4(w)) ?? default;
+    public static Vector3 WorldToGUIPointWithDepth(Vector3 world) => EditorHost.guiAt?.Invoke(Gizmos.matrix.MultiplyPoint3x4(world)) ?? default;
 
-    public static Vector2 GUIPointToScreenPixelCoordinate(Vector2 p) => p;
+    public static Vector2 GUIPointToScreenPixelCoordinate(Vector2 guiPoint) => guiPoint;
 
     /// The object seen at a place of the scene view.
-    public static GameObject PickGameObject(Vector2 p, bool selectPrefabRoot) { var g = EditorHost.pick?.Invoke(p); return selectPrefabRoot && g != null ? PrefabUtility.GetOutermostPrefabInstanceRoot(g) ?? g : g; }
+    public static GameObject PickGameObject(Vector2 position, bool selectPrefabRoot) { var g = EditorHost.pick?.Invoke(position); return selectPrefabRoot && g != null ? PrefabUtility.GetOutermostPrefabInstanceRoot(g) ?? g : g; }
 
-    public static GameObject PickGameObject(Vector2 p, bool selectPrefabRoot, GameObject[] ignore) => PickGameObject(p, selectPrefabRoot) is { } g && !(ignore?.Contains(g) ?? false) ? g : null;
+    public static GameObject PickGameObject(Vector2 position, bool selectPrefabRoot, GameObject[] ignore) => PickGameObject(position, selectPrefabRoot) is { } g && !(ignore?.Contains(g) ?? false) ? g : null;
 
     /// Finds the place and the direction of the surface under a place of the scene view.
-    public static bool PlaceObject(Vector2 p, out Vector3 at, out Vector3 normal) { var y = GUIPointToWorldRay(p); if (Physics.Raycast(y, out var h)) { at = h.point; normal = h.normal; return true; } if (EditorHost.surface?.Invoke(p) is { } q) { at = q.at; normal = q.up; return true; } at = default; normal = Vector3.up; return false; }
+    public static bool PlaceObject(Vector2 guiPosition, out Vector3 position, out Vector3 normal) { var y = GUIPointToWorldRay(guiPosition); if (Physics.Raycast(y, out var h)) { position = h.point; normal = h.normal; return true; } if (EditorHost.surface?.Invoke(guiPosition) is { } q) { position = q.at; normal = q.up; return true; } position = default; normal = Vector3.up; return false; }
 
     /// What a ray meets among the meshes of the scene, colliders or not.
-    public static object RaySnap(Ray y) => Physics.Raycast(y, out var h) ? h : null;
+    public static object RaySnap(Ray ray) => Physics.Raycast(ray, out var h) ? h : null;
 
-    public static float DistanceToLine(Vector3 a, Vector3 b) => DistancePointLine(Event.current.mousePosition, WorldToGUIPoint(a), WorldToGUIPoint(b));
+    public static float DistanceToLine(Vector3 p1, Vector3 p2) => DistancePointLine(Event.current.mousePosition, WorldToGUIPoint(p1), WorldToGUIPoint(p2));
 
-    public static float DistanceToCircle(Vector3 p, float radius) { var a = WorldToGUIPoint(p); var b = WorldToGUIPoint(p + (EditorHost.right?.Invoke() ?? Vector3.right) * radius); return Mathf.Max(0f, (a - Event.current.mousePosition).magnitude - (a - b).magnitude); }
+    public static float DistanceToCircle(Vector3 position, float radius) { var a = WorldToGUIPoint(position); var b = WorldToGUIPoint(position + (EditorHost.right?.Invoke() ?? Vector3.right) * radius); return Mathf.Max(0f, (a - Event.current.mousePosition).magnitude - (a - b).magnitude); }
 
-    public static float DistanceToPolyLine(params Vector3[] p) { float d = float.MaxValue; for (int i = 0; i + 1 < p.Length; i++) d = Mathf.Min(d, DistanceToLine(p[i], p[i + 1])); return d; }
+    public static float DistanceToPolyLine(params Vector3[] points) { float d = float.MaxValue; for (int i = 0; i + 1 < points.Length; i++) d = Mathf.Min(d, DistanceToLine(points[i], points[i + 1])); return d; }
 
-    public static float DistanceToDisc(Vector3 c, Vector3 n, float radius) { var t = Vector3.Cross(n, MathF.Abs(n.y) < .9f ? Vector3.up : Vector3.right).normalized; return DistanceToPolyLine(Enumerable.Range(0, 41).Select(i => c + Quaternion.AngleAxis(i * 9, n) * t * radius).ToArray()); }
+    public static float DistanceToDisc(Vector3 center, Vector3 normal, float radius) { var t = Vector3.Cross(normal, MathF.Abs(normal.y) < .9f ? Vector3.up : Vector3.right).normalized; return DistanceToPolyLine(Enumerable.Range(0, 41).Select(i => center + Quaternion.AngleAxis(i * 9, normal) * t * radius).ToArray()); }
 
-    public static Vector3 ClosestPointToPolyLine(params Vector3[] p) { Vector2 m = Event.current.mousePosition; float d = float.MaxValue; Vector3 o = p[0]; for (int i = 0; i + 1 < p.Length; i++) { Vector2 a = WorldToGUIPoint(p[i]), b = WorldToGUIPoint(p[i + 1]); float k = Mathf.Clamp01(Vector2.Dot(m - a, b - a) / Mathf.Max(1e-6f, (b - a).sqrMagnitude)); float e = (Vector2.Lerp(a, b, k) - m).magnitude; if (e < d) { d = e; o = Vector3.Lerp(p[i], p[i + 1], k); } } return o; }
+    public static Vector3 ClosestPointToPolyLine(params Vector3[] vertices) { Vector2 m = Event.current.mousePosition; float d = float.MaxValue; Vector3 o = vertices[0]; for (int i = 0; i + 1 < vertices.Length; i++) { Vector2 a = WorldToGUIPoint(vertices[i]), b = WorldToGUIPoint(vertices[i + 1]); float k = Mathf.Clamp01(Vector2.Dot(m - a, b - a) / Mathf.Max(1e-6f, (b - a).sqrMagnitude)); float e = (Vector2.Lerp(a, b, k) - m).magnitude; if (e < d) { d = e; o = Vector3.Lerp(vertices[i], vertices[i + 1], k); } } return o; }
 
-    public static Vector3 ProjectPointLine(Vector3 p, Vector3 a, Vector3 b) { var v = b - a; return a + v * Mathf.Clamp01(Vector3.Dot(p - a, v) / Mathf.Max(1e-12f, v.sqrMagnitude)); }
+    public static Vector3 ProjectPointLine(Vector3 point, Vector3 lineStart, Vector3 lineEnd) { var v = lineEnd - lineStart; return lineStart + v * Mathf.Clamp01(Vector3.Dot(point - lineStart, v) / Mathf.Max(1e-12f, v.sqrMagnitude)); }
 
     public static float niceMouseDelta => Event.current.delta.x + -Event.current.delta.y;
 
@@ -81,12 +81,12 @@ public static partial class HandleUtility
         EditorHost.repaint?.Invoke();
     }
 
-    public static float DistancePointLine(Vector3 p, Vector3 a, Vector3 b)
+    public static float DistancePointLine(Vector3 point, Vector3 lineStart, Vector3 lineEnd)
     {
-        Vector3 vector = b - a;
+        Vector3 vector = lineEnd - lineStart;
         float sqrMagnitude = vector.sqrMagnitude;
-        float num = ((sqrMagnitude < 1E-12f) ? 0f : Mathf.Clamp01(Vector3.Dot(p - a, vector) / sqrMagnitude));
-        return (p - a - vector * num).magnitude;
+        float num = ((sqrMagnitude < 1E-12f) ? 0f : Mathf.Clamp01(Vector3.Dot(point - lineStart, vector) / sqrMagnitude));
+        return (point - lineStart - vector * num).magnitude;
     }
 }
 
@@ -99,9 +99,9 @@ public enum MessageType
 }
 
 [AttributeUsage(AttributeTargets.Class)]
-public sealed class CustomEditor(Type t, bool editorForChildClasses = false) : Attribute
+public sealed class CustomEditor(Type inspectedType, bool editorForChildClasses = false) : Attribute
 {
-    public readonly Type type = t;
+    public readonly Type type = inspectedType;
 
     public readonly bool kids = editorForChildClasses;
 
@@ -133,28 +133,28 @@ public sealed class GenericMenu
 
     public static Action<List<(string path, bool on, bool off, Action run)>> show; public List<(string path, bool on, bool off, Action run)> Items => l;
 
-    public void AddItem(GUIContent c, bool on, MenuFunction f)
+    public void AddItem(GUIContent content, bool on, MenuFunction func)
     {
-        l.Add((c.text, on, false, () =>
+        l.Add((content.text, on, false, () =>
         {
-            f();
+            func();
         }));
     }
 
-    public void AddItem(GUIContent c, bool on, MenuFunction2 f, object o)
+    public void AddItem(GUIContent content, bool on, MenuFunction2 func, object userData)
     {
-        l.Add((c.text, on, false, () =>
+        l.Add((content.text, on, false, () =>
         {
-            f(o);
+            func(userData);
         }));
     }
 
-    public void AddDisabledItem(GUIContent c, bool on = false)
+    public void AddDisabledItem(GUIContent content, bool on = false)
     {
-        l.Add((c.text, on, true, null));
+        l.Add((content.text, on, true, null));
     }
 
-    public void AddSeparator(string p)
+    public void AddSeparator(string path)
     {
         l.Add((null, false, false, null));
     }
@@ -169,7 +169,7 @@ public sealed class GenericMenu
         show?.Invoke(l);
     }
 
-    public void DropDown(Rect r)
+    public void DropDown(Rect position)
     {
         ShowAsContext();
     }
@@ -187,12 +187,12 @@ public partial class ScriptableWizard : EditorWindow
 
     public bool isValid = true;
 
-    public static T DisplayWizard<T>(string title, string create = "Create", string other = "") where T : ScriptableWizard
+    public static T DisplayWizard<T>(string title, string createButtonName = "Create", string otherButtonName = "") where T : ScriptableWizard
     {
         T val = (T)ScriptableObject.CreateInstance(typeof(T));
         val.titleContent = new GUIContent(title);
-        val.createButton = create;
-        val.otherButton = other;
+        val.createButton = createButtonName;
+        val.otherButton = otherButtonName;
         Editor.Call(val, "OnWizardUpdate");
         val.Show();
         return val;
@@ -326,68 +326,68 @@ public static partial class Handles
 
     static void Line_(Vector3 a, Vector3 b, float w = 0f) { if (Out) return; if (Form.On) { Form.Now.Ask(); return; } if (GuiPaint.pen != null) GuiPaint.Lines([a, b], Gizmos.color, w, false); else Gizmos.DrawLine(a, b); }
 
-    public static void DrawLine(Vector3 a, Vector3 b, float thickness = 0f)
+    public static void DrawLine(Vector3 p1, Vector3 p2, float thickness = 0f)
     {
-        Line_(a, b, thickness);
+        Line_(p1, p2, thickness);
     }
 
-    public static void DrawDottedLine(Vector3 a, Vector3 b, float gap)
+    public static void DrawDottedLine(Vector3 p1, Vector3 p2, float screenSpaceSize)
     {
-        if (GuiPaint.pen != null) { float len = (b - a).magnitude, step = Mathf.Max(2f, gap); Vector3 d = len > 0 ? (b - a) / len : default; for (float x = 0; x < len; x += step * 2) Line_(a + d * x, a + d * Mathf.Min(len, x + step)); return; }
-        float magnitude = (b - a).magnitude;
-        float num = HandleUtility.GetHandleSize(a) * 0.06f;
+        if (GuiPaint.pen != null) { float len = (p2 - p1).magnitude, step = Mathf.Max(2f, screenSpaceSize); Vector3 d = len > 0 ? (p2 - p1) / len : default; for (float x = 0; x < len; x += step * 2) Line_(p1 + d * x, p1 + d * Mathf.Min(len, x + step)); return; }
+        float magnitude = (p2 - p1).magnitude;
+        float num = HandleUtility.GetHandleSize(p1) * 0.06f;
         int num2 = Mathf.Clamp((int)(magnitude / Mathf.Max(0.0001f, num * 2f)), 1, 400);
         for (int i = 0; i < num2; i++)
         {
-            Line_(Vector3.Lerp(a, b, (float)i / (float)num2), Vector3.Lerp(a, b, ((float)i + 0.5f) / (float)num2));
+            Line_(Vector3.Lerp(p1, p2, (float)i / (float)num2), Vector3.Lerp(p1, p2, ((float)i + 0.5f) / (float)num2));
         }
     }
 
-    public static void DrawPolyLine(params Vector3[] p)
+    public static void DrawPolyLine(params Vector3[] points)
     {
         if (Out) return;
-        if (GuiPaint.pen != null) { GuiPaint.Lines(p, Gizmos.color, 0, false); return; }
-        for (int i = 0; i + 1 < p.Length; i++)
+        if (GuiPaint.pen != null) { GuiPaint.Lines(points, Gizmos.color, 0, false); return; }
+        for (int i = 0; i + 1 < points.Length; i++)
         {
-            Line_(p[i], p[i + 1]);
+            Line_(points[i], points[i + 1]);
         }
     }
 
-    public static void DrawAAPolyLine(params Vector3[] p)
+    public static void DrawAAPolyLine(params Vector3[] points)
     {
-        DrawPolyLine(p);
+        DrawPolyLine(points);
     }
 
-    public static void DrawAAPolyLine(Texture2D t, params Vector3[] p) => DrawAAPolyLine(2f, p);
+    public static void DrawAAPolyLine(Texture2D lineTex, params Vector3[] points) => DrawAAPolyLine(2f, points);
 
-    public static void DrawAAPolyLine(Texture2D t, float w, params Vector3[] p) => DrawAAPolyLine(w, p);
+    public static void DrawAAPolyLine(Texture2D lineTex, float width, params Vector3[] points) => DrawAAPolyLine(width, points);
 
-    public static void DrawAAPolyLine(float w, params Vector3[] p)
+    public static void DrawAAPolyLine(float width, params Vector3[] points)
     {
         if (Out) return;
-        if (GuiPaint.pen != null) { GuiPaint.Lines(p, Gizmos.color, w, false); return; }
-        DrawPolyLine(p);
+        if (GuiPaint.pen != null) { GuiPaint.Lines(points, Gizmos.color, width, false); return; }
+        DrawPolyLine(points);
     }
 
-    public static void DrawWireCube(Vector3 c, Vector3 s)
+    public static void DrawWireCube(Vector3 center, Vector3 size)
     {
-        if (GuiPaint.pen != null || Form.On) { Vector3 e = s / 2f; Vector3 q(int x, int y) => c + new Vector3(e.x * x, e.y * y, 0); DrawPolyLine(q(-1, -1), q(1, -1), q(1, 1), q(-1, 1), q(-1, -1)); return; }
-        Gizmos.DrawWireCube(c, s);
+        if (GuiPaint.pen != null || Form.On) { Vector3 e = size / 2f; Vector3 q(int x, int y) => center + new Vector3(e.x * x, e.y * y, 0); DrawPolyLine(q(-1, -1), q(1, -1), q(1, 1), q(-1, 1), q(-1, -1)); return; }
+        Gizmos.DrawWireCube(center, size);
     }
 
-    public static void DrawWireDisc(Vector3 c, Vector3 n, float r)
+    public static void DrawWireDisc(Vector3 center, Vector3 normal, float radius)
     {
-        if (GuiPaint.pen != null || Form.On) { DrawWireArc(c, n, Vector3.Cross(n, (MathF.Abs(n.y) < 0.9f) ? Vector3.up : Vector3.right), 360f, r); return; }
-        Gizmos.DrawCircle(c, n, r);
+        if (GuiPaint.pen != null || Form.On) { DrawWireArc(center, normal, Vector3.Cross(normal, (MathF.Abs(normal.y) < 0.9f) ? Vector3.up : Vector3.right), 360f, radius); return; }
+        Gizmos.DrawCircle(center, normal, radius);
     }
 
-    public static void DrawWireArc(Vector3 c, Vector3 n, Vector3 from, float deg, float r)
+    public static void DrawWireArc(Vector3 center, Vector3 normal, Vector3 from, float angle, float radius)
     {
-        Vector3 a = c + from.normalized * r;
-        int num = Math.Max(4, (int)(MathF.Abs(deg) / 6f));
+        Vector3 a = center + from.normalized * radius;
+        int num = Math.Max(4, (int)(MathF.Abs(angle) / 6f));
         for (int i = 1; i <= num; i++)
         {
-            Vector3 vector = c + Quaternion.AngleAxis(deg * (float)i / (float)num, n) * from.normalized * r;
+            Vector3 vector = center + Quaternion.AngleAxis(angle * (float)i / (float)num, normal) * from.normalized * radius;
             Line_(a, vector);
             a = vector;
         }
@@ -437,68 +437,68 @@ public static partial class Handles
         fanAt = 0;
     }
 
-    public static void DrawSolidArc(Vector3 c, Vector3 n, Vector3 from, float deg, float r)
+    public static void DrawSolidArc(Vector3 center, Vector3 normal, Vector3 from, float angle, float radius)
     {
-        Fan(c, (from i in Enumerable.Range(0, 33)
-            select c + Quaternion.AngleAxis(deg * (float)i / 32f, n) * @from.normalized * r).ToArray());
+        Fan(center, (from i in Enumerable.Range(0, 33)
+            select center + Quaternion.AngleAxis(angle * (float)i / 32f, normal) * @from.normalized * radius).ToArray());
     }
 
-    public static void DrawSolidDisc(Vector3 c, Vector3 n, float r)
+    public static void DrawSolidDisc(Vector3 center, Vector3 normal, float radius)
     {
-        DrawSolidArc(c, n, Vector3.Cross(n, (MathF.Abs(n.y) < 0.9f) ? Vector3.up : Vector3.right), 360f, r);
+        DrawSolidArc(center, normal, Vector3.Cross(normal, (MathF.Abs(normal.y) < 0.9f) ? Vector3.up : Vector3.right), 360f, radius);
     }
 
-    public static void DrawAAConvexPolygon(params Vector3[] p)
+    public static void DrawAAConvexPolygon(params Vector3[] points)
     {
-        Fan(p[0], p);
+        Fan(points[0], points);
     }
 
-    public static void DrawSolidRectangleWithOutline(Vector3[] v, Color face, Color line)
+    public static void DrawSolidRectangleWithOutline(Vector3[] verts, Color faceColor, Color outlineColor)
     {
         Color color = Gizmos.color;
-        Gizmos.color = face;
-        Fan(v[0], v);
-        Gizmos.color = line;
+        Gizmos.color = faceColor;
+        Fan(verts[0], verts);
+        Gizmos.color = outlineColor;
         for (int i = 0; i < 4; i++)
         {
-            Line_(v[i], v[(i + 1) % 4]);
+            Line_(verts[i], verts[(i + 1) % 4]);
         }
         Gizmos.color = color;
     }
 
-    public static void DrawBezier(Vector3 a, Vector3 b, Vector3 ta, Vector3 tb, Color c, Texture2D t, float w)
+    public static void DrawBezier(Vector3 startPosition, Vector3 endPosition, Vector3 startTangent, Vector3 endTangent, Color c, Texture2D texture, float width)
     {
         Color color = Gizmos.color;
         Gizmos.color = c;
         if (Out) { Gizmos.color = color; return; }
-        if (GuiPaint.pen != null) { GuiPaint.Lines(Enumerable.Range(0, 33).Select(i => { float k = i / 32f, u = 1f - k; return a * (u * u * u) + ta * (3f * u * u * k) + tb * (3f * u * k * k) + b * (k * k * k); }).ToArray(), c, w, false); Gizmos.color = color; return; }
-        Vector3 a2 = a;
+        if (GuiPaint.pen != null) { GuiPaint.Lines(Enumerable.Range(0, 33).Select(i => { float k = i / 32f, u = 1f - k; return startPosition * (u * u * u) + startTangent * (3f * u * u * k) + endTangent * (3f * u * k * k) + endPosition * (k * k * k); }).ToArray(), c, width, false); Gizmos.color = color; return; }
+        Vector3 a2 = startPosition;
         for (int i = 1; i <= 24; i++)
         {
             float num = (float)i / 24f;
             float num2 = 1f - num;
-            Vector3 vector = a * (num2 * num2 * num2) + ta * (3f * num2 * num2 * num) + tb * (3f * num2 * num * num) + b * (num * num * num);
+            Vector3 vector = startPosition * (num2 * num2 * num2) + startTangent * (3f * num2 * num2 * num) + endTangent * (3f * num2 * num * num) + endPosition * (num * num * num);
             Line_(a2, vector);
             a2 = vector;
         }
         Gizmos.color = color;
     }
 
-    public static void Label(Vector3 p, string t)
+    public static void Label(Vector3 position, string text)
     {
         if (Out) return;
-        if (GuiPaint.pen != null) { GUI.Label(new Rect(p.x, p.y, 400, 20), t); return; }
-        labels.Add((matrix.MultiplyPoint3x4(p), t, color));
+        if (GuiPaint.pen != null) { GUI.Label(new Rect(position.x, position.y, 400, 20), text); return; }
+        labels.Add((matrix.MultiplyPoint3x4(position), text, color));
     }
 
-    public static void Label(Vector3 p, string t, GUIStyle s)
+    public static void Label(Vector3 position, string text, GUIStyle style)
     {
-        Label(p, t);
+        Label(position, text);
     }
 
-    public static void Label(Vector3 p, GUIContent t)
+    public static void Label(Vector3 position, GUIContent content)
     {
-        Label(p, t.text);
+        Label(position, content.text);
     }
 
     /// Set while only what lies flat over the scene is drawn, between BeginGUI and EndGUI.
@@ -609,31 +609,31 @@ public static partial class Handles
         Gizmos.color = color;
     }
 
-    public static Vector3 PositionHandle(Vector3 p, Quaternion r)
+    public static Vector3 PositionHandle(Vector3 position, Quaternion rotation)
     {
-        float handleSize = HandleUtility.GetHandleSize(p);
-        Vector3 vector = p;
+        float handleSize = HandleUtility.GetHandleSize(position);
+        Vector3 vector = position;
         (Vector3, Color)[] array = new (Vector3, Color)[3]
         {
-            (r * Vector3.right, xAxisColor),
-            (r * Vector3.up, yAxisColor),
-            (r * Vector3.forward, zAxisColor)
+            (rotation * Vector3.right, xAxisColor),
+            (rotation * Vector3.up, yAxisColor),
+            (rotation * Vector3.forward, zAxisColor)
         };
         for (int i = 0; i < array.Length; i++)
         {
             var (vector2, c) = array[i];
             Tip(vector, vector2, handleSize, c);
             Vector3 vector3 = G(vector + vector2 * handleSize, handleSize * 0.15f, vector2);
-            p += vector3 - (vector + vector2 * handleSize);
+            position += vector3 - (vector + vector2 * handleSize);
         }
-        DotHandleCap(0, vector, r, handleSize * 0.05f, EventType.Repaint);
-        p += G(vector, handleSize * 0.1f) - vector;
-        return p;
+        DotHandleCap(0, vector, rotation, handleSize * 0.05f, EventType.Repaint);
+        position += G(vector, handleSize * 0.1f) - vector;
+        return position;
     }
 
-    public static Vector3 DoPositionHandle(Vector3 p, Quaternion r)
+    public static Vector3 DoPositionHandle(Vector3 position, Quaternion rotation)
     {
-        return PositionHandle(p, r);
+        return PositionHandle(position, rotation);
     }
 
     public static Vector3 FreeMoveHandle(Vector3 p, float size, Vector3 snap, CapFunction cap)
@@ -656,33 +656,33 @@ public static partial class Handles
         return MathF.Round(v / s) * s;
     }
 
-    public static Vector3 FreeMoveHandle(Vector3 p, Quaternion r, float size, Vector3 snap, CapFunction cap)
+    public static Vector3 FreeMoveHandle(Vector3 position, Quaternion rotation, float size, Vector3 snap, CapFunction capFunction)
     {
-        return FreeMoveHandle(p, size, snap, cap);
+        return FreeMoveHandle(position, size, snap, capFunction);
     }
 
-    public static Vector3 Slider(Vector3 p, Vector3 d)
+    public static Vector3 Slider(Vector3 position, Vector3 direction)
     {
-        float handleSize = HandleUtility.GetHandleSize(p);
-        Tip(p, d.normalized, handleSize, color);
-        return p + G(p + d.normalized * handleSize, handleSize * 0.15f, d.normalized) - (p + d.normalized * handleSize);
+        float handleSize = HandleUtility.GetHandleSize(position);
+        Tip(position, direction.normalized, handleSize, color);
+        return position + G(position + direction.normalized * handleSize, handleSize * 0.15f, direction.normalized) - (position + direction.normalized * handleSize);
     }
 
-    public static Vector3 Slider(Vector3 p, Vector3 d, float size, CapFunction cap, float snap)
+    public static Vector3 Slider(Vector3 position, Vector3 direction, float size, CapFunction capFunction, float snap)
     {
-        cap?.Invoke(0, p, Quaternion.LookRotation(d), size, EventType.Repaint);
-        return G(p, size, d.normalized);
+        capFunction?.Invoke(0, position, Quaternion.LookRotation(direction), size, EventType.Repaint);
+        return G(position, size, direction.normalized);
     }
 
-    public static Vector3 Slider2D(Vector3 p, Vector3 n, Vector3 a, Vector3 b, float size, CapFunction cap, float snap)
+    public static Vector3 Slider2D(Vector3 handlePos, Vector3 handleDir, Vector3 slideDir1, Vector3 slideDir2, float handleSize, CapFunction capFunction, float snap)
     {
-        cap?.Invoke(0, p, Quaternion.identity, size, EventType.Repaint);
-        return G(p, size, null, n.normalized);
+        capFunction?.Invoke(0, handlePos, Quaternion.identity, handleSize, EventType.Repaint);
+        return G(handlePos, handleSize, null, handleDir.normalized);
     }
 
-    public static float RadiusHandle(Quaternion r, Vector3 p, float radius)
+    public static float RadiusHandle(Quaternion rotation, Vector3 position, float radius)
     {
-        Gizmos.DrawWireSphere(p, radius);
+        Gizmos.DrawWireSphere(position, radius);
         Vector3[] array = new Vector3[6]
         {
             Vector3.right,
@@ -694,30 +694,30 @@ public static partial class Handles
         };
         foreach (Vector3 vector in array)
         {
-            Vector3 vector2 = r * vector;
-            Vector3 vector3 = p + vector2 * radius;
+            Vector3 vector2 = rotation * vector;
+            Vector3 vector3 = position + vector2 * radius;
             float num = HandleUtility.GetHandleSize(vector3) * 0.05f;
-            DotHandleCap(0, vector3, r, num, EventType.Repaint);
+            DotHandleCap(0, vector3, rotation, num, EventType.Repaint);
             Vector3 vector4 = G(vector3, num, vector2);
             if (vector4 != vector3)
             {
-                radius = Mathf.Max(0f, Vector3.Dot(vector4 - p, vector2));
+                radius = Mathf.Max(0f, Vector3.Dot(vector4 - position, vector2));
             }
         }
         return radius;
     }
 
-    public static float ScaleValueHandle(float v, Vector3 p, Quaternion r, float size, CapFunction cap, float snap)
+    public static float ScaleValueHandle(float value, Vector3 position, Quaternion rotation, float size, CapFunction capFunction, float snap)
     {
-        Vector3 vector = r * Vector3.forward;
-        cap?.Invoke(0, p, r, size, EventType.Repaint);
-        Vector3 vector2 = G(p, size, vector);
-        return v + Vector3.Dot(vector2 - p, vector) / Mathf.Max(0.0001f, HandleUtility.GetHandleSize(p)) * Mathf.Max(1f, MathF.Abs(v));
+        Vector3 vector = rotation * Vector3.forward;
+        capFunction?.Invoke(0, position, rotation, size, EventType.Repaint);
+        Vector3 vector2 = G(position, size, vector);
+        return value + Vector3.Dot(vector2 - position, vector) / Mathf.Max(0.0001f, HandleUtility.GetHandleSize(position)) * Mathf.Max(1f, MathF.Abs(value));
     }
 
-    public static Quaternion RotationHandle(Quaternion r, Vector3 p)
+    public static Quaternion RotationHandle(Quaternion rotation, Vector3 position)
     {
-        float handleSize = HandleUtility.GetHandleSize(p);
+        float handleSize = HandleUtility.GetHandleSize(position);
         (Vector3, Vector3, Color)[] array = new (Vector3, Vector3, Color)[3]
         {
             (Vector3.right, Vector3.up, xAxisColor),
@@ -732,45 +732,45 @@ public static partial class Handles
             Color item3 = tuple.Item3;
             Color color = Gizmos.color;
             Gizmos.color = item3;
-            Gizmos.DrawCircle(p, r * item, handleSize);
-            Vector3 vector = p + r * item2 * handleSize;
-            DotHandleCap(0, vector, r, handleSize * 0.05f, EventType.Repaint);
+            Gizmos.DrawCircle(position, rotation * item, handleSize);
+            Vector3 vector = position + rotation * item2 * handleSize;
+            DotHandleCap(0, vector, rotation, handleSize * 0.05f, EventType.Repaint);
             Gizmos.color = color;
-            Vector3 vector2 = G(vector, handleSize * 0.1f, null, r * item);
-            if (vector2 != vector && (vector2 - p).sqrMagnitude > 1E-08f)
+            Vector3 vector2 = G(vector, handleSize * 0.1f, null, rotation * item);
+            if (vector2 != vector && (vector2 - position).sqrMagnitude > 1E-08f)
             {
-                r = Quaternion.AngleAxis(Vector3.SignedAngle(r * item2, Vector3.ProjectOnPlane(vector2 - p, r * item), r * item), r * item) * r;
+                rotation = Quaternion.AngleAxis(Vector3.SignedAngle(rotation * item2, Vector3.ProjectOnPlane(vector2 - position, rotation * item), rotation * item), rotation * item) * rotation;
             }
         }
-        return r;
+        return rotation;
     }
 
-    public static Quaternion Disc(Quaternion r, Vector3 p, Vector3 axis, float size, bool cut, float snap)
+    public static Quaternion Disc(Quaternion rotation, Vector3 position, Vector3 axis, float size, bool cutoffPlane, float snap)
     {
-        Gizmos.DrawCircle(p, axis, size);
-        Vector3 v = r * Vector3.Cross(axis, (MathF.Abs(axis.y) < 0.9f) ? Vector3.up : Vector3.right).normalized;
-        Vector3 vector = p + Vector3.ProjectOnPlane(v, axis).normalized * size;
-        DotHandleCap(0, vector, r, size * 0.05f, EventType.Repaint);
+        Gizmos.DrawCircle(position, axis, size);
+        Vector3 v = rotation * Vector3.Cross(axis, (MathF.Abs(axis.y) < 0.9f) ? Vector3.up : Vector3.right).normalized;
+        Vector3 vector = position + Vector3.ProjectOnPlane(v, axis).normalized * size;
+        DotHandleCap(0, vector, rotation, size * 0.05f, EventType.Repaint);
         Vector3 vector2 = G(vector, size * 0.1f, null, axis);
         if (!(vector2 == vector))
         {
-            return Quaternion.AngleAxis(Vector3.SignedAngle(vector - p, Vector3.ProjectOnPlane(vector2 - p, axis), axis), axis) * r;
+            return Quaternion.AngleAxis(Vector3.SignedAngle(vector - position, Vector3.ProjectOnPlane(vector2 - position, axis), axis), axis) * rotation;
         }
-        return r;
+        return rotation;
     }
 
-    public static Vector3 ScaleHandle(Vector3 v, Vector3 p, Quaternion r, float size)
+    public static Vector3 ScaleHandle(Vector3 scale, Vector3 position, Quaternion rotation, float size)
     {
         for (int i = 0; i < 3; i++)
         {
-            Vector3 vector = r * i switch
+            Vector3 vector = rotation * i switch
             {
                 1 => Vector3.up, 
                 0 => Vector3.right, 
                 _ => Vector3.forward, 
             };
-            Vector3 vector2 = p + vector * size;
-            Tip(p, vector, size, i switch
+            Vector3 vector2 = position + vector * size;
+            Tip(position, vector, size, i switch
             {
                 1 => yAxisColor, 
                 0 => xAxisColor, 
@@ -779,22 +779,22 @@ public static partial class Handles
             Vector3 vector3 = G(vector2, size * 0.15f, vector);
             if (vector3 != vector2)
             {
-                v[i] *= Mathf.Max(0.01f, 1f + Vector3.Dot(vector3 - vector2, vector) / size);
+                scale[i] *= Mathf.Max(0.01f, 1f + Vector3.Dot(vector3 - vector2, vector) / size);
             }
         }
-        return v;
+        return scale;
     }
 
-    public static bool Button(Vector3 p, Quaternion r, float size, float pick, CapFunction cap)
+    public static bool Button(Vector3 position, Quaternion direction, float size, float pickSize, CapFunction capFunction)
     {
-        cap?.Invoke(0, p, r, size, EventType.Repaint);
+        capFunction?.Invoke(0, position, direction, size, EventType.Repaint);
         int num = next++;
         if (flatOnly) return false;
         grips.Add(new Grip
         {
             id = num,
-            at = W(p),
-            size = pick,
+            at = W(position),
+            size = pickSize,
             button = true
         });
         if (pressed != num)
@@ -806,52 +806,52 @@ public static partial class Handles
         return true;
     }
 
-    public static void DotHandleCap(int id, Vector3 p, Quaternion r, float s, EventType e)
+    public static void DotHandleCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
     {
         bool onTop = Gizmos.onTop;
         Gizmos.onTop = true;
-        Gizmos.DrawWireCube(p, Vector3.one * s * 2f);
+        Gizmos.DrawWireCube(position, Vector3.one * size * 2f);
         Gizmos.onTop = onTop;
     }
 
-    public static void CubeHandleCap(int id, Vector3 p, Quaternion r, float s, EventType e)
+    public static void CubeHandleCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
     {
-        Gizmos.DrawMesh(Mesh.Builtin(PrimitiveType.Cube), p, r, Vector3.one * s);
+        Gizmos.DrawMesh(Mesh.Builtin(PrimitiveType.Cube), position, rotation, Vector3.one * size);
     }
 
-    public static void SphereHandleCap(int id, Vector3 p, Quaternion r, float s, EventType e)
+    public static void SphereHandleCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
     {
-        Gizmos.DrawSphere(p, s * 0.5f);
+        Gizmos.DrawSphere(position, size * 0.5f);
     }
 
-    public static void CylinderHandleCap(int id, Vector3 p, Quaternion r, float s, EventType e)
+    public static void CylinderHandleCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
     {
-        Gizmos.DrawMesh(Mesh.Builtin(PrimitiveType.Cylinder), p, r * Quaternion.Euler(90f, 0f, 0f), new Vector3(s, s * 0.5f, s));
+        Gizmos.DrawMesh(Mesh.Builtin(PrimitiveType.Cylinder), position, rotation * Quaternion.Euler(90f, 0f, 0f), new Vector3(size, size * 0.5f, size));
     }
 
-    public static void CircleHandleCap(int id, Vector3 p, Quaternion r, float s, EventType e)
+    public static void CircleHandleCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
     {
-        Gizmos.DrawCircle(p, r * Vector3.forward, s);
+        Gizmos.DrawCircle(position, rotation * Vector3.forward, size);
     }
 
-    public static void RectangleHandleCap(int id, Vector3 p, Quaternion r, float s, EventType e)
+    public static void RectangleHandleCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
     {
-        Vector3 vector = r * Vector3.right * s;
-        Vector3 vector2 = r * Vector3.up * s;
-        Gizmos.DrawLine(p - vector - vector2, p + vector - vector2);
-        Gizmos.DrawLine(p + vector - vector2, p + vector + vector2);
-        Gizmos.DrawLine(p + vector + vector2, p - vector + vector2);
-        Gizmos.DrawLine(p - vector + vector2, p - vector - vector2);
+        Vector3 vector = rotation * Vector3.right * size;
+        Vector3 vector2 = rotation * Vector3.up * size;
+        Gizmos.DrawLine(position - vector - vector2, position + vector - vector2);
+        Gizmos.DrawLine(position + vector - vector2, position + vector + vector2);
+        Gizmos.DrawLine(position + vector + vector2, position - vector + vector2);
+        Gizmos.DrawLine(position - vector + vector2, position - vector - vector2);
     }
 
-    public static void ConeHandleCap(int id, Vector3 p, Quaternion r, float s, EventType e)
+    public static void ConeHandleCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
     {
-        Tip(p - r * Vector3.forward * s * 0.5f, r * Vector3.forward, s, color);
+        Tip(position - rotation * Vector3.forward * size * 0.5f, rotation * Vector3.forward, size, color);
     }
 
-    public static void ArrowHandleCap(int id, Vector3 p, Quaternion r, float s, EventType e)
+    public static void ArrowHandleCap(int controlID, Vector3 position, Quaternion rotation, float size, EventType eventType)
     {
-        Tip(p, r * Vector3.forward, s, color);
+        Tip(position, rotation * Vector3.forward, size, color);
     }
 }
 
@@ -859,54 +859,54 @@ public static partial class SessionState
 {
     private static readonly Dictionary<string, object> d = new Dictionary<string, object>();
 
-    public static bool GetBool(string k, bool v)
+    public static bool GetBool(string key, bool defaultValue)
     {
-        if (!d.TryGetValue(k, out var value))
+        if (!d.TryGetValue(key, out var value))
         {
-            return v;
+            return defaultValue;
         }
         return (bool)value;
     }
 
-    public static void SetBool(string k, bool v)
+    public static void SetBool(string key, bool value)
     {
-        d[k] = v;
+        d[key] = value;
     }
 
-    public static int GetInt(string k, int v)
+    public static int GetInt(string key, int defaultValue)
     {
-        if (!d.TryGetValue(k, out var value))
+        if (!d.TryGetValue(key, out var value))
         {
-            return v;
+            return defaultValue;
         }
         return (int)value;
     }
 
-    public static void SetInt(string k, int v)
+    public static void SetInt(string key, int value)
     {
-        d[k] = v;
+        d[key] = value;
     }
 
-    public static string GetString(string k, string v)
+    public static string GetString(string key, string defaultValue)
     {
-        if (!d.TryGetValue(k, out var value))
+        if (!d.TryGetValue(key, out var value))
         {
-            return v;
+            return defaultValue;
         }
         return (string)value;
     }
 
-    public static void SetString(string k, string v)
+    public static void SetString(string key, string value)
     {
-        d[k] = v;
+        d[key] = value;
     }
 }
 
-public sealed class MenuCommand(Object c, int userData = 0)
+public sealed class MenuCommand(Object inContext, int inUserData = 0)
 {
-    public Object context = c;
+    public Object context = inContext;
 
-    public int userData = userData;
+    public int userData = inUserData;
 }
 
 public partial class Editor : ScriptableObject
@@ -919,25 +919,25 @@ public partial class Editor : ScriptableObject
 
     public SerializedObject serializedObject => so ?? (so = new SerializedObject(targets));
 
-    public static Editor CreateEditor(Star3D.Object o, Type t = null)
+    public static Editor CreateEditor(Star3D.Object targetObject, Type editorType = null)
     {
-        if ((object)t == null)
+        if ((object)editorType == null)
         {
-            t = Of(o.GetType()) ?? typeof(Editor);
+            editorType = Of(targetObject.GetType()) ?? typeof(Editor);
         }
-        Editor editor = (Editor)ScriptableObject.CreateInstance(t);
-        editor.target = o;
-        editor.targets = new Star3D.Object[1] { o };
+        Editor editor = (Editor)ScriptableObject.CreateInstance(editorType);
+        editor.target = targetObject;
+        editor.targets = new Star3D.Object[1] { targetObject };
         Call(editor, "OnEnable");
         return editor;
     }
 
-    public static Editor CreateEditor(Star3D.Object[] o, Type t = null)
+    public static Editor CreateEditor(Star3D.Object[] targetObjects, Type editorType = null)
     {
-        t ??= Of(o[0].GetType()) ?? typeof(Editor);
-        Editor editor = (Editor)ScriptableObject.CreateInstance(t);
-        editor.target = o[0];
-        editor.targets = o;
+        editorType ??= Of(targetObjects[0].GetType()) ?? typeof(Editor);
+        Editor editor = (Editor)ScriptableObject.CreateInstance(editorType);
+        editor.target = targetObjects[0];
+        editor.targets = targetObjects;
         Call(editor, "OnEnable");
         return editor;
     }
@@ -1043,12 +1043,12 @@ public partial class Editor : ScriptableObject
 
 public static partial class PrefabUtility
 {
-    public static Object InstantiatePrefab(Object p, Transform parent = null)
+    public static Object InstantiatePrefab(Object assetComponentOrGameObject, Transform parent = null)
     {
         object obj;
-        if (!(p is PrefabAsset prefab))
+        if (!(assetComponentOrGameObject is PrefabAsset prefab))
         {
-            if (p is GameObject o)
+            if (assetComponentOrGameObject is GameObject o)
             {
                 string assetPath = AssetDatabase.GetAssetPath(o);
                 if (assetPath != null && assetPath.Length > 0)
@@ -1066,33 +1066,33 @@ public static partial class PrefabUtility
         goto IL_0043;
         IL_0043:
         PrefabAsset prefab2 = (PrefabAsset)obj;
-        GameObject gameObject = ((prefab2 != null) ? Object.Instantiate(prefab2.Root, parent) : Object.Instantiate((GameObject)p, parent));
-        gameObject.name = p.name;
+        GameObject gameObject = ((prefab2 != null) ? Object.Instantiate(prefab2.Root, parent) : Object.Instantiate((GameObject)assetComponentOrGameObject, parent));
+        gameObject.name = assetComponentOrGameObject.name;
         return gameObject;
     }
 
-    public static Object InstantiatePrefab(Object p, Scene s)
+    public static Object InstantiatePrefab(Object assetComponentOrGameObject, Scene destinationScene)
     {
-        return InstantiatePrefab(p);
+        return InstantiatePrefab(assetComponentOrGameObject);
     }
 
-    public static GameObject SaveAsPrefabAsset(GameObject g, string path)
+    public static GameObject SaveAsPrefabAsset(GameObject instanceRoot, string assetPath)
     {
-        EditorHost.prefab?.Invoke(g, path);
+        EditorHost.prefab?.Invoke(instanceRoot, assetPath);
         EditorHost.refresh?.Invoke();
-        return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        return AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
     }
 
-    public static GameObject SaveAsPrefabAssetAndConnect(GameObject g, string path, InteractionMode m)
+    public static GameObject SaveAsPrefabAssetAndConnect(GameObject instanceRoot, string assetPath, InteractionMode action)
     {
-        var saved = SaveAsPrefabAsset(g, path);
-        EditorHost.connect?.Invoke(g, path);
+        var saved = SaveAsPrefabAsset(instanceRoot, assetPath);
+        EditorHost.connect?.Invoke(instanceRoot, assetPath);
         return saved;
     }
 
-    public static string GetPrefabAssetPathOfNearestInstanceRoot(Object o)
+    public static string GetPrefabAssetPathOfNearestInstanceRoot(Object instanceComponentOrGameObject)
     {
-        return AssetDatabase.GetAssetPath(o);
+        return AssetDatabase.GetAssetPath(instanceComponentOrGameObject);
     }
 
     static GameObject G(Object o) => o as GameObject ?? (o as Component)?.gameObject;
@@ -1100,52 +1100,52 @@ public static partial class PrefabUtility
     static PrefabAsset File_(GameObject g) => g?.prefabGuid is { } id ? Assets.Get(id) as PrefabAsset : g?.transform.root.gameObject.assetGuid is { } a ? Assets.Get(a.Split('#')[0]) as PrefabAsset : null;
 
     /// The object at the top of the instance that this object belongs to.
-    public static GameObject GetNearestPrefabInstanceRoot(Object o) => Up(G(o));
-    public static GameObject GetOutermostPrefabInstanceRoot(Object o) { GameObject best = null; for (var t = G(o)?.transform; t != null; t = t.parent) if (t.gameObject.prefabGuid != null) best = t.gameObject; return best; }
-    public static bool IsAnyPrefabInstanceRoot(GameObject g) => g != null && g.prefabGuid != null;
-    public static bool IsOutermostPrefabInstanceRoot(GameObject g) => g != null && GetOutermostPrefabInstanceRoot(g) == g;
-    public static bool IsPartOfPrefabAsset(Object o) => G(o)?.transform.root.gameObject.assetGuid != null;
-    public static bool IsPartOfModelPrefab(Object o) => File_(Up(G(o)) ?? G(o)) is ModelAsset;
-    public static bool IsPartOfRegularPrefab(Object o) => File_(Up(G(o)) ?? G(o)) is { } p and not ModelAsset;
-    public static bool IsPartOfVariantPrefab(Object o) => GetPrefabAssetType(o) == PrefabAssetType.Variant;
-    public static bool IsAddedGameObjectOverride(GameObject g) => g != null && Up(g) != null && g.prefabId == 0;
-    public static bool IsAddedComponentOverride(Object o) => o is Component c && Up(c.gameObject) != null && c.prefabId == 0;
-    public static PrefabAssetType GetPrefabAssetType(Object o)
+    public static GameObject GetNearestPrefabInstanceRoot(Object componentOrGameObject) => Up(G(componentOrGameObject));
+    public static GameObject GetOutermostPrefabInstanceRoot(Object componentOrGameObject) { GameObject best = null; for (var t = G(componentOrGameObject)?.transform; t != null; t = t.parent) if (t.gameObject.prefabGuid != null) best = t.gameObject; return best; }
+    public static bool IsAnyPrefabInstanceRoot(GameObject gameObject) => gameObject != null && gameObject.prefabGuid != null;
+    public static bool IsOutermostPrefabInstanceRoot(GameObject gameObject) => gameObject != null && GetOutermostPrefabInstanceRoot(gameObject) == gameObject;
+    public static bool IsPartOfPrefabAsset(Object componentOrGameObject) => G(componentOrGameObject)?.transform.root.gameObject.assetGuid != null;
+    public static bool IsPartOfModelPrefab(Object componentOrGameObject) => File_(Up(G(componentOrGameObject)) ?? G(componentOrGameObject)) is ModelAsset;
+    public static bool IsPartOfRegularPrefab(Object componentOrGameObject) => File_(Up(G(componentOrGameObject)) ?? G(componentOrGameObject)) is { } p and not ModelAsset;
+    public static bool IsPartOfVariantPrefab(Object componentOrGameObject) => GetPrefabAssetType(componentOrGameObject) == PrefabAssetType.Variant;
+    public static bool IsAddedGameObjectOverride(GameObject gameObject) => gameObject != null && Up(gameObject) != null && gameObject.prefabId == 0;
+    public static bool IsAddedComponentOverride(Object component) => component is Component c && Up(c.gameObject) != null && c.prefabId == 0;
+    public static PrefabAssetType GetPrefabAssetType(Object componentOrGameObject)
     {
-        var own = G(o); if (own?.transform.root.gameObject is { assetGuid: { } id } && (own.transform.parent == null || Up(own) == null)) return Kind(Assets.Get(id.Split('#')[0]) as PrefabAsset);
+        var own = G(componentOrGameObject); if (own?.transform.root.gameObject is { assetGuid: { } id } && (own.transform.parent == null || Up(own) == null)) return Kind(Assets.Get(id.Split('#')[0]) as PrefabAsset);
         static PrefabAssetType Kind(PrefabAsset f) => f switch { null => PrefabAssetType.MissingAsset, ModelAsset => PrefabAssetType.Model, { } p => p.json is { } j && System.Text.Json.Nodes.JsonNode.Parse(j)?["objects"]?[0]?["prefab"] != null ? PrefabAssetType.Variant : PrefabAssetType.Regular };
         var g = Up(own) ?? own; if (g == null || g.prefabGuid == null && g.transform.root.gameObject.assetGuid == null) return PrefabAssetType.NotAPrefab;
         return Kind(File_(g));
     }
-    public static PrefabInstanceStatus GetPrefabInstanceStatus(Object o) => Up(G(o)) is not { } g ? PrefabInstanceStatus.NotAPrefab : File_(g) == null ? PrefabInstanceStatus.MissingAsset : PrefabInstanceStatus.Connected;
+    public static PrefabInstanceStatus GetPrefabInstanceStatus(Object componentOrGameObject) => Up(G(componentOrGameObject)) is not { } g ? PrefabInstanceStatus.NotAPrefab : File_(g) == null ? PrefabInstanceStatus.MissingAsset : PrefabInstanceStatus.Connected;
 
     /// The same object inside the prefab's file.
-    public static T GetCorrespondingObjectFromSource<T>(T o) where T : Object
+    public static T GetCorrespondingObjectFromSource<T>(T componentOrGameObject) where T : Object
     {
-        var root = Up(G(o)); if (root == null || File_(root)?.Root is not { } top) return null; long id = o switch { GameObject g => g.prefabId, Component c => c.prefabId, _ => 0 };
-        foreach (var t in top.GetComponentsInChildren<Transform>(true)) { if (o is GameObject && t.gameObject.fileId == id) return t.gameObject as T; if (o is Component) foreach (var c in t.GetComponents<Component>()) if (c.fileId == id) return c as T; } return null;
+        var root = Up(G(componentOrGameObject)); if (root == null || File_(root)?.Root is not { } top) return null; long id = componentOrGameObject switch { GameObject g => g.prefabId, Component c => c.prefabId, _ => 0 };
+        foreach (var t in top.GetComponentsInChildren<Transform>(true)) { if (componentOrGameObject is GameObject && t.gameObject.fileId == id) return t.gameObject as T; if (componentOrGameObject is Component) foreach (var c in t.GetComponents<Component>()) if (c.fileId == id) return c as T; } return null;
     }
-    public static T GetCorrespondingObjectFromOriginalSource<T>(T o) where T : Object => GetCorrespondingObjectFromSource(o);
-    public static void ApplyPrefabInstance(GameObject g, InteractionMode m) { if (GetOutermostPrefabInstanceRoot(g) is { } r) EditorHost.applyPrefab?.Invoke(r); }
-    public static void RevertPrefabInstance(GameObject g, InteractionMode m) { if (GetOutermostPrefabInstanceRoot(g) is { } r) EditorHost.revertPrefab?.Invoke(r); }
-    public static void UnpackPrefabInstance(GameObject g, PrefabUnpackMode u, InteractionMode m) => EditorHost.unpackPrefab?.Invoke(g);
+    public static T GetCorrespondingObjectFromOriginalSource<T>(T componentOrGameObject) where T : Object => GetCorrespondingObjectFromSource(componentOrGameObject);
+    public static void ApplyPrefabInstance(GameObject instanceRoot, InteractionMode action) { if (GetOutermostPrefabInstanceRoot(instanceRoot) is { } r) EditorHost.applyPrefab?.Invoke(r); }
+    public static void RevertPrefabInstance(GameObject instanceRoot, InteractionMode action) { if (GetOutermostPrefabInstanceRoot(instanceRoot) is { } r) EditorHost.revertPrefab?.Invoke(r); }
+    public static void UnpackPrefabInstance(GameObject instanceRoot, PrefabUnpackMode unpackMode, InteractionMode action) => EditorHost.unpackPrefab?.Invoke(instanceRoot);
 
     /// A copy of a prefab's objects to change outside any scene that is shown. Save it with SaveAsPrefabAsset and then unload it.
-    public static GameObject LoadPrefabContents(string path) { var p = AssetDatabase.LoadAssetAtPath<PrefabAsset>(path) ?? throw new ArgumentException("There is no prefab at " + path); var s = new Scene(); SceneFile.Fill(s, System.Text.Json.Nodes.JsonNode.Parse(p.json).AsObject(), p); return s.GetRootGameObjects()[0]; }
-    public static void UnloadPrefabContents(GameObject g) { if (g != null) Object.DestroyImmediate(g); }
-    public static GameObject SavePrefabAsset(GameObject g) { var p = AssetDatabase.GetAssetPath(g); return p == "" ? throw new ArgumentException("This object is not the top of a prefab's file") : SaveAsPrefabAsset(g, p); }
+    public static GameObject LoadPrefabContents(string assetPath) { var p = AssetDatabase.LoadAssetAtPath<PrefabAsset>(assetPath) ?? throw new ArgumentException("There is no prefab at " + assetPath); var s = new Scene(); SceneFile.Fill(s, System.Text.Json.Nodes.JsonNode.Parse(p.json).AsObject(), p); return s.GetRootGameObjects()[0]; }
+    public static void UnloadPrefabContents(GameObject contentsRoot) { if (contentsRoot != null) Object.DestroyImmediate(contentsRoot); }
+    public static GameObject SavePrefabAsset(GameObject asset) { var p = AssetDatabase.GetAssetPath(asset); return p == "" ? throw new ArgumentException("This object is not the top of a prefab's file") : SaveAsPrefabAsset(asset, p); }
 
-    public static bool IsPartOfAnyPrefab(Object o)
+    public static bool IsPartOfAnyPrefab(Object componentOrGameObject)
     {
-        return AssetDatabase.GetAssetPath(o) != "";
+        return AssetDatabase.GetAssetPath(componentOrGameObject) != "";
     }
 
-    public static bool IsPartOfPrefabInstance(Object o)
+    public static bool IsPartOfPrefabInstance(Object componentOrGameObject)
     {
-        return IsPartOfAnyPrefab(o);
+        return IsPartOfAnyPrefab(componentOrGameObject);
     }
 
-    public static void RecordPrefabInstancePropertyModifications(Object o)
+    public static void RecordPrefabInstancePropertyModifications(Object targetObject)
     {
     }
 }
@@ -1157,42 +1157,42 @@ public sealed class InitializeOnLoadMethodAttribute : Attribute
 
 public static partial class ObjectNames
 {
-    public static string NicifyVariableName(string n)
+    public static string NicifyVariableName(string name)
     {
-        n = n.TrimStart('_');
-        if (n.StartsWith("m_"))
+        name = name.TrimStart('_');
+        if (name.StartsWith("m_"))
         {
-            n = n.Substring(2);
+            name = name.Substring(2);
         }
-        else if (n.Length > 1 && n[0] == 'k' && char.IsUpper(n[1]))
+        else if (name.Length > 1 && name[0] == 'k' && char.IsUpper(name[1]))
         {
-            n = n.Substring(1);
+            name = name.Substring(1);
         }
         StringBuilder stringBuilder = new StringBuilder();
-        for (int i = 0; i < n.Length; i++)
+        for (int i = 0; i < name.Length; i++)
         {
             if (i == 0)
             {
-                stringBuilder.Append(char.ToUpper(n[0]));
+                stringBuilder.Append(char.ToUpper(name[0]));
                 continue;
             }
-            if (char.IsUpper(n[i]) && (!char.IsUpper(n[i - 1]) || (i + 1 < n.Length && char.IsLower(n[i + 1]))))
+            if (char.IsUpper(name[i]) && (!char.IsUpper(name[i - 1]) || (i + 1 < name.Length && char.IsLower(name[i + 1]))))
             {
                 stringBuilder.Append(' ');
             }
-            stringBuilder.Append(n[i]);
+            stringBuilder.Append(name[i]);
         }
         return stringBuilder.ToString();
     }
 
-    public static string GetUniqueName(string[] have, string name)
+    public static string GetUniqueName(string[] existingNames, string name)
     {
-        if (!have.Contains(name))
+        if (!existingNames.Contains(name))
         {
             return name;
         }
         int num = 1;
-        while (have.Contains($"{name} ({num})"))
+        while (existingNames.Contains($"{name} ({num})"))
         {
             num++;
         }
@@ -1846,40 +1846,40 @@ public partial class SerializedProperty : IDisposable
         so.dirty = true;
     }
 
-    public SerializedProperty GetArrayElementAtIndex(int i)
+    public SerializedProperty GetArrayElementAtIndex(int index)
     {
-        return new SerializedProperty(so, "Element " + i, propertyPath + ".Array.data[" + i + "]", Item, () => ((IList)get())[i], (object v) =>
+        return new SerializedProperty(so, "Element " + index, propertyPath + ".Array.data[" + index + "]", Item, () => ((IList)get())[index], (object v) =>
         {
             IList list = (IList)get();
-            list[i] = v;
+            list[index] = v;
             set(list);
         });
     }
 
-    public void InsertArrayElementAtIndex(int i)
+    public void InsertArrayElementAtIndex(int index)
     {
         List<object> list = Items();
-        list.Insert(Math.Clamp(i, 0, list.Count), (list.Count > 0) ? Twin(list[Math.Clamp(i, 0, list.Count - 1)]) : New());
+        list.Insert(Math.Clamp(index, 0, list.Count), (list.Count > 0) ? Twin(list[Math.Clamp(index, 0, list.Count - 1)]) : New());
         Put(list);
     }
 
-    public void DeleteArrayElementAtIndex(int i)
+    public void DeleteArrayElementAtIndex(int index)
     {
         List<object> list = Items();
-        list.RemoveAt(i);
+        list.RemoveAt(index);
         Put(list);
     }
 
-    public bool MoveArrayElement(int a, int b)
+    public bool MoveArrayElement(int srcIndex, int dstIndex)
     {
         List<object> list = Items();
-        if (a < 0 || b < 0 || a >= list.Count || b >= list.Count)
+        if (srcIndex < 0 || dstIndex < 0 || srcIndex >= list.Count || dstIndex >= list.Count)
         {
             return false;
         }
-        object item = list[a];
-        list.RemoveAt(a);
-        list.Insert(b, item);
+        object item = list[srcIndex];
+        list.RemoveAt(srcIndex);
+        list.Insert(dstIndex, item);
         Put(list);
         return true;
     }
@@ -1895,10 +1895,10 @@ public partial class SerializedProperty : IDisposable
         if (Row() is not { } r) return false; r.list.DeleteArrayElementAtIndex(r.i); return true;
     }
 
-    public SerializedProperty FindPropertyRelative(string n)
+    public SerializedProperty FindPropertyRelative(string relativePropertyPath)
     {
         SerializedProperty serializedProperty = this;
-        string[] array = n.Split('.');
+        string[] array = relativePropertyPath.Split('.');
         foreach (string n2 in array)
         {
             serializedProperty = serializedProperty.Kid(n2);
@@ -2097,52 +2097,52 @@ public static partial class AssetDatabase
     private static string[] Files => EditorHost.files?.Invoke() ?? Array.Empty<string>();
 
     /// The pictures and materials that come with the engine, by the names Unity gives them.
-    public static T GetBuiltinExtraResource<T>(string p) where T : Star3D.Object => GetBuiltinExtraResource(typeof(T), p) as T;
-    public static Star3D.Object GetBuiltinExtraResource(Type t, string p)
+    public static T GetBuiltinExtraResource<T>(string path) where T : Star3D.Object => GetBuiltinExtraResource(typeof(T), path) as T;
+    public static Star3D.Object GetBuiltinExtraResource(Type type, string path)
     {
-        var n = System.IO.Path.GetFileNameWithoutExtension(p); if (n == "Sprites-Default") n = "Default-Particle"; if (n is "Default-Diffuse" or "Default-Material" or "Lit") n = "Default-Material";
-        return typeof(Star3D.Sprite).IsAssignableFrom(t) ? Star3D.UI.Skin.Names.Contains(n) ? Star3D.Assets.Get("builtin/UI/" + n) : null : Star3D.Assets.Get("builtin/" + n);
+        var n = System.IO.Path.GetFileNameWithoutExtension(path); if (n == "Sprites-Default") n = "Default-Particle"; if (n is "Default-Diffuse" or "Default-Material" or "Lit") n = "Default-Material";
+        return typeof(Star3D.Sprite).IsAssignableFrom(type) ? Star3D.UI.Skin.Names.Contains(n) ? Star3D.Assets.Get("builtin/UI/" + n) : null : Star3D.Assets.Get("builtin/" + n);
     }
 
-    public static T LoadAssetAtPath<T>(string p) where T : Star3D.Object
+    public static T LoadAssetAtPath<T>(string assetPath) where T : Star3D.Object
     {
-        return LoadAssetAtPath(p, typeof(T)) as T;
+        return LoadAssetAtPath(assetPath, typeof(T)) as T;
     }
 
-    public static Star3D.Object LoadAssetAtPath(string p, Type t)
+    public static Star3D.Object LoadAssetAtPath(string assetPath, Type type)
     {
-        string text = EditorHost.guidOf?.Invoke(p);
+        string text = EditorHost.guidOf?.Invoke(assetPath);
         if (text == null)
         {
             return null;
         }
-        Asset asset = Assets.Get(text, t); if (asset is null) return null;
-        if (t == typeof(GameObject) && asset is PrefabAsset prefab)
+        Asset asset = Assets.Get(text, type); if (asset is null) return null;
+        if (type == typeof(GameObject) && asset is PrefabAsset prefab)
         {
             return prefab.Root;
         }
-        if (t == typeof(Sprite) && asset is Texture2D texture2D)
+        if (type == typeof(Sprite) && asset is Texture2D texture2D)
         {
             return texture2D.sprites.FirstOrDefault();
         }
-        if (!t.IsInstanceOfType(asset))
+        if (!type.IsInstanceOfType(asset))
         {
-            return LoadAllAssetRepresentationsAtPath(p).FirstOrDefault(t.IsInstanceOfType);
+            return LoadAllAssetRepresentationsAtPath(assetPath).FirstOrDefault(type.IsInstanceOfType);
         }
         return asset;
     }
 
-    public static Star3D.Object LoadMainAssetAtPath(string p)
+    public static Star3D.Object LoadMainAssetAtPath(string assetPath)
     {
-        return LoadAssetAtPath(p, typeof(Star3D.Object));
+        return LoadAssetAtPath(assetPath, typeof(Star3D.Object));
     }
 
     /// Everything inside a file apart from the file itself: a model's clips, meshes, materials and avatar, a picture's sprites.
-    public static Star3D.Object[] LoadAllAssetRepresentationsAtPath(string p) => LoadAllAssetsAtPath(p).Skip(1).ToArray();
-    public static Star3D.Object[] LoadAllAssetsAtPath(string p)
+    public static Star3D.Object[] LoadAllAssetRepresentationsAtPath(string assetPath) => LoadAllAssetsAtPath(assetPath).Skip(1).ToArray();
+    public static Star3D.Object[] LoadAllAssetsAtPath(string assetPath)
     {
-        if (EditorHost.guidOf?.Invoke(p) is { } mg && Assets.Get(mg) is ModelAsset model) return [model.Root, .. model.Parts.Values];
-        Star3D.Object obj = LoadMainAssetAtPath(p);
+        if (EditorHost.guidOf?.Invoke(assetPath) is { } mg && Assets.Get(mg) is ModelAsset model) return [model.Root, .. model.Parts.Values];
+        Star3D.Object obj = LoadMainAssetAtPath(assetPath);
         if (obj is ScriptableObject { subs.Count: > 0 } wholeFile) return [wholeFile, .. wholeFile.subs.Where(s => s != null)];
         if (obj is Texture2D { sheet: not null } texture2D)
         {
@@ -2164,20 +2164,20 @@ public static partial class AssetDatabase
 
     /// The file an object of a prefab or model belongs to. An object of a scene has none.
     static string Source(Star3D.Object o) { var g = o as GameObject ?? (o as Component)?.gameObject; return g is null || g == null ? null : g.transform.root.gameObject.assetGuid; }
-    public static string GetAssetPath(Star3D.Object o)
+    public static string GetAssetPath(Star3D.Object assetObject)
     {
         object obj;
-        if (o is Asset { guid: { } guid })
+        if (assetObject is Asset { guid: { } guid })
         {
             obj = EditorHost.pathOf?.Invoke(guid.Split('#')[0]) ?? "";
         }
         else
         {
-            if (o == null)
+            if (assetObject == null)
             {
                 return "";
             }
-            obj = Source(o) is { } own ? EditorHost.pathOf?.Invoke(own.Split('#')[0]) : null;
+            obj = Source(assetObject) is { } own ? EditorHost.pathOf?.Invoke(own.Split('#')[0]) : null;
             if (obj == null)
             {
                 return "";
@@ -2186,19 +2186,19 @@ public static partial class AssetDatabase
         return (string)obj;
     }
 
-    public static string GUIDToAssetPath(string g)
+    public static string GUIDToAssetPath(string guid)
     {
-        return EditorHost.pathOf?.Invoke(g) ?? "";
+        return EditorHost.pathOf?.Invoke(guid) ?? "";
     }
 
-    public static string AssetPathToGUID(string p)
+    public static string AssetPathToGUID(string path)
     {
-        return EditorHost.guidOf?.Invoke(p) ?? "";
+        return EditorHost.guidOf?.Invoke(path) ?? "";
     }
 
-    public static bool Contains(Star3D.Object o)
+    public static bool Contains(Star3D.Object obj)
     {
-        return GetAssetPath(o) != "";
+        return GetAssetPath(obj) != "";
     }
 
     public static string[] GetAllAssetPaths()
@@ -2206,35 +2206,35 @@ public static partial class AssetDatabase
         return Files;
     }
 
-    public static bool IsValidFolder(string p)
+    public static bool IsValidFolder(string path)
     {
-        return Directory.Exists(EditorHost.full(p));
+        return Directory.Exists(EditorHost.full(path));
     }
 
-    public static string CreateFolder(string parent, string n)
+    public static string CreateFolder(string parentFolder, string newFolderName)
     {
-        Directory.CreateDirectory(Path.Combine(EditorHost.full(parent), n));
+        Directory.CreateDirectory(Path.Combine(EditorHost.full(parentFolder), newFolderName));
         Refresh();
-        return parent + "/" + n;
+        return parentFolder + "/" + newFolderName;
     }
 
-    public static string[] GetSubFolders(string p)
+    public static string[] GetSubFolders(string path)
     {
-        if (!Directory.Exists(EditorHost.full(p)))
+        if (!Directory.Exists(EditorHost.full(path)))
         {
             return Array.Empty<string>();
         }
-        return (from d in Directory.GetDirectories(EditorHost.full(p))
-            select p + "/" + Path.GetFileName(d)).ToArray();
+        return (from d in Directory.GetDirectories(EditorHost.full(path))
+            select path + "/" + Path.GetFileName(d)).ToArray();
     }
 
-    public static string[] FindAssets(string filter, string[] folders = null)
+    public static string[] FindAssets(string filter, string[] searchInFolders = null)
     {
         string[] array = filter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         IEnumerable<string> source = Files.Where((string f) => f.StartsWith("Assets/"));
-        if (folders != null)
+        if (searchInFolders != null)
         {
-            source = source.Where((string f) => folders.Any((string d) => f.StartsWith(d.TrimEnd('/') + "/")));
+            source = source.Where((string f) => searchInFolders.Any((string d) => f.StartsWith(d.TrimEnd('/') + "/")));
         }
         string[] array2 = array;
         foreach (string w in array2)
@@ -2279,16 +2279,16 @@ public static partial class AssetDatabase
         }
     }
 
-    public static void CreateAsset(Star3D.Object o, string p)
+    public static void CreateAsset(Star3D.Object asset, string path)
     {
-        o.name = System.IO.Path.GetFileNameWithoutExtension(p); AssetModificationProcessor.Making(p);
-        EditorHost.store?.Invoke(o, p);
+        asset.name = System.IO.Path.GetFileNameWithoutExtension(path); AssetModificationProcessor.Making(path);
+        EditorHost.store?.Invoke(asset, path);
         Refresh();
     }
 
     /// Keeps an object inside the file of another asset.
-    public static void AddObjectToAsset(Star3D.Object o, Star3D.Object asset) { if (asset is not ScriptableObject { guid: not null } main || main.guid.Contains('#')) throw new UnityException("Only the file of a ScriptableObject can hold other objects"); if (o is not Asset a || a is PrefabAsset or Texture2D) throw new UnityException($"A {o?.GetType().Name} can't be kept inside another file"); if (a.guid != null) return; main.AddSub(a); EditorHost.store?.Invoke(main, null); } public static void AddObjectToAsset(Star3D.Object o, string path) => AddObjectToAsset(o, LoadMainAssetAtPath(path) ?? throw new UnityException("There is no asset at " + path));
-    public static void RemoveObjectFromAsset(Star3D.Object o) { if (o is not Asset { guid: { } g } a || g.IndexOf("#Sub/") is not (> 0 and var cut) || Assets.Get(g[..cut]) is not ScriptableObject main) return; main.subs.Remove(a); a.guid = null; EditorHost.store?.Invoke(main, null); }
+    public static void AddObjectToAsset(Star3D.Object objectToAdd, Star3D.Object assetObject) { if (assetObject is not ScriptableObject { guid: not null } main || main.guid.Contains('#')) throw new UnityException("Only the file of a ScriptableObject can hold other objects"); if (objectToAdd is not Asset a || a is PrefabAsset or Texture2D) throw new UnityException($"A {objectToAdd?.GetType().Name} can't be kept inside another file"); if (a.guid != null) return; main.AddSub(a); EditorHost.store?.Invoke(main, null); } public static void AddObjectToAsset(Star3D.Object objectToAdd, string path) => AddObjectToAsset(objectToAdd, LoadMainAssetAtPath(path) ?? throw new UnityException("There is no asset at " + path));
+    public static void RemoveObjectFromAsset(Star3D.Object objectToRemove) { if (objectToRemove is not Asset { guid: { } g } a || g.IndexOf("#Sub/") is not (> 0 and var cut) || Assets.Get(g[..cut]) is not ScriptableObject main) return; main.subs.Remove(a); a.guid = null; EditorHost.store?.Invoke(main, null); }
     public static void SaveAssets()
     {
         EditorUtility.Clean();
@@ -2299,24 +2299,24 @@ public static partial class AssetDatabase
         EditorHost.store?.Invoke(o, null);
     }
 
-    public static void Refresh(ImportAssetOptions o = ImportAssetOptions.Default)
+    public static void Refresh(ImportAssetOptions options = ImportAssetOptions.Default)
     {
         EditorHost.refresh?.Invoke(); AssetImporters.ScriptedImporter.Refresh();
     }
 
-    public static void ImportAsset(string p, ImportAssetOptions o = ImportAssetOptions.Default)
+    public static void ImportAsset(string path, ImportAssetOptions options = ImportAssetOptions.Default)
     {
-        string text = AssetPathToGUID(p);
+        string text = AssetPathToGUID(path);
         if (text != null && text.Length > 0)
         {
             Assets.Forget(text);
         }
-        Refresh(); AssetImporters.ScriptedImporter.Refresh(p);
+        Refresh(); AssetImporters.ScriptedImporter.Refresh(path);
     }
 
-    public static void WriteImportSettingsIfDirty(string p)
+    public static void WriteImportSettingsIfDirty(string path)
     {
-        AssetImporter.GetAtPath(p)?.Save();
+        AssetImporter.GetAtPath(path)?.Save();
     }
 
     private static void Move_(string a, string b, bool copy)
@@ -2346,11 +2346,11 @@ public static partial class AssetDatabase
         Refresh();
     }
 
-    public static string MoveAsset(string a, string b)
+    public static string MoveAsset(string oldPath, string newPath)
     {
         try
         {
-            Move_(a, b, copy: false);
+            Move_(oldPath, newPath, copy: false);
             return "";
         }
         catch (IOException ex)
@@ -2359,17 +2359,17 @@ public static partial class AssetDatabase
         }
     }
 
-    public static string RenameAsset(string a, string n)
+    public static string RenameAsset(string pathName, string newName)
     {
-        string extension = Path.GetExtension(a);
-        return MoveAsset(a, a.Substring(0, a.LastIndexOf('/') + 1) + n + (n.EndsWith(extension) ? "" : extension));
+        string extension = Path.GetExtension(pathName);
+        return MoveAsset(pathName, pathName.Substring(0, pathName.LastIndexOf('/') + 1) + newName + (newName.EndsWith(extension) ? "" : extension));
     }
 
-    public static bool CopyAsset(string a, string b)
+    public static bool CopyAsset(string path, string newPath)
     {
         try
         {
-            Move_(a, b, copy: true);
+            Move_(path, newPath, copy: true);
             return true;
         }
         catch (IOException)
@@ -2378,9 +2378,9 @@ public static partial class AssetDatabase
         }
     }
 
-    public static bool DeleteAsset(string p)
+    public static bool DeleteAsset(string path)
     {
-        string text = EditorHost.full(p); if ((File.Exists(text) || Directory.Exists(text)) && !AssetModificationProcessor.Deleting(p)) { Refresh(); return !File.Exists(text) && !Directory.Exists(text); }
+        string text = EditorHost.full(path); if ((File.Exists(text) || Directory.Exists(text)) && !AssetModificationProcessor.Deleting(path)) { Refresh(); return !File.Exists(text) && !Directory.Exists(text); }
         if (Directory.Exists(text))
         {
             Directory.Delete(text, recursive: true);
@@ -2401,17 +2401,17 @@ public static partial class AssetDatabase
         return true;
     }
 
-    public static bool MoveAssetToTrash(string p)
+    public static bool MoveAssetToTrash(string path)
     {
-        if (EditorHost.trash == null) return DeleteAsset(p); var f = EditorHost.full(p); if (!File.Exists(f) && !Directory.Exists(f)) return false; EditorHost.trash(p); return !File.Exists(f) && !Directory.Exists(f);
+        if (EditorHost.trash == null) return DeleteAsset(path); var f = EditorHost.full(path); if (!File.Exists(f) && !Directory.Exists(f)) return false; EditorHost.trash(path); return !File.Exists(f) && !Directory.Exists(f);
     }
 
-    public static string GenerateUniqueAssetPath(string p)
+    public static string GenerateUniqueAssetPath(string path)
     {
-        string extension = Path.GetExtension(p);
+        string extension = Path.GetExtension(path);
         int length = extension.Length;
-        string value = p.Substring(0, p.Length - length);
-        string text = p;
+        string value = path.Substring(0, path.Length - length);
+        string text = path;
         int num = 1;
         while (File.Exists(EditorHost.full(text)))
         {
@@ -2429,12 +2429,12 @@ public static partial class AssetDatabase
     {
     }
 
-    public static string[] GetDependencies(string p, bool all = true)
+    public static string[] GetDependencies(string pathName, bool recursive = true)
     {
-        string t = (File.Exists(EditorHost.full(p)) ? File.ReadAllText(EditorHost.full(p)) : "");
+        string t = (File.Exists(EditorHost.full(pathName)) ? File.ReadAllText(EditorHost.full(pathName)) : "");
         return Files.Where((string f) =>
         {
-            if (!(f == p))
+            if (!(f == pathName))
             {
                 string text = AssetPathToGUID(f);
                 if (text != null && text.Length > 0)
@@ -2447,9 +2447,9 @@ public static partial class AssetDatabase
         }).ToArray();
     }
 
-    public static bool OpenAsset(Star3D.Object o)
+    public static bool OpenAsset(Star3D.Object target)
     {
-        EditorHost.open?.Invoke(o);
+        EditorHost.open?.Invoke(target);
         return true;
     }
 }
@@ -2562,9 +2562,9 @@ public partial class EditorWindow : ScriptableObject
         EditorHost.repaint?.Invoke();
     }
 
-    public void ShowNotification(GUIContent c)
+    public void ShowNotification(GUIContent notification)
     {
-        EditorHost.toast?.Invoke(c.text);
+        EditorHost.toast?.Invoke(notification.text);
     }
 
     public void RemoveNotification()
@@ -2576,43 +2576,43 @@ public partial class EditorWindow : ScriptableObject
 
 public static partial class EditorUtility
 {
-    public static void SetDirty(Star3D.Object o)
+    public static void SetDirty(Star3D.Object target)
     {
-        Dirt(o);
-        EditorHost.store?.Invoke(o, null);
+        Dirt(target);
+        EditorHost.store?.Invoke(target, null);
         EditorHost.dirty?.Invoke();
     }
 
-    public static bool IsPersistent(Star3D.Object o)
+    public static bool IsPersistent(Star3D.Object target)
     {
-        return AssetDatabase.Contains(o);
+        return AssetDatabase.Contains(target);
     }
 
-    public static bool DisplayDialog(string title, string text, string ok, string cancel = "")
+    public static bool DisplayDialog(string title, string message, string ok, string cancel = "")
     {
-        return EditorHost.ask?.Invoke(title, text, ok, cancel) ?? throw new Waiting();
+        return EditorHost.ask?.Invoke(title, message, ok, cancel) ?? throw new Waiting();
     }
 
-    public static int DisplayDialogComplex(string title, string text, string ok, string cancel, string alt)
+    public static int DisplayDialogComplex(string title, string message, string ok, string cancel, string alt)
     {
-        return (!DisplayDialog(title, text, ok, cancel)) ? 1 : 0;
+        return (!DisplayDialog(title, message, ok, cancel)) ? 1 : 0;
     }
 
-    public static string SaveFilePanelInProject(string title, string name, string ext, string text)
+    public static string SaveFilePanelInProject(string title, string defaultName, string extension, string message)
     {
-        string text2 = EditorHost.askName?.Invoke(title, name, text) ?? throw new Waiting();
+        string text2 = EditorHost.askName?.Invoke(title, defaultName, message) ?? throw new Waiting();
         if (!(text2 == ""))
         {
-            return "Assets/" + text2.Replace("Assets/", "") + (text2.EndsWith("." + ext) ? "" : ("." + ext));
+            return "Assets/" + text2.Replace("Assets/", "") + (text2.EndsWith("." + extension) ? "" : ("." + extension));
         }
         return "";
     }
 
-    public static void DisplayProgressBar(string title, string text, float v)
+    public static void DisplayProgressBar(string title, string info, float progress)
     {
     }
 
-    public static bool DisplayCancelableProgressBar(string title, string text, float v)
+    public static bool DisplayCancelableProgressBar(string title, string info, float progress)
     {
         return false;
     }
@@ -2621,12 +2621,12 @@ public static partial class EditorUtility
     {
     }
 
-    public static void CopySerialized(Star3D.Object a, Star3D.Object b)
+    public static void CopySerialized(Star3D.Object source, Star3D.Object dest)
     {
-        Field[] array = Field.Of(a.GetType());
+        Field[] array = Field.Of(source.GetType());
         foreach (Field field in array)
         {
-            field.Write(b, field.Read(a));
+            field.Write(dest, field.Read(source));
         }
     }
 
@@ -2639,24 +2639,24 @@ public static partial class EditorUtility
         EditorHost.refresh?.Invoke();
     }
 
-    public static void OpenWithDefaultApp(string p)
+    public static void OpenWithDefaultApp(string fileName)
     {
-        EditorHost.open?.Invoke(AssetDatabase.LoadMainAssetAtPath(p));
+        EditorHost.open?.Invoke(AssetDatabase.LoadMainAssetAtPath(fileName));
     }
 
-    public static string FormatBytes(long b)
+    public static string FormatBytes(long bytes)
     {
-        if (b > 1048576)
+        if (bytes > 1048576)
         {
-            return $"{(double)b / 1048576.0:0.0} MB";
+            return $"{(double)bytes / 1048576.0:0.0} MB";
         }
-        return $"{(double)b / 1024.0:0.0} KB";
+        return $"{(double)bytes / 1024.0:0.0} KB";
     }
 
-    public static GameObject CreateGameObjectWithHideFlags(string n, HideFlags f, params Type[] t)
+    public static GameObject CreateGameObjectWithHideFlags(string name, HideFlags flags, params Type[] components)
     {
-        GameObject gameObject = new GameObject(n);
-        foreach (Type t2 in t)
+        GameObject gameObject = new GameObject(name);
+        foreach (Type t2 in components)
         {
             gameObject.AddComponent(t2);
         }
@@ -2718,13 +2718,13 @@ public static partial class EditorGUI
 
     public sealed class IndentLevelScope : GUI.Scope
     {
-        public IndentLevelScope(int n = 1)
+        public IndentLevelScope(int increment = 1)
             : base(() =>
             {
-                indentLevel -= n;
+                indentLevel -= increment;
             })
         {
-            indentLevel += n;
+            indentLevel += increment;
         }
     }
 
@@ -2777,10 +2777,10 @@ public static partial class EditorGUI
         return changed;
     }
 
-    public static void BeginDisabledGroup(bool off)
+    public static void BeginDisabledGroup(bool disabled)
     {
         offs.Push(GUI.enabled);
-        GUI.enabled &= !off;
+        GUI.enabled &= !disabled;
     }
 
     public static void EndDisabledGroup()
@@ -2801,33 +2801,33 @@ public static partial class EditorGUI
         return now.At(r, f);
     }
 
-    public static GUIContent BeginProperty(Rect r, GUIContent l, SerializedProperty p)
+    public static GUIContent BeginProperty(Rect totalPosition, GUIContent label, SerializedProperty property)
     {
-        return l ?? new GUIContent(p.displayName);
+        return label ?? new GUIContent(property.displayName);
     }
 
     public static void EndProperty()
     {
     }
 
-    public static Rect PrefixLabel(Rect r, GUIContent l)
+    public static Rect PrefixLabel(Rect totalPosition, GUIContent l)
     {
-        A(new Rect(r.x, r.y, EditorGUIUtility.labelWidth, r.height), () =>
+        A(new Rect(totalPosition.x, totalPosition.y, EditorGUIUtility.labelWidth, totalPosition.height), () =>
         {
             Form.Now?.Label(l, EditorStyles.label);
             return 0;
         });
-        return new Rect(r.x + EditorGUIUtility.labelWidth, r.y, r.width - EditorGUIUtility.labelWidth, r.height);
+        return new Rect(totalPosition.x + EditorGUIUtility.labelWidth, totalPosition.y, totalPosition.width - EditorGUIUtility.labelWidth, totalPosition.height);
     }
 
-    public static Rect PrefixLabel(Rect r, int id, GUIContent l)
+    public static Rect PrefixLabel(Rect totalPosition, int id, GUIContent label)
     {
-        return PrefixLabel(r, l);
+        return PrefixLabel(totalPosition, label);
     }
 
-    public static Rect IndentedRect(Rect r)
+    public static Rect IndentedRect(Rect source)
     {
-        return new Rect(r.x + (float)(indentLevel * 15), r.y, r.width - (float)(indentLevel * 15), r.height);
+        return new Rect(source.x + (float)(indentLevel * 15), source.y, source.width - (float)(indentLevel * 15), source.height);
     }
 
     public static float GetPropertyHeight(SerializedProperty property, bool includeChildren = true)
@@ -2851,298 +2851,298 @@ public static partial class EditorGUI
         return A(position, () => EditorGUILayout.PropertyField(property, label, includeChildren));
     }
 
-    public static void LabelField(Rect r, string t)
+    public static void LabelField(Rect position, string label)
     {
-        A(r, () =>
+        A(position, () =>
         {
-            EditorGUILayout.LabelField(t);
+            EditorGUILayout.LabelField(label);
             return 0;
         });
     }
 
-    public static void LabelField(Rect r, GUIContent t)
+    public static void LabelField(Rect position, GUIContent label)
     {
-        LabelField(r, t.text);
+        LabelField(position, label.text);
     }
 
-    public static void LabelField(Rect r, string t, string v)
+    public static void LabelField(Rect position, string label, string label2)
     {
-        A(r, () =>
+        A(position, () =>
         {
-            EditorGUILayout.LabelField(t, v);
+            EditorGUILayout.LabelField(label, label2);
             return 0;
         });
     }
 
-    public static void LabelField(Rect r, string t, GUIStyle s)
+    public static void LabelField(Rect position, string label, GUIStyle style)
     {
-        A(r, () =>
+        A(position, () =>
         {
-            EditorGUILayout.LabelField(t, s);
+            EditorGUILayout.LabelField(label, style);
             return 0;
         });
     }
 
-    public static int IntField(Rect r, int v)
+    public static int IntField(Rect position, int value)
     {
-        return A(r, () => EditorGUILayout.IntField(v));
+        return A(position, () => EditorGUILayout.IntField(value));
     }
 
-    public static int IntField(Rect r, string l, int v)
+    public static int IntField(Rect position, string label, int value)
     {
-        return A(r, () => EditorGUILayout.IntField(l, v));
+        return A(position, () => EditorGUILayout.IntField(label, value));
     }
 
-    public static float FloatField(Rect r, float v)
+    public static float FloatField(Rect position, float value)
     {
-        return A(r, () => EditorGUILayout.FloatField(v));
+        return A(position, () => EditorGUILayout.FloatField(value));
     }
 
-    public static float FloatField(Rect r, string l, float v)
+    public static float FloatField(Rect position, string label, float value)
     {
-        return A(r, () => EditorGUILayout.FloatField(l, v));
+        return A(position, () => EditorGUILayout.FloatField(label, value));
     }
 
-    public static float FloatField(Rect r, GUIContent l, float v)
+    public static float FloatField(Rect position, GUIContent label, float value)
     {
-        return FloatField(r, l.text, v);
+        return FloatField(position, label.text, value);
     }
 
-    public static string TextField(Rect r, string v)
+    public static string TextField(Rect position, string text)
     {
-        return A(r, () => EditorGUILayout.TextField(v));
+        return A(position, () => EditorGUILayout.TextField(text));
     }
 
-    public static string TextField(Rect r, string l, string v)
+    public static string TextField(Rect position, string label, string text)
     {
-        return A(r, () => EditorGUILayout.TextField(l, v));
+        return A(position, () => EditorGUILayout.TextField(label, text));
     }
 
-    public static string TextArea(Rect r, string v)
+    public static string TextArea(Rect position, string text)
     {
-        return A(r, () => EditorGUILayout.TextArea(v));
+        return A(position, () => EditorGUILayout.TextArea(text));
     }
 
-    public static bool Toggle(Rect r, bool v)
+    public static bool Toggle(Rect position, bool value)
     {
-        return A(r, () => EditorGUILayout.Toggle(v));
+        return A(position, () => EditorGUILayout.Toggle(value));
     }
 
-    public static bool Toggle(Rect r, string l, bool v)
+    public static bool Toggle(Rect position, string label, bool value)
     {
-        return A(r, () => EditorGUILayout.Toggle(l, v));
+        return A(position, () => EditorGUILayout.Toggle(label, value));
     }
 
-    public static bool ToggleLeft(Rect r, string l, bool v)
+    public static bool ToggleLeft(Rect position, string label, bool value)
     {
-        return A(r, () => EditorGUILayout.ToggleLeft(l, v));
+        return A(position, () => EditorGUILayout.ToggleLeft(label, value));
     }
 
-    public static float Slider(Rect r, float v, float a, float b)
+    public static float Slider(Rect position, float value, float leftValue, float rightValue)
     {
-        return A(r, () => EditorGUILayout.Slider(v, a, b));
+        return A(position, () => EditorGUILayout.Slider(value, leftValue, rightValue));
     }
 
-    public static float Slider(Rect r, string l, float v, float a, float b)
+    public static float Slider(Rect position, string label, float value, float leftValue, float rightValue)
     {
-        return A(r, () => EditorGUILayout.Slider(l, v, a, b));
+        return A(position, () => EditorGUILayout.Slider(label, value, leftValue, rightValue));
     }
 
-    public static float Slider(Rect r, GUIContent l, float v, float a, float b)
+    public static float Slider(Rect position, GUIContent label, float value, float leftValue, float rightValue)
     {
-        return Slider(r, l.text, v, a, b);
+        return Slider(position, label.text, value, leftValue, rightValue);
     }
 
-    public static void Slider(Rect r, SerializedProperty p, float a, float b, GUIContent l)
+    public static void Slider(Rect position, SerializedProperty property, float leftValue, float rightValue, GUIContent label)
     {
-        p.floatValue = Slider(r, l.text, p.floatValue, a, b);
+        property.floatValue = Slider(position, label.text, property.floatValue, leftValue, rightValue);
     }
 
-    public static void Slider(Rect r, SerializedProperty p, float a, float b)
+    public static void Slider(Rect position, SerializedProperty property, float leftValue, float rightValue)
     {
-        Slider(r, p, a, b, new GUIContent(p.displayName));
+        Slider(position, property, leftValue, rightValue, new GUIContent(property.displayName));
     }
 
-    public static int IntSlider(Rect r, string l, int v, int a, int b)
+    public static int IntSlider(Rect position, string label, int value, int leftValue, int rightValue)
     {
-        return A(r, () => EditorGUILayout.IntSlider(l, v, a, b));
+        return A(position, () => EditorGUILayout.IntSlider(label, value, leftValue, rightValue));
     }
 
-    public static int IntSlider(Rect r, GUIContent l, int v, int a, int b)
+    public static int IntSlider(Rect position, GUIContent label, int value, int leftValue, int rightValue)
     {
-        return IntSlider(r, l.text, v, a, b);
+        return IntSlider(position, label.text, value, leftValue, rightValue);
     }
 
-    public static void IntSlider(Rect r, SerializedProperty p, int a, int b, GUIContent l)
+    public static void IntSlider(Rect position, SerializedProperty property, int leftValue, int rightValue, GUIContent label)
     {
-        p.intValue = IntSlider(r, l.text, p.intValue, a, b);
+        property.intValue = IntSlider(position, label.text, property.intValue, leftValue, rightValue);
     }
 
-    public static void MinMaxSlider(Rect r, string l, ref float a, ref float b, float lo, float hi)
+    public static void MinMaxSlider(Rect position, string label, ref float minValue, ref float maxValue, float minLimit, float maxLimit)
     {
-        float x = a;
-        float y = b;
-        A(r, () =>
+        float x = minValue;
+        float y = maxValue;
+        A(position, () =>
         {
-            EditorGUILayout.MinMaxSlider(l, ref x, ref y, lo, hi);
+            EditorGUILayout.MinMaxSlider(label, ref x, ref y, minLimit, maxLimit);
             return 0;
         });
-        a = x;
-        b = y;
+        minValue = x;
+        maxValue = y;
     }
 
-    public static void MinMaxSlider(Rect r, ref float a, ref float b, float lo, float hi)
+    public static void MinMaxSlider(Rect position, ref float minValue, ref float maxValue, float minLimit, float maxLimit)
     {
-        MinMaxSlider(r, "", ref a, ref b, lo, hi);
+        MinMaxSlider(position, "", ref minValue, ref maxValue, minLimit, maxLimit);
     }
 
-    public static void MinMaxSlider(Rect r, GUIContent l, ref float a, ref float b, float lo, float hi)
+    public static void MinMaxSlider(Rect position, GUIContent label, ref float minValue, ref float maxValue, float minLimit, float maxLimit)
     {
-        MinMaxSlider(r, l.text, ref a, ref b, lo, hi);
+        MinMaxSlider(position, label.text, ref minValue, ref maxValue, minLimit, maxLimit);
     }
 
-    public static int Popup(Rect r, int i, string[] o)
+    public static int Popup(Rect position, int selectedIndex, string[] displayedOptions)
     {
-        return A(r, () => EditorGUILayout.Popup(i, o));
+        return A(position, () => EditorGUILayout.Popup(selectedIndex, displayedOptions));
     }
 
-    public static int Popup(Rect r, string l, int i, string[] o)
+    public static int Popup(Rect position, string label, int selectedIndex, string[] displayedOptions)
     {
-        return A(r, () => EditorGUILayout.Popup(l, i, o));
+        return A(position, () => EditorGUILayout.Popup(label, selectedIndex, displayedOptions));
     }
 
-    public static Enum EnumPopup(Rect r, Enum v)
+    public static Enum EnumPopup(Rect position, Enum selected)
     {
-        return A(r, () => EditorGUILayout.EnumPopup(v));
+        return A(position, () => EditorGUILayout.EnumPopup(selected));
     }
 
-    public static Enum EnumPopup(Rect r, string l, Enum v)
+    public static Enum EnumPopup(Rect position, string label, Enum selected)
     {
-        return A(r, () => EditorGUILayout.EnumPopup(l, v));
+        return A(position, () => EditorGUILayout.EnumPopup(label, selected));
     }
 
-    public static Color ColorField(Rect r, Color v)
+    public static Color ColorField(Rect position, Color value)
     {
-        return A(r, () => EditorGUILayout.ColorField(v));
+        return A(position, () => EditorGUILayout.ColorField(value));
     }
 
-    public static Color ColorField(Rect r, string l, Color v)
+    public static Color ColorField(Rect position, string label, Color value)
     {
-        return A(r, () => EditorGUILayout.ColorField(l, v));
+        return A(position, () => EditorGUILayout.ColorField(label, value));
     }
 
-    public static Vector2 Vector2Field(Rect r, string l, Vector2 v)
+    public static Vector2 Vector2Field(Rect position, string label, Vector2 value)
     {
-        return A(r, () => EditorGUILayout.Vector2Field(l, v));
+        return A(position, () => EditorGUILayout.Vector2Field(label, value));
     }
 
-    public static Vector3 Vector3Field(Rect r, string l, Vector3 v)
+    public static Vector3 Vector3Field(Rect position, string label, Vector3 value)
     {
-        return A(r, () => EditorGUILayout.Vector3Field(l, v));
+        return A(position, () => EditorGUILayout.Vector3Field(label, value));
     }
 
-    public static AnimationCurve CurveField(Rect r, string l, AnimationCurve v)
+    public static AnimationCurve CurveField(Rect position, string label, AnimationCurve value)
     {
-        return A(r, () => EditorGUILayout.CurveField(l, v));
+        return A(position, () => EditorGUILayout.CurveField(label, value));
     }
 
-    public static Star3D.Object ObjectField(Rect r, Star3D.Object v, Type t, bool scene)
+    public static Star3D.Object ObjectField(Rect position, Star3D.Object obj, Type objType, bool allowSceneObjects)
     {
-        return A(r, () => EditorGUILayout.ObjectField(v, t, scene));
+        return A(position, () => EditorGUILayout.ObjectField(obj, objType, allowSceneObjects));
     }
 
-    public static Star3D.Object ObjectField(Rect r, string l, Star3D.Object v, Type t, bool scene)
+    public static Star3D.Object ObjectField(Rect position, string label, Star3D.Object obj, Type objType, bool allowSceneObjects)
     {
-        return A(r, () => EditorGUILayout.ObjectField(l, v, t, scene));
+        return A(position, () => EditorGUILayout.ObjectField(label, obj, objType, allowSceneObjects));
     }
 
-    public static void ObjectField(Rect r, SerializedProperty p, GUIContent l)
+    public static void ObjectField(Rect position, SerializedProperty property, GUIContent label)
     {
-        PropertyField(r, p, l);
+        PropertyField(position, property, label);
     }
 
-    public static bool Foldout(Rect r, bool v, string l, bool toggleOnLabelClick = true)
+    public static bool Foldout(Rect position, bool foldout, string content, bool toggleOnLabelClick = true)
     {
-        return A(r, () => EditorGUILayout.Foldout(v, l));
+        return A(position, () => EditorGUILayout.Foldout(foldout, content));
     }
 
-    public static bool Foldout(Rect r, bool v, GUIContent l, bool toggleOnLabelClick = true)
+    public static bool Foldout(Rect position, bool foldout, GUIContent content, bool toggleOnLabelClick = true)
     {
-        return Foldout(r, v, l.text);
+        return Foldout(position, foldout, content.text);
     }
 
-    public static string TagField(Rect r, string v)
+    public static string TagField(Rect position, string tag)
     {
-        return A(r, () => EditorGUILayout.TagField(v));
+        return A(position, () => EditorGUILayout.TagField(tag));
     }
 
-    public static string TagField(Rect r, GUIContent l, string v)
+    public static string TagField(Rect position, GUIContent label, string tag)
     {
-        return A(r, () => EditorGUILayout.TagField(l.text, v));
+        return A(position, () => EditorGUILayout.TagField(label.text, tag));
     }
 
-    public static int LayerField(Rect r, string l, int v)
+    public static int LayerField(Rect position, string label, int layer)
     {
-        return A(r, () => EditorGUILayout.LayerField(l, v));
+        return A(position, () => EditorGUILayout.LayerField(label, layer));
     }
 
-    public static void HelpBox(Rect r, string t, MessageType k)
+    public static void HelpBox(Rect position, string message, MessageType type)
     {
-        A(r, () =>
+        A(position, () =>
         {
-            EditorGUILayout.HelpBox(t, k);
-            return 0;
-        });
-    }
-
-    public static void ProgressBar(Rect r, float v, string t)
-    {
-        if (GuiPaint.pen != null) { GuiPaint.Fill(r, new Color(.1f, .11f, .13f), 4); GuiPaint.Fill(new Rect(r.x, r.y, r.width * Mathf.Clamp01(v), r.height), new Color(.2f, .45f, .75f), 4); GUI.Label(r, t, new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter }); return; }
-        A(r, () =>
-        {
-            Form.Now?.Add("progress", t, v);
+            EditorGUILayout.HelpBox(message, type);
             return 0;
         });
     }
 
-    public static void DrawRect(Rect r, Color c)
+    public static void ProgressBar(Rect position, float value, string text)
     {
-        if (GuiPaint.pen != null) { GuiPaint.Fill(r, c); return; }
-        if (Form.On && (r.height > 3f && r.width > 3f)) Form.Now.Ask();
-        A(r, () =>
+        if (GuiPaint.pen != null) { GuiPaint.Fill(position, new Color(.1f, .11f, .13f), 4); GuiPaint.Fill(new Rect(position.x, position.y, position.width * Mathf.Clamp01(value), position.height), new Color(.2f, .45f, .75f), 4); GUI.Label(position, text, new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter }); return; }
+        A(position, () =>
+        {
+            Form.Now?.Add("progress", text, value);
+            return 0;
+        });
+    }
+
+    public static void DrawRect(Rect rect, Color color)
+    {
+        if (GuiPaint.pen != null) { GuiPaint.Fill(rect, color); return; }
+        if (Form.On && (rect.height > 3f && rect.width > 3f)) Form.Now.Ask();
+        A(rect, () =>
         {
             Form.Cell cell = Form.Now?.Add("line", "");
             if (cell != null)
             {
-                cell.tint = c;
+                cell.tint = color;
             }
             return 0;
         });
     }
 
-    public static void DrawTextureTransparent(Rect r, Texture t)
+    public static void DrawTextureTransparent(Rect position, Texture image)
     {
-        DrawPreviewTexture(r, t);
+        DrawPreviewTexture(position, image);
     }
 
-    public static void DrawPreviewTexture(Rect r, Texture t)
+    public static void DrawPreviewTexture(Rect position, Texture t)
     {
-        if (GuiPaint.pen != null) { GUI.DrawTexture(r, t); return; }
-        A(r, () =>
+        if (GuiPaint.pen != null) { GUI.DrawTexture(position, t); return; }
+        A(position, () =>
         {
             Form.Cell cell = Form.Now?.Add("image", "");
             if (cell != null)
             {
                 cell.image = t;
-                cell.max = r.height;
+                cell.max = position.height;
             }
             return 0;
         });
     }
 
-    public static void DropShadowLabel(Rect r, string t)
+    public static void DropShadowLabel(Rect position, string text)
     {
-        LabelField(r, t);
+        LabelField(position, text);
     }
 }
 
@@ -3231,16 +3231,16 @@ public static partial class EditorGUILayout
     {
         public Rect rect => full;
 
-        public HorizontalScope(params GUILayoutOption[] o)
+        public HorizontalScope(params GUILayoutOption[] options)
             : base(EndHorizontal)
         {
-            BeginHorizontal(o);
+            BeginHorizontal(options);
         }
 
-        public HorizontalScope(GUIStyle s, params GUILayoutOption[] o)
+        public HorizontalScope(GUIStyle style, params GUILayoutOption[] options)
             : base(EndHorizontal)
         {
-            BeginHorizontal(s, o);
+            BeginHorizontal(style, options);
         }
     }
 
@@ -3248,16 +3248,16 @@ public static partial class EditorGUILayout
     {
         public Rect rect => full;
 
-        public VerticalScope(params GUILayoutOption[] o)
+        public VerticalScope(params GUILayoutOption[] options)
             : base(EndVertical)
         {
-            BeginVertical(o);
+            BeginVertical(options);
         }
 
-        public VerticalScope(GUIStyle s, params GUILayoutOption[] o)
+        public VerticalScope(GUIStyle style, params GUILayoutOption[] options)
             : base(EndVertical)
         {
-            BeginVertical(s, o);
+            BeginVertical(style, options);
         }
 
         public VerticalScope(string s, params GUILayoutOption[] o)
@@ -3271,11 +3271,11 @@ public static partial class EditorGUILayout
     {
         public Vector2 scrollPosition;
 
-        public ScrollViewScope(Vector2 p, params GUILayoutOption[] o)
+        public ScrollViewScope(Vector2 p, params GUILayoutOption[] options)
             : base(EndScrollView)
         {
             scrollPosition = p;
-            BeginScrollView(p, o);
+            BeginScrollView(p, options);
         }
     }
 
@@ -3300,14 +3300,14 @@ public static partial class EditorGUILayout
         return PropertyField(p, new GUIContent(p.displayName, p.tooltip), kids, o);
     }
 
-    public static bool PropertyField(SerializedProperty p, params GUILayoutOption[] o)
+    public static bool PropertyField(SerializedProperty property, params GUILayoutOption[] options)
     {
-        return PropertyField(p, includeChildren: true, o);
+        return PropertyField(property, includeChildren: true, options);
     }
 
-    public static bool PropertyField(SerializedProperty p, GUIContent l, params GUILayoutOption[] o)
+    public static bool PropertyField(SerializedProperty property, GUIContent label, params GUILayoutOption[] options)
     {
-        return PropertyField(p, l, includeChildren: true, o);
+        return PropertyField(property, label, includeChildren: true, options);
     }
 
     public static bool PropertyField(SerializedProperty property, GUIContent label, bool includeChildren, params GUILayoutOption[] options)
@@ -3356,296 +3356,296 @@ public static partial class EditorGUILayout
         return p.isExpanded;
     }
 
-    public static void LabelField(string t, params GUILayoutOption[] o)
+    public static void LabelField(string t, params GUILayoutOption[] options)
     {
-        F.Label(new GUIContent(t), EditorStyles.label, o);
+        F.Label(new GUIContent(t), EditorStyles.label, options);
     }
 
-    public static void LabelField(GUIContent t, params GUILayoutOption[] o)
+    public static void LabelField(GUIContent t, params GUILayoutOption[] options)
     {
-        F.Label(t, EditorStyles.label, o);
+        F.Label(t, EditorStyles.label, options);
     }
 
-    public static void LabelField(string t, GUIStyle s, params GUILayoutOption[] o)
+    public static void LabelField(string label, GUIStyle style, params GUILayoutOption[] options)
     {
-        F.Label(new GUIContent(t), s, o);
+        F.Label(new GUIContent(label), style, options);
     }
 
-    public static void LabelField(GUIContent t, GUIStyle s, params GUILayoutOption[] o)
+    public static void LabelField(GUIContent label, GUIStyle style, params GUILayoutOption[] options)
     {
-        F.Label(t, s, o);
+        F.Label(label, style, options);
     }
 
-    public static void LabelField(string t, string v, params GUILayoutOption[] o)
+    public static void LabelField(string label, string label2, params GUILayoutOption[] options)
     {
-        F.Add("pair", t, null, null, o).text = v ?? "";
+        F.Add("pair", label, null, null, options).text = label2 ?? "";
     }
 
-    public static void LabelField(GUIContent t, GUIContent v, params GUILayoutOption[] o)
+    public static void LabelField(GUIContent label, GUIContent label2, params GUILayoutOption[] options)
     {
-        LabelField(t.text, v.text, o);
+        LabelField(label.text, label2.text, options);
     }
 
-    public static void PrefixLabel(string t)
+    public static void PrefixLabel(string label)
     {
-        LabelField(t);
+        LabelField(label);
     }
 
-    public static void SelectableLabel(string t, params GUILayoutOption[] o)
+    public static void SelectableLabel(string text, params GUILayoutOption[] options)
     {
-        LabelField(t, o);
+        LabelField(text, options);
     }
 
-    public static int IntField(string l, int v, params GUILayoutOption[] o)
+    public static int IntField(string label, int value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static int IntField(GUIContent l, int v, params GUILayoutOption[] o)
+    public static int IntField(GUIContent label, int value, params GUILayoutOption[] options)
     {
-        return V(L(l), v, o);
+        return V(L(label), value, options);
     }
 
-    public static int IntField(int v, params GUILayoutOption[] o)
+    public static int IntField(int value, params GUILayoutOption[] options)
     {
-        return V(N, v, o);
+        return V(N, value, options);
     }
 
-    public static int DelayedIntField(string l, int v, params GUILayoutOption[] o)
+    public static int DelayedIntField(string label, int value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static long LongField(string l, long v, params GUILayoutOption[] o)
+    public static long LongField(string label, long value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static float FloatField(string l, float v, params GUILayoutOption[] o)
+    public static float FloatField(string label, float value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static float FloatField(GUIContent l, float v, params GUILayoutOption[] o)
+    public static float FloatField(GUIContent label, float value, params GUILayoutOption[] options)
     {
-        return V(L(l), v, o);
+        return V(L(label), value, options);
     }
 
-    public static float FloatField(float v, params GUILayoutOption[] o)
+    public static float FloatField(float value, params GUILayoutOption[] options)
     {
-        return V(N, v, o);
+        return V(N, value, options);
     }
 
-    public static float DelayedFloatField(string l, float v, params GUILayoutOption[] o)
+    public static float DelayedFloatField(string label, float value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static double DoubleField(string l, double v, params GUILayoutOption[] o)
+    public static double DoubleField(string label, double value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static string TextField(string l, string v, params GUILayoutOption[] o)
+    public static string TextField(string label, string text, params GUILayoutOption[] options)
     {
-        return V(l, v ?? "", o) ?? "";
+        return V(label, text ?? "", options) ?? "";
     }
 
-    public static string TextField(GUIContent l, string v, params GUILayoutOption[] o)
+    public static string TextField(GUIContent label, string text, params GUILayoutOption[] options)
     {
-        return TextField(L(l), v, o);
+        return TextField(L(label), text, options);
     }
 
-    public static string TextField(string v, params GUILayoutOption[] o)
+    public static string TextField(string text, params GUILayoutOption[] options)
     {
-        return V(N, v ?? "", o) ?? "";
+        return V(N, text ?? "", options) ?? "";
     }
 
-    public static string DelayedTextField(string l, string v, params GUILayoutOption[] o)
+    public static string DelayedTextField(string label, string text, params GUILayoutOption[] options)
     {
-        return TextField(l, v, o);
+        return TextField(label, text, options);
     }
 
-    public static string PasswordField(string l, string v, params GUILayoutOption[] o)
+    public static string PasswordField(string label, string password, params GUILayoutOption[] options)
     {
-        return F.Take("password", l, v ?? "", typeof(string), o);
+        return F.Take("password", label, password ?? "", typeof(string), options);
     }
 
-    public static string TextArea(string v, params GUILayoutOption[] o)
+    public static string TextArea(string text, params GUILayoutOption[] options)
     {
-        return F.Take("area", N, v ?? "", typeof(string), o) ?? "";
+        return F.Take("area", N, text ?? "", typeof(string), options) ?? "";
     }
 
-    public static string TextArea(string v, GUIStyle s, params GUILayoutOption[] o)
+    public static string TextArea(string text, GUIStyle style, params GUILayoutOption[] options)
     {
-        return TextArea(v, o);
+        return TextArea(text, options);
     }
 
-    public static bool Toggle(string l, bool v, params GUILayoutOption[] o)
+    public static bool Toggle(string label, bool value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static bool Toggle(GUIContent l, bool v, params GUILayoutOption[] o)
+    public static bool Toggle(GUIContent label, bool value, params GUILayoutOption[] options)
     {
-        return V(L(l), v, o);
+        return V(L(label), value, options);
     }
 
-    public static bool Toggle(bool v, params GUILayoutOption[] o)
+    public static bool Toggle(bool value, params GUILayoutOption[] options)
     {
-        return V(N, v, o);
+        return V(N, value, options);
     }
 
-    public static bool ToggleLeft(string l, bool v, params GUILayoutOption[] o)
+    public static bool ToggleLeft(string label, bool value, params GUILayoutOption[] options)
     {
-        return F.Take("toggle", l, v, typeof(bool), o);
+        return F.Take("toggle", label, value, typeof(bool), options);
     }
 
-    public static bool ToggleLeft(GUIContent l, bool v, params GUILayoutOption[] o)
+    public static bool ToggleLeft(GUIContent label, bool value, params GUILayoutOption[] options)
     {
-        return ToggleLeft(L(l), v, o);
+        return ToggleLeft(L(label), value, options);
     }
 
-    public static float Slider(string l, float v, float a, float b, params GUILayoutOption[] o)
+    public static float Slider(string label, float value, float leftValue, float rightValue, params GUILayoutOption[] options)
     {
-        return F.Take("slider", l, v, typeof(float), o, (Form.Cell c) =>
+        return F.Take("slider", label, value, typeof(float), options, (Form.Cell c) =>
         {
-            c.min = a;
-            c.max = b;
+            c.min = leftValue;
+            c.max = rightValue;
         });
     }
 
-    public static float Slider(GUIContent l, float v, float a, float b, params GUILayoutOption[] o)
+    public static float Slider(GUIContent label, float value, float leftValue, float rightValue, params GUILayoutOption[] options)
     {
-        return Slider(L(l), v, a, b, o);
+        return Slider(L(label), value, leftValue, rightValue, options);
     }
 
-    public static float Slider(float v, float a, float b, params GUILayoutOption[] o)
+    public static float Slider(float value, float leftValue, float rightValue, params GUILayoutOption[] options)
     {
-        return Slider(N, v, a, b, o);
+        return Slider(N, value, leftValue, rightValue, options);
     }
 
-    public static void Slider(SerializedProperty p, float a, float b, params GUILayoutOption[] o)
+    public static void Slider(SerializedProperty property, float leftValue, float rightValue, params GUILayoutOption[] options)
     {
-        p.floatValue = Slider(p.displayName, p.floatValue, a, b, o);
+        property.floatValue = Slider(property.displayName, property.floatValue, leftValue, rightValue, options);
     }
 
-    public static int IntSlider(string l, int v, int a, int b, params GUILayoutOption[] o)
+    public static int IntSlider(string label, int value, int leftValue, int rightValue, params GUILayoutOption[] options)
     {
-        return F.Take("slider", l, v, typeof(int), o, (Form.Cell c) =>
+        return F.Take("slider", label, value, typeof(int), options, (Form.Cell c) =>
         {
-            c.min = a;
-            c.max = b;
+            c.min = leftValue;
+            c.max = rightValue;
         });
     }
 
-    public static int IntSlider(GUIContent l, int v, int a, int b, params GUILayoutOption[] o)
+    public static int IntSlider(GUIContent label, int value, int leftValue, int rightValue, params GUILayoutOption[] options)
     {
-        return IntSlider(L(l), v, a, b, o);
+        return IntSlider(L(label), value, leftValue, rightValue, options);
     }
 
-    public static int IntSlider(int v, int a, int b, params GUILayoutOption[] o)
+    public static int IntSlider(int value, int leftValue, int rightValue, params GUILayoutOption[] options)
     {
-        return IntSlider(N, v, a, b, o);
+        return IntSlider(N, value, leftValue, rightValue, options);
     }
 
-    public static void IntSlider(SerializedProperty p, int a, int b, params GUILayoutOption[] o)
+    public static void IntSlider(SerializedProperty property, int leftValue, int rightValue, params GUILayoutOption[] options)
     {
-        p.intValue = IntSlider(p.displayName, p.intValue, a, b, o);
+        property.intValue = IntSlider(property.displayName, property.intValue, leftValue, rightValue, options);
     }
 
-    public static void MinMaxSlider(string l, ref float a, ref float b, float lo, float hi, params GUILayoutOption[] o)
+    public static void MinMaxSlider(string label, ref float minValue, ref float maxValue, float minLimit, float maxLimit, params GUILayoutOption[] options)
     {
-        float v = a;
-        float v2 = b;
-        v = Slider(l + " min", v, lo, hi);
-        v2 = Slider(l + " max", v2, lo, hi);
-        if (v != a && v > v2)
+        float v = minValue;
+        float v2 = maxValue;
+        v = Slider(label + " min", v, minLimit, maxLimit);
+        v2 = Slider(label + " max", v2, minLimit, maxLimit);
+        if (v != minValue && v > v2)
         {
             v2 = v;
         }
-        if (v2 != b && v2 < v)
+        if (v2 != maxValue && v2 < v)
         {
             v = v2;
         }
-        a = v;
-        b = v2;
+        minValue = v;
+        maxValue = v2;
     }
 
-    public static void MinMaxSlider(GUIContent l, ref float a, ref float b, float lo, float hi, params GUILayoutOption[] o)
+    public static void MinMaxSlider(GUIContent label, ref float minValue, ref float maxValue, float minLimit, float maxLimit, params GUILayoutOption[] options)
     {
-        MinMaxSlider(l.text, ref a, ref b, lo, hi);
+        MinMaxSlider(label.text, ref minValue, ref maxValue, minLimit, maxLimit);
     }
 
-    public static void MinMaxSlider(ref float a, ref float b, float lo, float hi, params GUILayoutOption[] o)
+    public static void MinMaxSlider(ref float minValue, ref float maxValue, float minLimit, float maxLimit, params GUILayoutOption[] options)
     {
-        MinMaxSlider("Range", ref a, ref b, lo, hi);
+        MinMaxSlider("Range", ref minValue, ref maxValue, minLimit, maxLimit);
     }
 
-    public static int Popup(string l, int i, string[] opts, params GUILayoutOption[] o)
+    public static int Popup(string label, int selectedIndex, string[] displayedOptions, params GUILayoutOption[] o)
     {
-        return F.Take("popup", l, i, typeof(int), o, (Form.Cell c) =>
+        return F.Take("popup", label, selectedIndex, typeof(int), o, (Form.Cell c) =>
         {
-            c.options = opts;
+            c.options = displayedOptions;
         });
     }
 
-    public static int Popup(int i, string[] opts, params GUILayoutOption[] o)
+    public static int Popup(int selectedIndex, string[] displayedOptions, params GUILayoutOption[] options)
     {
-        return Popup(N, i, opts, o);
+        return Popup(N, selectedIndex, displayedOptions, options);
     }
 
-    public static int Popup(GUIContent l, int i, GUIContent[] opts, params GUILayoutOption[] o)
+    public static int Popup(GUIContent label, int selectedIndex, GUIContent[] displayedOptions, params GUILayoutOption[] options)
     {
-        return Popup(L(l), i, opts.Select((GUIContent x) => x.text).ToArray(), o);
+        return Popup(L(label), selectedIndex, displayedOptions.Select((GUIContent x) => x.text).ToArray(), options);
     }
 
-    public static int IntPopup(string l, int v, string[] names, int[] vals, params GUILayoutOption[] o)
+    public static int IntPopup(string label, int selectedValue, string[] displayedOptions, int[] optionValues, params GUILayoutOption[] options)
     {
-        int num = Popup(l, Array.IndexOf(vals, v), names, o);
-        if (num < 0 || num >= vals.Length)
+        int num = Popup(label, Array.IndexOf(optionValues, selectedValue), displayedOptions, options);
+        if (num < 0 || num >= optionValues.Length)
         {
-            return v;
+            return selectedValue;
         }
-        return vals[num];
+        return optionValues[num];
     }
 
-    public static int IntPopup(int v, string[] names, int[] vals, params GUILayoutOption[] o)
+    public static int IntPopup(int selectedValue, string[] displayedOptions, int[] optionValues, params GUILayoutOption[] options)
     {
-        return IntPopup(N, v, names, vals, o);
+        return IntPopup(N, selectedValue, displayedOptions, optionValues, options);
     }
 
-    public static int MaskField(string l, int m, string[] opts, params GUILayoutOption[] o)
+    public static int MaskField(string label, int mask, string[] displayedOptions, params GUILayoutOption[] o)
     {
-        return F.Take("mask", l, m, typeof(int), o, (Form.Cell c) =>
+        return F.Take("mask", label, mask, typeof(int), o, (Form.Cell c) =>
         {
-            c.options = opts;
+            c.options = displayedOptions;
         });
     }
 
-    public static int MaskField(int m, string[] opts, params GUILayoutOption[] o)
+    public static int MaskField(int mask, string[] displayedOptions, params GUILayoutOption[] options)
     {
-        return MaskField(N, m, opts, o);
+        return MaskField(N, mask, displayedOptions, options);
     }
 
-    public static Enum EnumPopup(string l, Enum v, params GUILayoutOption[] o)
+    public static Enum EnumPopup(string label, Enum selected, params GUILayoutOption[] options)
     {
-        return (Enum)F.Take("value", l, (object)v, v.GetType(), o, (Action<Form.Cell>)null);
+        return (Enum)F.Take("value", label, (object)selected, selected.GetType(), options, (Action<Form.Cell>)null);
     }
 
-    public static Enum EnumPopup(GUIContent l, Enum v, params GUILayoutOption[] o)
+    public static Enum EnumPopup(GUIContent label, Enum selected, params GUILayoutOption[] options)
     {
-        return EnumPopup(L(l), v, o);
+        return EnumPopup(L(label), selected, options);
     }
 
-    public static Enum EnumPopup(Enum v, params GUILayoutOption[] o)
+    public static Enum EnumPopup(Enum selected, params GUILayoutOption[] options)
     {
-        return EnumPopup(N, v, o);
+        return EnumPopup(N, selected, options);
     }
 
-    public static Enum EnumFlagsField(string l, Enum v, params GUILayoutOption[] o)
+    public static Enum EnumFlagsField(string label, Enum enumValue, params GUILayoutOption[] options)
     {
-        object[] array = Enum.GetValues(v.GetType()).Cast<object>().Where((object x) =>
+        object[] array = Enum.GetValues(enumValue.GetType()).Cast<object>().Where((object x) =>
         {
             long num5 = Convert.ToInt64(x);
             return num5 > 0 && (num5 & (num5 - 1)) == 0;
@@ -3654,12 +3654,12 @@ public static partial class EditorGUILayout
         int num = 0;
         for (int num2 = 0; num2 < array.Length; num2++)
         {
-            if (v.HasFlag((Enum)array[num2]))
+            if (enumValue.HasFlag((Enum)array[num2]))
             {
                 num |= 1 << num2;
             }
         }
-        num = MaskField(l, num, array.Select((object x) => x.ToString()).ToArray(), o);
+        num = MaskField(label, num, array.Select((object x) => x.ToString()).ToArray(), options);
         long num3 = 0L;
         for (int num4 = 0; num4 < array.Length; num4++)
         {
@@ -3668,133 +3668,133 @@ public static partial class EditorGUILayout
                 num3 |= Convert.ToInt64(array[num4]);
             }
         }
-        return (Enum)Enum.ToObject(v.GetType(), num3);
+        return (Enum)Enum.ToObject(enumValue.GetType(), num3);
     }
 
-    public static Color ColorField(string l, Color v, params GUILayoutOption[] o)
+    public static Color ColorField(string label, Color value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static Color ColorField(GUIContent l, Color v, params GUILayoutOption[] o)
+    public static Color ColorField(GUIContent label, Color value, params GUILayoutOption[] options)
     {
-        return V(L(l), v, o);
+        return V(L(label), value, options);
     }
 
-    public static Color ColorField(Color v, params GUILayoutOption[] o)
+    public static Color ColorField(Color value, params GUILayoutOption[] options)
     {
-        return V(N, v, o);
+        return V(N, value, options);
     }
 
-    public static Vector2 Vector2Field(string l, Vector2 v, params GUILayoutOption[] o)
+    public static Vector2 Vector2Field(string label, Vector2 value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static Vector3 Vector3Field(string l, Vector3 v, params GUILayoutOption[] o)
+    public static Vector3 Vector3Field(string label, Vector3 value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static Vector4 Vector4Field(string l, Vector4 v, params GUILayoutOption[] o)
+    public static Vector4 Vector4Field(string label, Vector4 value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static Vector2Int Vector2IntField(string l, Vector2Int v, params GUILayoutOption[] o)
+    public static Vector2Int Vector2IntField(string label, Vector2Int value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static Vector3Int Vector3IntField(string l, Vector3Int v, params GUILayoutOption[] o)
+    public static Vector3Int Vector3IntField(string label, Vector3Int value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static Rect RectField(string l, Rect v, params GUILayoutOption[] o)
+    public static Rect RectField(string label, Rect value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static Bounds BoundsField(string l, Bounds v, params GUILayoutOption[] o)
+    public static Bounds BoundsField(string label, Bounds value, params GUILayoutOption[] options)
     {
-        return V(l, v, o);
+        return V(label, value, options);
     }
 
-    public static AnimationCurve CurveField(string l, AnimationCurve v, params GUILayoutOption[] o)
+    public static AnimationCurve CurveField(string label, AnimationCurve value, params GUILayoutOption[] options)
     {
-        return V(l, v ?? new AnimationCurve(), o);
+        return V(label, value ?? new AnimationCurve(), options);
     }
 
-    public static AnimationCurve CurveField(AnimationCurve v, params GUILayoutOption[] o)
+    public static AnimationCurve CurveField(AnimationCurve value, params GUILayoutOption[] options)
     {
-        return V(N, v ?? new AnimationCurve(), o);
+        return V(N, value ?? new AnimationCurve(), options);
     }
 
-    public static Gradient GradientField(string l, Gradient v, params GUILayoutOption[] o)
+    public static Gradient GradientField(string label, Gradient value, params GUILayoutOption[] options)
     {
-        return V(l, v ?? new Gradient(), o);
+        return V(label, value ?? new Gradient(), options);
     }
 
-    public static Star3D.Object ObjectField(string l, Star3D.Object v, Type t, bool scene = true, params GUILayoutOption[] o)
+    public static Star3D.Object ObjectField(string label, Star3D.Object obj, Type objType, bool allowSceneObjects = true, params GUILayoutOption[] options)
     {
-        return F.Take("value", l, v, t, o);
+        return F.Take("value", label, obj, objType, options);
     }
 
-    public static Star3D.Object ObjectField(GUIContent l, Star3D.Object v, Type t, bool scene = true, params GUILayoutOption[] o)
+    public static Star3D.Object ObjectField(GUIContent label, Star3D.Object obj, Type objType, bool allowSceneObjects = true, params GUILayoutOption[] options)
     {
-        return ObjectField(L(l), v, t, scene, o);
+        return ObjectField(L(label), obj, objType, allowSceneObjects, options);
     }
 
-    public static Star3D.Object ObjectField(Star3D.Object v, Type t, bool scene = true, params GUILayoutOption[] o)
+    public static Star3D.Object ObjectField(Star3D.Object obj, Type objType, bool allowSceneObjects = true, params GUILayoutOption[] options)
     {
-        return ObjectField(N, v, t, scene, o);
+        return ObjectField(N, obj, objType, allowSceneObjects, options);
     }
 
-    public static void ObjectField(SerializedProperty p, params GUILayoutOption[] o)
+    public static void ObjectField(SerializedProperty property, params GUILayoutOption[] options)
     {
-        PropertyField(p);
+        PropertyField(property);
     }
 
-    public static string TagField(string l, string v, params GUILayoutOption[] o)
+    public static string TagField(string label, string tag, params GUILayoutOption[] options)
     {
-        string[] array = (from x in TagList.All.Append(v)
+        string[] array = (from x in TagList.All.Append(tag)
             where !string.IsNullOrEmpty(x)
             select x).Distinct().ToArray();
-        int num = Popup(l, Array.IndexOf(array, v), array, o);
+        int num = Popup(label, Array.IndexOf(array, tag), array, options);
         if (num < 0)
         {
-            return v;
+            return tag;
         }
         return array[num];
     }
 
-    public static string TagField(string v, params GUILayoutOption[] o)
+    public static string TagField(string tag, params GUILayoutOption[] options)
     {
-        return TagField(N, v, o);
+        return TagField(N, tag, options);
     }
 
-    public static int LayerField(string l, int v, params GUILayoutOption[] o)
+    public static int LayerField(string label, int layer, params GUILayoutOption[] options)
     {
         int[] array = (from i in Enumerable.Range(0, 32)
             where LayerMask.LayerToName(i) != ""
             select i).ToArray();
-        return IntPopup(l, v, array.Select(LayerMask.LayerToName).ToArray(), array, o);
+        return IntPopup(label, layer, array.Select(LayerMask.LayerToName).ToArray(), array, options);
     }
 
-    public static int LayerField(int v, params GUILayoutOption[] o)
+    public static int LayerField(int layer, params GUILayoutOption[] options)
     {
-        return LayerField(N, v, o);
+        return LayerField(N, layer, options);
     }
 
-    public static bool Foldout(bool v, string l, bool toggleOnLabelClick = true, GUIStyle s = null)
+    public static bool Foldout(bool foldout, string content, bool toggleOnLabelClick = true, GUIStyle style = null)
     {
-        return F.Take("foldout", l, v, typeof(bool));
+        return F.Take("foldout", content, foldout, typeof(bool));
     }
 
-    public static bool Foldout(bool v, GUIContent l, bool toggleOnLabelClick = true)
+    public static bool Foldout(bool foldout, GUIContent content, bool toggleOnLabelClick = true)
     {
-        return Foldout(v, l.text);
+        return Foldout(foldout, content.text);
     }
 
     public static bool BeginFoldoutHeaderGroup(bool v, string l)
@@ -3806,19 +3806,19 @@ public static partial class EditorGUILayout
     {
     }
 
-    public static bool InspectorTitlebar(bool v, Star3D.Object o)
+    public static bool InspectorTitlebar(bool foldout, Star3D.Object targetObj)
     {
-        return Foldout(v, ObjectNames.NicifyVariableName(o.GetType().Name));
+        return Foldout(foldout, ObjectNames.NicifyVariableName(targetObj.GetType().Name));
     }
 
-    public static void HelpBox(string t, MessageType k, bool wide = true)
+    public static void HelpBox(string message, MessageType type, bool wide = true)
     {
-        F.Add("help", t).text = k.ToString();
+        F.Add("help", message).text = type.ToString();
     }
 
-    public static void Space(float v = 6f, bool expand = true)
+    public static void Space(float width = 6f, bool expand = true)
     {
-        F.Add("space", "", v);
+        F.Add("space", "", width);
     }
 
     public static void Separator()
@@ -3826,30 +3826,30 @@ public static partial class EditorGUILayout
         F.Add("space", "", 8f);
     }
 
-    public static bool DropdownButton(GUIContent c, FocusType f, params GUILayoutOption[] o)
+    public static bool DropdownButton(GUIContent content, FocusType focusType, params GUILayoutOption[] options)
     {
-        return F.Hit(c.text, o);
+        return F.Hit(content.text, options);
     }
 
-    public static bool LinkButton(string t, params GUILayoutOption[] o)
+    public static bool LinkButton(string label, params GUILayoutOption[] options)
     {
-        return F.Hit(t, o, (Form.Cell c) =>
+        return F.Hit(label, options, (Form.Cell c) =>
         {
             c.text = "link";
         });
     }
 
-    public static Rect BeginHorizontal(params GUILayoutOption[] o)
+    public static Rect BeginHorizontal(params GUILayoutOption[] options)
     {
-        F.Open("h", "", o);
+        F.Open("h", "", options);
         return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
-    public static Rect BeginHorizontal(GUIStyle s, params GUILayoutOption[] o)
+    public static Rect BeginHorizontal(GUIStyle style, params GUILayoutOption[] options)
     {
         Form f = F;
-        string text = s?.name;
-        f.Open((text == "helpBox" || text == "box") ? "hbox" : "h", "", o);
+        string text = style?.name;
+        f.Open((text == "helpBox" || text == "box") ? "hbox" : "h", "", options);
         return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
@@ -3858,17 +3858,17 @@ public static partial class EditorGUILayout
         F.Shut();
     }
 
-    public static Rect BeginVertical(params GUILayoutOption[] o)
+    public static Rect BeginVertical(params GUILayoutOption[] options)
     {
-        F.Open("v", "", o);
+        F.Open("v", "", options);
         return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
-    public static Rect BeginVertical(GUIStyle s, params GUILayoutOption[] o)
+    public static Rect BeginVertical(GUIStyle style, params GUILayoutOption[] options)
     {
         Form f = F;
-        string text = s?.name;
-        f.Open((text == "helpBox" || text == "box") ? "box" : "v", "", o);
+        string text = style?.name;
+        f.Open((text == "helpBox" || text == "box") ? "box" : "v", "", options);
         return GuiPaint.pen != null ? GUILayoutUtility.Group : full;
     }
 
@@ -3883,11 +3883,11 @@ public static partial class EditorGUILayout
         F.Shut();
     }
 
-    public static Vector2 BeginScrollView(Vector2 p, params GUILayoutOption[] o)
+    public static Vector2 BeginScrollView(Vector2 scrollPosition, params GUILayoutOption[] options)
     {
-        if (GuiPaint.pen != null) return GUILayout.BeginScrollView(p, o);
-        F.Open("v", "", o);
-        return p;
+        if (GuiPaint.pen != null) return GUILayout.BeginScrollView(scrollPosition, options);
+        F.Open("v", "", options);
+        return scrollPosition;
     }
 
     public static void EndScrollView()
@@ -3896,11 +3896,11 @@ public static partial class EditorGUILayout
         F.Shut();
     }
 
-    public static bool BeginToggleGroup(string l, bool v)
+    public static bool BeginToggleGroup(string label, bool toggle)
     {
-        v = ToggleLeft(l, v);
-        EditorGUI.BeginDisabledGroup(!v);
-        return v;
+        toggle = ToggleLeft(label, toggle);
+        EditorGUI.BeginDisabledGroup(!toggle);
+        return toggle;
     }
 
     public static void EndToggleGroup()
@@ -3908,23 +3908,23 @@ public static partial class EditorGUILayout
         EditorGUI.EndDisabledGroup();
     }
 
-    public static bool BeginFadeGroup(float v)
+    public static bool BeginFadeGroup(float value)
     {
-        return v > 0.001f;
+        return value > 0.001f;
     }
 
     public static void EndFadeGroup()
     {
     }
 
-    public static Rect GetControlRect(params GUILayoutOption[] o)
+    public static Rect GetControlRect(params GUILayoutOption[] options)
     {
-        return GetControlRect(true, 18f, o);
+        return GetControlRect(true, 18f, options);
     }
 
-    public static Rect GetControlRect(bool label, float h, params GUILayoutOption[] o)
+    public static Rect GetControlRect(bool hasLabel, float height, params GUILayoutOption[] options)
     {
-        return GuiPaint.pen != null ? GUILayoutUtility.GetRect(60f, h <= 20f ? 34f : h, [GUILayout.ExpandWidth(true), .. o]) : new Rect(0f, rects++ * 20, 320f, h);
+        return GuiPaint.pen != null ? GUILayoutUtility.GetRect(60f, height <= 20f ? 34f : height, [GUILayout.ExpandWidth(true), .. options]) : new Rect(0f, rects++ * 20, 320f, height);
     }
 }
 
@@ -3958,21 +3958,21 @@ public sealed class SceneView : EditorWindow
 
     private static void Put(Vector3 p, Quaternion q, float s) => EditorHost.look?.Invoke(p, q, s);
 
-    public void LookAt(Vector3 p) => Put(p, rotation, size);
+    public void LookAt(Vector3 point) => Put(point, rotation, size);
 
-    public void LookAt(Vector3 p, Quaternion q) => Put(p, q, size);
+    public void LookAt(Vector3 point, Quaternion direction) => Put(point, direction, size);
 
-    public void LookAt(Vector3 p, Quaternion q, float s) => Put(p, q, s);
+    public void LookAt(Vector3 point, Quaternion direction, float newSize) => Put(point, direction, newSize);
 
-    public void LookAt(Vector3 p, Quaternion q, float s, bool ortho) => Put(p, q, s);
+    public void LookAt(Vector3 point, Quaternion direction, float newSize, bool ortho) => Put(point, direction, newSize);
 
-    public void LookAt(Vector3 p, Quaternion q, float s, bool ortho, bool instant) => Put(p, q, s);
+    public void LookAt(Vector3 point, Quaternion direction, float newSize, bool ortho, bool instant) => Put(point, direction, newSize);
 
-    public void LookAtDirect(Vector3 p, Quaternion q) => Put(p, q, size);
+    public void LookAtDirect(Vector3 point, Quaternion direction) => Put(point, direction, size);
 
-    public void LookAtDirect(Vector3 p, Quaternion q, float s) => Put(p, q, s);
+    public void LookAtDirect(Vector3 point, Quaternion direction, float newSize) => Put(point, direction, newSize);
 
-    public bool Frame(Bounds b, bool instant = true) { Put(b.center, rotation, Mathf.Max(.05f, b.extents.magnitude)); return true; }
+    public bool Frame(Bounds bounds, bool instant = true) { Put(bounds.center, rotation, Mathf.Max(.05f, bounds.extents.magnitude)); return true; }
 
     public static bool FrameLastActiveSceneView() => lastActiveSceneView.FrameSelected();
 
@@ -3988,7 +3988,7 @@ public sealed class SceneView : EditorWindow
 
     public void MoveToView() { if (Selection.activeTransform is { } t) MoveToView(t); }
 
-    public void MoveToView(Transform t) { Undo.RecordObject(t, "Move to view"); t.position = pivot; }
+    public void MoveToView(Transform target) { Undo.RecordObject(target, "Move to view"); target.position = pivot; }
 
     public void ResetCameraSettings() => Put(new Vector3(0, .5f, 0), Quaternion.Euler(25, -35, 0), 6f);
 
@@ -4116,11 +4116,11 @@ public static partial class EditorApplication
         EditorHost.repaint?.Invoke();
     }
 
-    public static bool ExecuteMenuItem(string path)
+    public static bool ExecuteMenuItem(string menuItemPath)
     {
         foreach (var (methodInfo, menuItem) in Menus())
         {
-            if (menuItem.menuItem == path && !menuItem.validate)
+            if (menuItem.menuItem == menuItemPath && !menuItem.validate)
             {
                 methodInfo.Invoke(null, (methodInfo.GetParameters().Length == 0) ? null : new object[1]
                 {
@@ -4265,9 +4265,9 @@ public static partial class EditorGUIUtility
 
     public static Texture2D whiteTexture => Texture2D.whiteTexture;
 
-    public static GUIContent IconContent(string n, string tip = "")
+    public static GUIContent IconContent(string name, string text = "")
     {
-        return new GUIContent("", tip);
+        return new GUIContent("", text);
     }
 
     public static GUIContent TrTextContent(string t, string tip = null)
@@ -4275,18 +4275,18 @@ public static partial class EditorGUIUtility
         return new GUIContent(t, tip);
     }
 
-    public static void PingObject(Object o)
+    public static void PingObject(Object obj)
     {
-        string assetPath = AssetDatabase.GetAssetPath(o);
+        string assetPath = AssetDatabase.GetAssetPath(obj);
         if (assetPath != null && assetPath.Length > 0)
         {
             EditorHost.ping?.Invoke(assetPath);
             return;
         }
-        EditorHost.select?.Invoke(new Object[1] { o });
+        EditorHost.select?.Invoke(new Object[1] { obj });
     }
 
-    public static void LookLikeControls(float a = 0f, float b = 0f)
+    public static void LookLikeControls(float _labelWidth = 0f, float _fieldWidth = 0f)
     {
     }
 }
@@ -4304,8 +4304,8 @@ public abstract class AssetPostprocessor
     public AssetImporter assetImporter { get; internal set; }
     public object context => null;
     public virtual uint GetVersion() => 0;
-    public void LogWarning(string m, Star3D.Object o = null) => Debug.LogWarning(m, o);
-    public void LogError(string m, Star3D.Object o = null) => Debug.LogError(m, o);
+    public void LogWarning(string warning, Star3D.Object context = null) => Debug.LogWarning(warning, context);
+    public void LogError(string warning, Star3D.Object context = null) => Debug.LogError(warning, context);
 
     const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     static IEnumerable<Type> Mine => Types.Every.Where(t => typeof(AssetPostprocessor).IsAssignableFrom(t) && !t.IsAbstract);
@@ -4457,12 +4457,12 @@ public static partial class Selection
         selectionChanged = null;
     }
 
-    public static bool Contains(Star3D.Object o)
+    public static bool Contains(Star3D.Object obj)
     {
-        return S.Contains(o, null);
+        return S.Contains(obj, null);
     }
 
-    public static T[] GetFiltered<T>(SelectionMode m)
+    public static T[] GetFiltered<T>(SelectionMode mode)
     {
         return S.SelectMany((Star3D.Object o) =>
         {
@@ -4474,7 +4474,7 @@ public static partial class Selection
             {
                 return Array.Empty<T>();
             }
-            return (!m.HasFlag(SelectionMode.Deep)) ? gameObject.GetComponents<T>() : gameObject.GetComponentsInChildren<T>(inactive: true);
+            return (!mode.HasFlag(SelectionMode.Deep)) ? gameObject.GetComponents<T>() : gameObject.GetComponentsInChildren<T>(includeInactive: true);
         }).ToArray();
     }
 }
@@ -4605,14 +4605,14 @@ public partial class SerializedObject : IDisposable
 
     public bool hasModifiedProperties => dirty;
 
-    public SerializedObject(Star3D.Object o)
+    public SerializedObject(Star3D.Object obj)
     {
-        t = new Star3D.Object[1] { o };
+        t = new Star3D.Object[1] { obj };
     }
 
-    public SerializedObject(Star3D.Object[] o)
+    public SerializedObject(Star3D.Object[] objs)
     {
-        t = o;
+        t = objs;
     }
 
     public void Update()
@@ -4663,10 +4663,10 @@ public partial class SerializedObject : IDisposable
         return char.ToLowerInvariant(n[2]) + n.Substring(3);
     }
 
-    public SerializedProperty FindProperty(string path)
+    public SerializedProperty FindProperty(string propertyPath)
     {
         SerializedProperty serializedProperty = null;
-        string[] array = path.Replace(".Array.data[", "[").Split('.');
+        string[] array = propertyPath.Replace(".Array.data[", "[").Split('.');
         foreach (string text in array)
         {
             string n = text;
@@ -4759,50 +4759,50 @@ public static partial class Undo
         undoRedoPerformed = null;
     }
 
-    public static void RecordObject(Star3D.Object o, string n)
+    public static void RecordObject(Star3D.Object objectToUndo, string n)
     {
-        name = n; EditorHost.watch?.Invoke(o);
+        name = n; EditorHost.watch?.Invoke(objectToUndo);
     }
 
-    public static void RecordObjects(Star3D.Object[] o, string n)
+    public static void RecordObjects(Star3D.Object[] objectsToUndo, string n)
     {
-        name = n; foreach (var x in o) EditorHost.watch?.Invoke(x);
+        name = n; foreach (var x in objectsToUndo) EditorHost.watch?.Invoke(x);
     }
 
-    public static void RegisterCompleteObjectUndo(Star3D.Object o, string n)
+    public static void RegisterCompleteObjectUndo(Star3D.Object objectToUndo, string n)
     {
-        name = n; EditorHost.watch?.Invoke(o);
+        name = n; EditorHost.watch?.Invoke(objectToUndo);
     }
 
-    public static void RegisterCreatedObjectUndo(Star3D.Object o, string n)
+    public static void RegisterCreatedObjectUndo(Star3D.Object objectToUndo, string n)
     {
         name = n;
     }
 
-    public static void RegisterFullObjectHierarchyUndo(Star3D.Object o, string n)
+    public static void RegisterFullObjectHierarchyUndo(Star3D.Object objectToUndo, string n)
     {
         name = n;
     }
 
-    public static void DestroyObjectImmediate(Star3D.Object o)
+    public static void DestroyObjectImmediate(Star3D.Object objectToUndo)
     {
-        Star3D.Object.DestroyImmediate(o);
+        Star3D.Object.DestroyImmediate(objectToUndo);
     }
 
-    public static T AddComponent<T>(GameObject g) where T : Component
+    public static T AddComponent<T>(GameObject gameObject) where T : Component
     {
-        return g.AddComponent<T>();
+        return gameObject.AddComponent<T>();
     }
 
-    public static Component AddComponent(GameObject g, Type t)
+    public static Component AddComponent(GameObject gameObject, Type type)
     {
-        return g.AddComponent(t);
+        return gameObject.AddComponent(type);
     }
 
-    public static void SetTransformParent(Transform t, Transform p, string n)
+    public static void SetTransformParent(Transform transform, Transform newParent, string n)
     {
         name = n;
-        t.SetParent(p);
+        transform.SetParent(newParent);
     }
 
     public static void SetCurrentGroupName(string n)
@@ -4815,7 +4815,7 @@ public static partial class Undo
         return 0;
     }
 
-    public static void CollapseUndoOperations(int g)
+    public static void CollapseUndoOperations(int groupIndex)
     {
     }
 

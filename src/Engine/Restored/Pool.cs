@@ -12,14 +12,14 @@ public static class GenericPool<T> where T : class, new()
         return p.Get();
     }
 
-    public static PooledObject<T> Get(out T v)
+    public static PooledObject<T> Get(out T value)
     {
-        return p.Get(out v);
+        return p.Get(out value);
     }
 
-    public static void Release(T c)
+    public static void Release(T toRelease)
     {
-        p.Release(c);
+        p.Release(toRelease);
     }
 }
 
@@ -35,22 +35,22 @@ public class CollectionPool<C, T> where C : class, ICollection<T>, new()
         return p.Get();
     }
 
-    public static PooledObject<C> Get(out C v)
+    public static PooledObject<C> Get(out C value)
     {
-        return p.Get(out v);
+        return p.Get(out value);
     }
 
-    public static void Release(C c)
+    public static void Release(C toRelease)
     {
-        p.Release(c);
+        p.Release(toRelease);
     }
 }
 
-public readonly struct PooledObject<T>(T v, IObjectPool<T> p) : IDisposable where T : class
+public readonly struct PooledObject<T>(T value, IObjectPool<T> pool) : IDisposable where T : class
 {
-    private readonly T v = v;
+    private readonly T v = value;
 
-    private readonly IObjectPool<T> p = p;
+    private readonly IObjectPool<T> p = pool;
 
     public void Dispose()
     {
@@ -118,26 +118,26 @@ public class ObjectPool<T> : IDisposable, IObjectPool<T> where T : class
         return new PooledObject<T>(v = Get(), this);
     }
 
-    public void Release(T e)
+    public void Release(T element)
     {
         if (check)
         {
             foreach (T item in l)
             {
-                if (item == e)
+                if (item == element)
                 {
                     throw new InvalidOperationException("Trying to release an object that has already been released to the pool.");
                 }
             }
         }
-        back?.Invoke(e);
+        back?.Invoke(element);
         if (l.Count < max)
         {
-            l.Add(e);
+            l.Add(element);
             return;
         }
         CountAll--;
-        gone?.Invoke(e);
+        gone?.Invoke(element);
     }
 
     public void Clear()
@@ -187,7 +187,7 @@ public interface IObjectPool<T> where T : class
 
     PooledObject<T> Get(out T v);
 
-    void Release(T e);
+    void Release(T element);
 
     void Clear();
 }

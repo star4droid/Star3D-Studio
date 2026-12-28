@@ -27,31 +27,31 @@ public enum CollisionDetectionMode { Discrete, Continuous, ContinuousDynamic, Co
     internal void Show(float t, float ahead) { if (inter == RigidbodyInterpolation.None || ptr == 0 || transform.version != seen) return; if (inter == RigidbodyInterpolation.Interpolate) { if (p0 == p1 && q0 == q1 && transform.position == p1) return; Place(Vector3.Lerp(p0, p1, t), Quaternion.Slerp(q0, q1, t)); } else { var v = linearVelocity; Place(p1 + v * ahead, q1); } }
     public Vector3 position { get => ptr != 0 && transform.version == seen ? p1 : transform.position; set { transform.position = value; if (ptr != 0) Pull(); } } public Quaternion rotation { get => ptr != 0 && transform.version == seen ? q1 : transform.rotation; set { transform.rotation = value; if (ptr != 0) Pull(); } }
     public Vector3 linearVelocity { get { if (ptr == 0) return startV; Px.px_velocity(ptr, out var v, out _); return v; } set { if (ptr == 0) { startV = value; pendingV = true; } else Px.px_set_velocity(ptr, value); } } public Vector3 velocity { get => linearVelocity; set => linearVelocity = value; } public Vector3 angularVelocity { get { if (ptr == 0) return startW; Px.px_velocity(ptr, out _, out var v); return v; } set { if (ptr == 0) { startW = value; pendingW = true; } else Px.px_set_angular(ptr, value); } }
-    public Vector3 worldCenterOfMass => position + rotation * centerOfMass; public Vector3 GetPointVelocity(Vector3 p) => linearVelocity + Vector3.Cross(angularVelocity, p - worldCenterOfMass); public Vector3 GetRelativePointVelocity(Vector3 p) => GetPointVelocity(transform.TransformPoint(p));
-    public void AddForce(Vector3 f, ForceMode mode = ForceMode.Force)
+    public Vector3 worldCenterOfMass => position + rotation * centerOfMass; public Vector3 GetPointVelocity(Vector3 worldPoint) => linearVelocity + Vector3.Cross(angularVelocity, worldPoint - worldCenterOfMass); public Vector3 GetRelativePointVelocity(Vector3 relativePoint) => GetPointVelocity(transform.TransformPoint(relativePoint));
+    public void AddForce(Vector3 force, ForceMode mode = ForceMode.Force)
 {
     if (ptr != 0)
     {
-        Pushed(f, mode, turn: false);
+        Pushed(force, mode, turn: false);
         Fresh();
-        Px.px_force(ptr, in f, (int)mode);
+        Px.px_force(ptr, in force, (int)mode);
     }
-} public void AddForce(float x, float y, float z, ForceMode mode = default) => AddForce(new Vector3(x, y, z), mode); public void AddRelativeForce(Vector3 f, ForceMode mode = default) => AddForce(rotation * f, mode); public void AddRelativeForce(float x, float y, float z, ForceMode mode = default) => AddRelativeForce(new Vector3(x, y, z), mode);
-    public void AddTorque(Vector3 f, ForceMode mode = ForceMode.Force)
+} public void AddForce(float x, float y, float z, ForceMode mode = default) => AddForce(new Vector3(x, y, z), mode); public void AddRelativeForce(Vector3 force, ForceMode mode = default) => AddForce(rotation * force, mode); public void AddRelativeForce(float x, float y, float z, ForceMode mode = default) => AddRelativeForce(new Vector3(x, y, z), mode);
+    public void AddTorque(Vector3 torque, ForceMode mode = ForceMode.Force)
 {
     if (ptr != 0)
     {
-        Pushed(f, mode, turn: true);
+        Pushed(torque, mode, turn: true);
         Fresh();
-        Px.px_torque(ptr, in f, (int)mode);
+        Px.px_torque(ptr, in torque, (int)mode);
     }
-} public void AddTorque(float x, float y, float z, ForceMode mode = default) => AddTorque(new Vector3(x, y, z), mode); public void AddRelativeTorque(Vector3 f, ForceMode mode = default) => AddTorque(rotation * f, mode); public void AddRelativeTorque(float x, float y, float z, ForceMode mode = default) => AddRelativeTorque(new Vector3(x, y, z), mode);
-    public void AddForceAtPosition(Vector3 f, Vector3 p, ForceMode mode = default) { if (ptr == 0) return; Fresh(); Px.px_force_at(ptr, f, p, (int)mode); }
-    public void AddExplosionForce(float force, Vector3 at, float radius, float up = 0, ForceMode mode = default) { if (ptr == 0 || kin) return; var c = at; c.y -= up; var near = ClosestPointOnBounds(at); float far = (near - at).magnitude; if (radius > 0 && far > radius) return; var d = near - c; if (d.sqrMagnitude < 1e-10f) d = worldCenterOfMass - c; if (d.sqrMagnitude < 1e-10f) d = Vector3.up; AddForceAtPosition(d.normalized * force * (radius > 0 ? 1 - Mathf.Clamp01(far / radius) : 1), near, mode); }
-    public void MovePosition(Vector3 p) { if (kin && ptr != 0) target = (p, target?.q ?? rotation); else position = p; } public void MoveRotation(Quaternion q) { if (kin && ptr != 0) target = (target?.p ?? position, q); else rotation = q; } public void Move(Vector3 p, Quaternion q) { MovePosition(p); MoveRotation(q); }
+} public void AddTorque(float x, float y, float z, ForceMode mode = default) => AddTorque(new Vector3(x, y, z), mode); public void AddRelativeTorque(Vector3 torque, ForceMode mode = default) => AddTorque(rotation * torque, mode); public void AddRelativeTorque(float x, float y, float z, ForceMode mode = default) => AddRelativeTorque(new Vector3(x, y, z), mode);
+    public void AddForceAtPosition(Vector3 force, Vector3 position, ForceMode mode = default) { if (ptr == 0) return; Fresh(); Px.px_force_at(ptr, force, position, (int)mode); }
+    public void AddExplosionForce(float explosionForce, Vector3 explosionPosition, float explosionRadius, float upwardsModifier = 0, ForceMode mode = default) { if (ptr == 0 || kin) return; var c = explosionPosition; c.y -= upwardsModifier; var near = ClosestPointOnBounds(explosionPosition); float far = (near - explosionPosition).magnitude; if (explosionRadius > 0 && far > explosionRadius) return; var d = near - c; if (d.sqrMagnitude < 1e-10f) d = worldCenterOfMass - c; if (d.sqrMagnitude < 1e-10f) d = Vector3.up; AddForceAtPosition(d.normalized * explosionForce * (explosionRadius > 0 ? 1 - Mathf.Clamp01(far / explosionRadius) : 1), near, mode); }
+    public void MovePosition(Vector3 p) { if (kin && ptr != 0) target = (p, target?.q ?? rotation); else position = p; } public void MoveRotation(Quaternion rot) { if (kin && ptr != 0) target = (target?.p ?? position, rot); else rotation = rot; } public void Move(Vector3 p, Quaternion q) { MovePosition(p); MoveRotation(q); }
     public void Sleep() { if (ptr != 0) Px.px_sleep(ptr, 1); } public void WakeUp() { if (ptr != 0) Px.px_sleep(ptr, 0); } public bool IsSleeping() => ptr != 0 && Px.px_sleeping(ptr) == 1;
     public Vector3 ClosestPointOnBounds(Vector3 p) { if (cols.Count == 0) return position; var best = p; float d = float.MaxValue; foreach (var c in cols) { var q = c.ClosestPointOnBounds(p); float e = (q - p).sqrMagnitude; if (e < d) { d = e; best = q; } } return best; }
-    public unsafe bool SweepTest(Vector3 dir, out RaycastHit hit, float dist = Mathf.Infinity, QueryTriggerInteraction q = default) { hit = default; bool any = false; if (ptr == 0) return false; foreach (var c in cols) { if (c.isTrigger || c.Form(out int kind, out var size, out _, out var lp, out var lr) == false || kind > 2) continue; Px.Hit h; if (Px.px_sweep(kind, size, position + rotation * lp, rotation * lr, dir.normalized, dist, uint.MaxValue, q == QueryTriggerInteraction.Collide || q == 0 && Physics.queriesHitTriggers ? 1 : 0, &h, 1, ptr) == 1 && (!any || h.d < hit.distance)) { hit = new(h); any = true; } } return any; }
+    public unsafe bool SweepTest(Vector3 direction, out RaycastHit hitInfo, float maxDistance = Mathf.Infinity, QueryTriggerInteraction queryTriggerInteraction = default) { hitInfo = default; bool any = false; if (ptr == 0) return false; foreach (var c in cols) { if (c.isTrigger || c.Form(out int kind, out var size, out _, out var lp, out var lr) == false || kind > 2) continue; Px.Hit h; if (Px.px_sweep(kind, size, position + rotation * lp, rotation * lr, direction.normalized, maxDistance, uint.MaxValue, queryTriggerInteraction == QueryTriggerInteraction.Collide || queryTriggerInteraction == 0 && Physics.queriesHitTriggers ? 1 : 0, &h, 1, ptr) == 1 && (!any || h.d < hitInfo.distance)) { hitInfo = new(h); any = true; } } return any; }
 
     private LayerMask exL;
 
@@ -202,7 +202,7 @@ public enum CollisionDetectionMode { Discrete, Continuous, ContinuousDynamic, Co
         }
     }
 
-    public RaycastHit[] SweepTestAll(Vector3 d, float distance = float.PositiveInfinity, QueryTriggerInteraction q = QueryTriggerInteraction.UseGlobal)
+    public RaycastHit[] SweepTestAll(Vector3 direction, float maxDistance = float.PositiveInfinity, QueryTriggerInteraction queryTriggerInteraction = QueryTriggerInteraction.UseGlobal)
     {
         List<RaycastHit> list = new List<RaycastHit>();
         foreach (Collider col in cols)
@@ -213,15 +213,15 @@ public enum CollisionDetectionMode { Discrete, Continuous, ContinuousDynamic, Co
                 RaycastHit[] array;
                 if (col is SphereCollider)
                 {
-                    array = Physics.SphereCastAll(bounds.center, bounds.extents.x, d, distance, -1, q);
+                    array = Physics.SphereCastAll(bounds.center, bounds.extents.x, direction, maxDistance, -1, queryTriggerInteraction);
                 }
                 else if (col is CapsuleCollider k)
                 {
-                    array = Caps(k, d, distance, q);
+                    array = Caps(k, direction, maxDistance, queryTriggerInteraction);
                 }
                 else
                 {
-                    array = ((!(col is BoxCollider boxCollider)) ? Physics.BoxCastAll(bounds.center, bounds.extents, d, Quaternion.identity, distance, -1, q) : Physics.BoxCastAll(boxCollider.transform.TransformPoint(boxCollider.center), Vector3.Scale(boxCollider.size, boxCollider.transform.lossyScale) / 2f, d, boxCollider.transform.rotation, distance, -1, q));
+                    array = ((!(col is BoxCollider boxCollider)) ? Physics.BoxCastAll(bounds.center, bounds.extents, direction, Quaternion.identity, maxDistance, -1, queryTriggerInteraction) : Physics.BoxCastAll(boxCollider.transform.TransformPoint(boxCollider.center), Vector3.Scale(boxCollider.size, boxCollider.transform.lossyScale) / 2f, direction, boxCollider.transform.rotation, maxDistance, -1, queryTriggerInteraction));
                 }
                 IEnumerable<RaycastHit> source = array;
                 list.AddRange(source.Where((RaycastHit x) => (object)x.rigidbody != this));
@@ -610,8 +610,8 @@ public abstract partial class Collider : Behaviour {
     public virtual Bounds bounds { get { if (shape != 0) { Px.px_bounds(Actor, shape, out var a, out var b); var r = new Bounds(); r.SetMinMax(a, b); return r; } return Local().Transformed(transform.localToWorldMatrix); } } internal virtual Bounds Local() => new(Vector3.zero, Vector3.one);
     /// Worked out from the numbers while no physics runs, as when a scene is being edited.
     Vector3 Near(Vector3 p) { var b = Local(); if (this is SphereCollider) { var c = transform.TransformPoint(b.center); var k = transform.lossyScale; float r = b.extents.x * Mathf.Max(MathF.Abs(k.x), Mathf.Max(MathF.Abs(k.y), MathF.Abs(k.z))); var d = p - c; return d.magnitude <= r ? p : c + d.normalized * r; } var l = transform.InverseTransformPoint(p); var q = Vector3.Max(b.min, Vector3.Min(b.max, l)); return q == l ? p : transform.TransformPoint(q); }
-    public Vector3 ClosestPoint(Vector3 p) { if (shape == 0) return Near(p); return Px.px_closest(Actor, shape, p, out var r) < 0 ? ClosestPointOnBounds(p) : r; } public Vector3 ClosestPointOnBounds(Vector3 p) { var b = bounds; return Vector3.Max(b.min, Vector3.Min(b.max, p)); }
-    public bool Raycast(Ray r, out RaycastHit hit, float dist) { hit = default; if (shape == 0 || Px.px_shape_ray(Actor, shape, r.origin, r.direction, dist, out var h) == 0) return false; hit = new(h); return true; }
+    public Vector3 ClosestPoint(Vector3 position) { if (shape == 0) return Near(position); return Px.px_closest(Actor, shape, position, out var r) < 0 ? ClosestPointOnBounds(position) : r; } public Vector3 ClosestPointOnBounds(Vector3 position) { var b = bounds; return Vector3.Max(b.min, Vector3.Min(b.max, position)); }
+    public bool Raycast(Ray ray, out RaycastHit hitInfo, float maxDistance) { hitInfo = default; if (shape == 0 || Px.px_shape_ray(Actor, shape, ray.origin, ray.direction, maxDistance, out var h) == 0) return false; hitInfo = new(h); return true; }
     static void Arc(Vector3 c, Vector3 n, Vector3 from, float r) { var q = from.normalized * r; for (int i = 0; i < 16; i++) Gizmos.DrawLine(c + Quaternion.AngleAxis(i * 180f / 16, n) * q, c + Quaternion.AngleAxis((i + 1) * 180f / 16, n) * q); } internal static void WireCapsule(Vector3 c, Quaternion q, float r, float half) { Vector3 u = q * Vector3.up, s = q * Vector3.right, f = q * Vector3.forward, a = c + u * half, b = c - u * half; Gizmos.DrawCircle(a, u, r, 32); Gizmos.DrawCircle(b, u, r, 32); foreach (var d in new[] { s, -s, f, -f }) Gizmos.DrawLine(a + d * r, b + d * r); Arc(a, f, s, r); Arc(a, s, -f, r); Arc(b, f, -s, r); Arc(b, s, f, r); }
     /// Draws the shape's outline in the scene view.
     internal abstract void Draw(); internal virtual void Fit(Bounds b) { } internal override void Added() { if (Seen(gameObject, false) is { } b) Fit(b); }
@@ -760,6 +760,6 @@ public class ControllerColliderHit { public CharacterController controller { get
     internal override bool Form(out int kind, out Vector3 size, out nint mesh, out Vector3 p, out Quaternion q) { kind = 2; size = new(R, H * .5f, 0); mesh = 0; p = default; q = Quaternion.identity; return true; } Vector3 Mid => transform.position + Vector3.Scale(c, transform.lossyScale);
     internal override void Enter() { if (!World.open || ctrl != 0) return; ctrl = Px.px_ctrl(Mid, R, H, slope * Mathf.Deg2Rad, step * Scale.y, skin, PhysicsMaterial.Plain.Ptr, 0, (ulong)GetInstanceID(), gameObject.layer); if (ctrl == 0) { Debug.LogWarning($"'{name}': the Character Controller's sizes are not usable", this); return; } shape = Px.px_ctrl_shape(ctrl); own = Px.px_ctrl_actor(ctrl); at = transform.version; World.Add(this); } internal override void Leave() => Drop(); internal override void Drop() { if (World.open && ctrl != 0) { World.Gone(this); Px.px_ctrl_free(ctrl); } ctrl = shape = own = 0; isGrounded = false; } internal override void Changed() => S();
     internal override void Follow() { if (ctrl == 0 || transform.version == at) return; at = transform.version; Px.px_ctrl_pose(ctrl, Mid); }
-    public CollisionFlags Move(Vector3 d) { if (ctrl == 0) { if (Runtime.isPlaying) Debug.LogWarning("CharacterController.Move was called on an inactive controller", this); return 0; } Follow(); float dt = Mathf.Max(1e-5f, Time.deltaTime); var from = Mid; int f = Px.px_ctrl_move(ctrl, d, dt, min, gameObject.layer, out var p, out var hits, out int n); var list = new ControllerColliderHit[n]; for (int i = 0; i < n; i++) list[i] = new() { controller = this, collider = World.Col(hits[i].id), point = hits[i].p, normal = hits[i].n, moveDirection = hits[i].dir, moveLength = hits[i].len }; transform.position += p - from; at = transform.version; velocity = (p - from) * (1 / dt); collisionFlags = (CollisionFlags)f; isGrounded = (f & 4) != 0; foreach (var x in list) if (x.collider != null) Runtime.Notify(gameObject, "OnControllerColliderHit", x); return collisionFlags; }
+    public CollisionFlags Move(Vector3 motion) { if (ctrl == 0) { if (Runtime.isPlaying) Debug.LogWarning("CharacterController.Move was called on an inactive controller", this); return 0; } Follow(); float dt = Mathf.Max(1e-5f, Time.deltaTime); var from = Mid; int f = Px.px_ctrl_move(ctrl, motion, dt, min, gameObject.layer, out var p, out var hits, out int n); var list = new ControllerColliderHit[n]; for (int i = 0; i < n; i++) list[i] = new() { controller = this, collider = World.Col(hits[i].id), point = hits[i].p, normal = hits[i].n, moveDirection = hits[i].dir, moveLength = hits[i].len }; transform.position += p - from; at = transform.version; velocity = (p - from) * (1 / dt); collisionFlags = (CollisionFlags)f; isGrounded = (f & 4) != 0; foreach (var x in list) if (x.collider != null) Runtime.Notify(gameObject, "OnControllerColliderHit", x); return collisionFlags; }
     public bool SimpleMove(Vector3 speed) { if (isGrounded) fall = 0; fall += Physics.gravity.y * Time.deltaTime; speed.y = fall; Move(speed * Time.deltaTime); return isGrounded; } internal override void Fit(Bounds b) { c = b.center; r = Mathf.Max(b.size.x, b.size.z) / 2; height = b.size.y; } internal override Bounds Local() => new(c, new(r * 2, Mathf.Max(h, r * 2), r * 2)); internal override void Draw() => WireCapsule(Mid, Quaternion.identity, R, H * .5f);
 }

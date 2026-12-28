@@ -172,7 +172,7 @@ public sealed partial class PlayerInputManager : MonoBehaviour
             }
             return null;
         }
-        PlayerInput componentInChildren = Object.Instantiate(playerPrefab).GetComponentInChildren<PlayerInput>(inactive: true);
+        PlayerInput componentInChildren = Object.Instantiate(playerPrefab).GetComponentInChildren<PlayerInput>(includeInactive: true);
         if (componentInChildren == null)
         {
             Debug.LogWarning("The player prefab has no Player Input", this);
@@ -203,7 +203,7 @@ public sealed partial class PlayerInputManager : MonoBehaviour
         }
         Camera[] array = (from x in with
             where x.p != null && !x.p.destroyed
-            select (!(x.p.camera != null)) ? x.p.GetComponentInChildren<Camera>(inactive: true) : x.p.camera into x
+            select (!(x.p.camera != null)) ? x.p.GetComponentInChildren<Camera>(includeInactive: true) : x.p.camera into x
             where x != null
             select x).ToArray();
         int num = array.Length;

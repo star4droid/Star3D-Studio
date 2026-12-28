@@ -5,9 +5,9 @@ public enum AnimatorControllerParameterType { Float = 1, Int = 3, Bool = 4, Trig
 /// The graph that decides which clips play: layers of states joined by transitions, driven by parameters.
 public class RuntimeAnimatorController : Asset { public virtual AnimationClip[] animationClips => []; internal virtual AnimatorController Graph => null; internal virtual AnimationClip Swap(AnimationClip c) => c; }
 /// Plays another controller with some clips replaced.
-public sealed class AnimatorOverrideController : RuntimeAnimatorController { public RuntimeAnimatorController runtimeAnimatorController; public List<ClipSwap> swaps = new(); internal override AnimatorController Graph => runtimeAnimatorController?.Graph; internal override AnimationClip Swap(AnimationClip c) { foreach (var s in swaps) if (s.from == c && s.to != null) return s.to; return c; } public int overridesCount => Graph?.animationClips.Distinct().Count() ?? 0; public void GetOverrides(List<KeyValuePair<AnimationClip, AnimationClip>> o) { ArgumentNullException.ThrowIfNull(o); o.Clear(); if (Graph != null) foreach (var c in Graph.animationClips.Distinct()) o.Add(new(c, swaps.Find(s => s.from == c)?.to)); } public void ApplyOverrides(IList<KeyValuePair<AnimationClip, AnimationClip>> o) { ArgumentNullException.ThrowIfNull(o); foreach (var k in o) { if (k.Key == null) continue; swaps.RemoveAll(s => s.from == k.Key); if (k.Value != null) swaps.Add(new() { from = k.Key, to = k.Value }); } } public AnimationClip this[AnimationClip c] { get => swaps.Find(s => s.from == c)?.to; set => ApplyOverrides([new(c, value)]); } public AnimationClip this[string n] { get => swaps.Find(s => s.from != null && s.from.name == n)?.to; set { var o = Graph?.animationClips.FirstOrDefault(c => c.name == n); if (o == null) return; swaps.RemoveAll(s => s.from == o); swaps.Add(new() { from = o, to = value }); } } public override AnimationClip[] animationClips => Graph?.animationClips.Select(Swap).ToArray() ?? []; } [Serializable] public sealed class ClipSwap { public AnimationClip from, to; }
-public partial class StateMachineBehaviour : ScriptableObject { public virtual void OnStateEnter(Animator a, AnimatorStateInfo s, int layer) { } public virtual void OnStateUpdate(Animator a, AnimatorStateInfo s, int layer) { } public virtual void OnStateExit(Animator a, AnimatorStateInfo s, int layer) { } public virtual void OnStateMove(Animator a, AnimatorStateInfo s, int layer) { } public virtual void OnStateIK(Animator a, AnimatorStateInfo s, int layer) { } public virtual void OnStateMachineEnter(Animator a, int stateMachinePathHash) { } public virtual void OnStateMachineExit(Animator a, int stateMachinePathHash) { } }
-public struct AnimatorStateInfo { internal string path, name, tg; public float normalizedTime { get; internal set; } public float length { get; internal set; } public float speed { get; internal set; } public float speedMultiplier { get; internal set; } public bool loop { get; internal set; } public readonly int shortNameHash => Animator.StringToHash(name); public readonly int fullPathHash => Animator.StringToHash(path); public readonly int tagHash => Animator.StringToHash(tg); public readonly bool IsName(string n) => n == name || n == path; public readonly bool IsTag(string t) => t == tg; } public struct AnimatorTransitionInfo { internal string path, full, user; public readonly int nameHash => Animator.StringToHash(path); public readonly int fullPathHash => Animator.StringToHash(full); public readonly int userNameHash => Animator.StringToHash(user); public readonly bool IsName(string n) => n == path || n == full; public readonly bool IsUserName(string n) => n == (user ?? ""); public DurationUnit durationUnit { get; internal set; } public float normalizedTime { get; internal set; } public float duration { get; internal set; } public bool anyState { get; internal set; } } public struct AnimatorClipInfo { public AnimationClip clip; public float weight; }
+public sealed class AnimatorOverrideController : RuntimeAnimatorController { public RuntimeAnimatorController runtimeAnimatorController; public List<ClipSwap> swaps = new(); internal override AnimatorController Graph => runtimeAnimatorController?.Graph; internal override AnimationClip Swap(AnimationClip c) { foreach (var s in swaps) if (s.from == c && s.to != null) return s.to; return c; } public int overridesCount => Graph?.animationClips.Distinct().Count() ?? 0; public void GetOverrides(List<KeyValuePair<AnimationClip, AnimationClip>> overrides) { ArgumentNullException.ThrowIfNull(overrides); overrides.Clear(); if (Graph != null) foreach (var c in Graph.animationClips.Distinct()) overrides.Add(new(c, swaps.Find(s => s.from == c)?.to)); } public void ApplyOverrides(IList<KeyValuePair<AnimationClip, AnimationClip>> overrides) { ArgumentNullException.ThrowIfNull(overrides); foreach (var k in overrides) { if (k.Key == null) continue; swaps.RemoveAll(s => s.from == k.Key); if (k.Value != null) swaps.Add(new() { from = k.Key, to = k.Value }); } } public AnimationClip this[AnimationClip c] { get => swaps.Find(s => s.from == c)?.to; set => ApplyOverrides([new(c, value)]); } public AnimationClip this[string n] { get => swaps.Find(s => s.from != null && s.from.name == n)?.to; set { var o = Graph?.animationClips.FirstOrDefault(c => c.name == n); if (o == null) return; swaps.RemoveAll(s => s.from == o); swaps.Add(new() { from = o, to = value }); } } public override AnimationClip[] animationClips => Graph?.animationClips.Select(Swap).ToArray() ?? []; } [Serializable] public sealed class ClipSwap { public AnimationClip from, to; }
+public partial class StateMachineBehaviour : ScriptableObject { public virtual void OnStateEnter(Animator animator, AnimatorStateInfo stateInfo, int layerIndex) { } public virtual void OnStateUpdate(Animator animator, AnimatorStateInfo stateInfo, int layerIndex) { } public virtual void OnStateExit(Animator animator, AnimatorStateInfo stateInfo, int layerIndex) { } public virtual void OnStateMove(Animator animator, AnimatorStateInfo stateInfo, int layerIndex) { } public virtual void OnStateIK(Animator animator, AnimatorStateInfo stateInfo, int layerIndex) { } public virtual void OnStateMachineEnter(Animator animator, int stateMachinePathHash) { } public virtual void OnStateMachineExit(Animator animator, int stateMachinePathHash) { } }
+public struct AnimatorStateInfo { internal string path, name, tg; public float normalizedTime { get; internal set; } public float length { get; internal set; } public float speed { get; internal set; } public float speedMultiplier { get; internal set; } public bool loop { get; internal set; } public readonly int shortNameHash => Animator.StringToHash(name); public readonly int fullPathHash => Animator.StringToHash(path); public readonly int tagHash => Animator.StringToHash(tg); public readonly bool IsName(string n) => n == name || n == path; public readonly bool IsTag(string tag) => tag == tg; } public struct AnimatorTransitionInfo { internal string path, full, user; public readonly int nameHash => Animator.StringToHash(path); public readonly int fullPathHash => Animator.StringToHash(full); public readonly int userNameHash => Animator.StringToHash(user); public readonly bool IsName(string name) => name == path || name == full; public readonly bool IsUserName(string name) => name == (user ?? ""); public DurationUnit durationUnit { get; internal set; } public float normalizedTime { get; internal set; } public float duration { get; internal set; } public bool anyState { get; internal set; } } public struct AnimatorClipInfo { public AnimationClip clip; public float weight; }
 /// How a clip carries its character along: a smooth path taken out of the body's movement.
 sealed class RootPath { static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AnimationClip, RootPath> all = new(); Vector3[] p; float[] y; float len; public string bone; public static RootPath Of(AnimationClip c, string bone) { if (all.TryGetValue(c, out var r) && r.bone == bone && r.len == c.length) return r; all.Remove(c); r = new() { bone = bone, len = c.length }; var tp = c.tracks.Find(t => t.path == bone && t.kind == TrackKind.Position); var tr = c.tracks.Find(t => t.path == bone && t.kind == TrackKind.Rotation); int n = Math.Max(2, (int)(c.length * 30) + 1); r.p = new Vector3[n]; r.y = new float[n]; Span<float> f = stackalloc float[4]; int h = 0, g = 0; float last = 0; for (int i = 0; i < n; i++) { float t = c.length * i / (n - 1); if (tp != null) { tp.Sample(t, ref h, f); r.p[i] = new(f[0], 0, f[2]); } if (tr != null) { tr.Sample(t, ref g, f); var q = new Quaternion(f[0], f[1], f[2], f[3]) * Vector3.forward; float a = MathF.Atan2(q.x, q.z) * Mathf.Rad2Deg; r.y[i] = i == 0 ? a : last + Mathf.DeltaAngle(last, a); last = r.y[i]; } } if (c.loopTime) for (int i = 1; i < n - 1; i++) { float u = (float)i / (n - 1); r.p[i] = Vector3.Lerp(r.p[0], r.p[^1], u); r.y[i] = Mathf.Lerp(r.y[0], r.y[^1], u); } else { var p = (Vector3[])r.p.Clone(); var y = (float[])r.y.Clone(); for (int i = 1; i < n - 1; i++) { int w = Math.Min(6, Math.Min(i, n - 1 - i)); Vector3 s = default; float sy = 0; for (int k = -w; k <= w; k++) { s += p[i + k]; sy += y[i + k]; } r.p[i] = s / (2 * w + 1); r.y[i] = sy / (2 * w + 1); } } all.Add(c, r); return r; }
     public (Vector3 p, float y) At(float t) { float x = len > 0 ? Mathf.Clamp01(t / len) * (p.Length - 1) : 0; int i = Math.Min((int)x, p.Length - 2); return (Vector3.Lerp(p[i], p[i + 1], x - i), Mathf.Lerp(y[i], y[i + 1], x - i)); } public (Vector3 p, float y) First => (p[0], y[0]); public (Vector3 p, float y) Last => (p[^1], y[^1]); }
@@ -16,20 +16,20 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
     sealed class Play_ { public AnimatorState s; public AnimatorStateMachine m; public float t, prev; public List<StateMachineBehaviour> bh; } sealed class Run { public Play_ now, next; public AnimatorStateTransition by; public float done, dur; public bool any; public PoseShot from; public float weight = 1; public int machine; }
     RuntimeAnimatorController ctl; Avatar av; BonePose pose; Run[] runs = []; readonly Dictionary<string, Val> vals = new(); sealed class Val { public AnimatorControllerParameterType type; public float f; public bool on; } static readonly Dictionary<int, string> names = new(); internal static readonly List<Animator> all = new(); bool begun; AnimatorController G => ctl?.Graph;
     [Show] public RuntimeAnimatorController runtimeAnimatorController { get => ctl; set { ctl = value; begun = false; } } [Show] public Avatar avatar { get => av; set { av = value; pose = null; begun = false; } } [Show] public bool applyRootMotion { get; set; } [Show] public AnimatorUpdateMode updateMode { get; set; } [Show] public AnimatorCullingMode cullingMode { get; set; } public float speed { get; set; } = 1; public bool isHuman => av is { isHuman: true }; public float humanScale => av?.humanScale ?? 1; public bool keepAnimatorStateOnDisable { get; set; } public bool hasRootMotion => applyRootMotion; public Vector3 deltaPosition { get; private set; } public Quaternion deltaRotation { get; private set; } = Quaternion.identity; public Vector3 velocity { get; private set; } public Vector3 angularVelocity { get; private set; } public Vector3 rootPosition { get => transform.position; set => transform.position = value; } public Quaternion rootRotation { get => transform.rotation; set => transform.rotation = value; } public bool isInitialized => begun; public bool fireEvents { get; set; } = true;
-    public static int StringToHash(string s) { uint c = 0xffffffff; foreach (var b in System.Text.Encoding.UTF8.GetBytes(s ?? "")) { c ^= b; for (int i = 0; i < 8; i++) c = (c & 1) != 0 ? c >> 1 ^ 0xEDB88320 : c >> 1; } int h = (int)~c; lock (names) names[h] = s; return h; } public bool logWarnings { get; set; } = true; void Warn(string m, Object o) { if (logWarnings) Debug.LogWarning(m, o); } static string N(int h) { lock (names) return names.GetValueOrDefault(h); }
+    public static int StringToHash(string name) { uint c = 0xffffffff; foreach (var b in System.Text.Encoding.UTF8.GetBytes(name ?? "")) { c ^= b; for (int i = 0; i < 8; i++) c = (c & 1) != 0 ? c >> 1 ^ 0xEDB88320 : c >> 1; } int h = (int)~c; lock (names) names[h] = name; return h; } public bool logWarnings { get; set; } = true; void Warn(string m, Object o) { if (logWarnings) Debug.LogWarning(m, o); } static string N(int h) { lock (names) return names.GetValueOrDefault(h); }
     internal override void Enter() => all.Add(this); internal override void Leave() { all.Remove(this); if (!keepAnimatorStateOnDisable) begun = false; } internal override void Changed() => begun = false; public void Rebind() { pose?.Rest(); pose?.Write(); pose = null; begun = false; Begin(); }
     void Begin() { begun = true; pose ??= new BonePose(transform, av is { isHuman: true } ? av : null); var g = G; var old = vals.ToDictionary(k => k.Key, k => k.Value); vals.Clear(); runs = []; if (g == null) return; foreach (var p in g.values) { StringToHash(p.name); vals[p.name] = old.TryGetValue(p.name, out var o) && o.type == p.type ? o : new() { type = p.type, f = p.type switch { AnimatorControllerParameterType.Float => p.defaultFloat, AnimatorControllerParameterType.Int => p.defaultInt, _ => p.defaultBool ? 1 : 0 } }; } runs = g.floors.Select((l, i) => new Run { weight = i == 0 ? 1 : l.weight }).ToArray(); for (int i = 0; i < runs.Length; i++) { if (g.floors[i].synced >= 0) continue; var m = g.floors[i].machines.FirstOrDefault(); if (m == null) continue; var s = EntryOf(i, m); if (s.s != null) runs[i].now = Open(i, s.s, s.m, 0); } }
     // parameters
     Val V(string n, AnimatorControllerParameterType t) { if (!begun) Begin(); if (n != null && vals.TryGetValue(n, out var v)) { if (v.type != t && !(t == AnimatorControllerParameterType.Bool && v.type == AnimatorControllerParameterType.Trigger)) Warn($"Animator parameter '{n}' is not of type {t}", this); return v; } if (ctl != null) Warn($"Parameter '{n}' does not exist in {ctl.name}", this); return new(); }
-    public void SetFloat(string n, float v) => V(n, AnimatorControllerParameterType.Float).f = v; public void SetFloat(string n, float v, float damp, float dt) { var x = V(n, AnimatorControllerParameterType.Float); x.f = damp <= 0 ? v : Mathf.Lerp(x.f, v, 1 - MathF.Exp(-dt * 4.6f / damp)); } public float GetFloat(string n) => V(n, AnimatorControllerParameterType.Float).f; public void SetInteger(string n, int v) => V(n, AnimatorControllerParameterType.Int).f = v; public int GetInteger(string n) => (int)V(n, AnimatorControllerParameterType.Int).f; public void SetBool(string n, bool v) => V(n, AnimatorControllerParameterType.Bool).f = v ? 1 : 0; public bool GetBool(string n) => V(n, AnimatorControllerParameterType.Bool).f != 0; public void SetTrigger(string n) => V(n, AnimatorControllerParameterType.Trigger).f = 1; public void ResetTrigger(string n) => V(n, AnimatorControllerParameterType.Trigger).f = 0;
-    public void SetFloat(int n, float v) => SetFloat(N(n), v); public void SetFloat(int n, float v, float d, float dt) => SetFloat(N(n), v, d, dt); public float GetFloat(int n) => GetFloat(N(n)); public void SetInteger(int n, int v) => SetInteger(N(n), v); public int GetInteger(int n) => GetInteger(N(n)); public void SetBool(int n, bool v) => SetBool(N(n), v); public bool GetBool(int n) => GetBool(N(n)); public void SetTrigger(int n) => SetTrigger(N(n)); public void ResetTrigger(int n) => ResetTrigger(N(n)); public AnimatorControllerParameter[] parameters => G?.values.ToArray() ?? []; public int parameterCount => G?.values.Count ?? 0; float F(string n, float d) => !string.IsNullOrEmpty(n) && vals.TryGetValue(n, out var v) ? v.f : d;
+    public void SetFloat(string name, float value) => V(name, AnimatorControllerParameterType.Float).f = value; public void SetFloat(string name, float value, float dampTime, float deltaTime) { var x = V(name, AnimatorControllerParameterType.Float); x.f = dampTime <= 0 ? value : Mathf.Lerp(x.f, value, 1 - MathF.Exp(-deltaTime * 4.6f / dampTime)); } public float GetFloat(string name) => V(name, AnimatorControllerParameterType.Float).f; public void SetInteger(string name, int value) => V(name, AnimatorControllerParameterType.Int).f = value; public int GetInteger(string name) => (int)V(name, AnimatorControllerParameterType.Int).f; public void SetBool(string name, bool value) => V(name, AnimatorControllerParameterType.Bool).f = value ? 1 : 0; public bool GetBool(string name) => V(name, AnimatorControllerParameterType.Bool).f != 0; public void SetTrigger(string name) => V(name, AnimatorControllerParameterType.Trigger).f = 1; public void ResetTrigger(string name) => V(name, AnimatorControllerParameterType.Trigger).f = 0;
+    public void SetFloat(int id, float value) => SetFloat(N(id), value); public void SetFloat(int id, float value, float dampTime, float deltaTime) => SetFloat(N(id), value, dampTime, deltaTime); public float GetFloat(int id) => GetFloat(N(id)); public void SetInteger(int id, int value) => SetInteger(N(id), value); public int GetInteger(int id) => GetInteger(N(id)); public void SetBool(int id, bool value) => SetBool(N(id), value); public bool GetBool(int id) => GetBool(N(id)); public void SetTrigger(int id) => SetTrigger(N(id)); public void ResetTrigger(int id) => ResetTrigger(N(id)); public AnimatorControllerParameter[] parameters => G?.values.ToArray() ?? []; public int parameterCount => G?.values.Count ?? 0; float F(string n, float d) => !string.IsNullOrEmpty(n) && vals.TryGetValue(n, out var v) ? v.f : d;
     // layers and states
-    public int layerCount => G?.floors.Count ?? 0; public string GetLayerName(int i) => G.floors[i].name; public int GetLayerIndex(string n) => G?.floors.FindIndex(l => l.name == n) ?? -1; public float GetLayerWeight(int i) { if (!begun) Begin(); return i < runs.Length ? runs[i].weight : 0; } public void SetLayerWeight(int i, float w) { if (!begun) Begin(); if (i > 0 && i < runs.Length) runs[i].weight = Mathf.Clamp01(w); }
+    public int layerCount => G?.floors.Count ?? 0; public string GetLayerName(int layerIndex) => G.floors[layerIndex].name; public int GetLayerIndex(string layerName) => G?.floors.FindIndex(l => l.name == layerName) ?? -1; public float GetLayerWeight(int layerIndex) { if (!begun) Begin(); return layerIndex < runs.Length ? runs[layerIndex].weight : 0; } public void SetLayerWeight(int layerIndex, float w) { if (!begun) Begin(); if (layerIndex > 0 && layerIndex < runs.Length) runs[layerIndex].weight = Mathf.Clamp01(w); }
     string PathOf(int layer, AnimatorStateMachine m, AnimatorState s) { var l = G.floors[layer]; var p = s.name; for (var x = m; x != null && x != l.machines[0]; x = l.machines.Find(y => y.id == x.parent)) p = x.name + "." + p; return l.name + "." + p; } AnimatorStateInfo Info(int layer, Play_ p) { if (p == null) return default; float len = Length(p.s); return new() { name = p.s.name, tg = p.s.tag, path = PathOf(layer, p.m, p.s), normalizedTime = p.t, length = len, speed = p.s.speed, speedMultiplier = F(p.s.speedParameter, 1), loop = Loops(p.s) }; }
-    public AnimatorStateInfo GetCurrentAnimatorStateInfo(int l) { if (!begun) Begin(); return l < runs.Length ? Info(l, runs[l].now) : default; } public AnimatorStateInfo GetNextAnimatorStateInfo(int l) => l < runs.Length ? Info(l, runs[l].next) : default; public bool IsInTransition(int l) => l < runs.Length && runs[l].next != null; public AnimatorTransitionInfo GetAnimatorTransitionInfo(int l) => l < runs.Length && runs[l].next != null ? Passing(l) : default; public AnimatorClipInfo[] GetCurrentAnimatorClipInfo(int l) { if (l >= runs.Length || runs[l].now == null) return []; var o = new List<Leaf>(); Leaves(runs[l].now.s, o); return o.Select(x => new AnimatorClipInfo { clip = x.c, weight = x.w }).ToArray(); }
-    (AnimatorState s, AnimatorStateMachine m) FindState(int layer, string n) { var g = G; if (g == null) return default; foreach (var m in g.floors[layer].machines) foreach (var s in m.nodes) if (s.name == n || PathOf(layer, m, s) == n) return (s, m); return default; } public bool HasState(int layer, int hash) => FindState(layer, N(hash)).s != null;
-    public void Play(string n, int layer = -1, float t = float.NegativeInfinity) { if (!begun) Begin(); for (int l = layer < 0 ? 0 : layer; l < runs.Length; l++) { var (s, m) = FindState(l, n); if (s != null) { var r = runs[l]; if (r.now?.s == s && float.IsNegativeInfinity(t)) return; Close(l, r.now); Close(l, r.next); r.next = null; r.from = null; r.now = Open(l, s, m, float.IsNegativeInfinity(t) ? 0 : t, r.now?.m); return; } if (layer >= 0) break; } Warn($"Animator state '{n}' was not found", this); } public void Play(int h, int layer = -1, float t = float.NegativeInfinity) => Play(N(h) ?? "", layer, t);
-    public void CrossFade(string n, float d, int layer = -1, float t = 0) => Fade(n, d, layer, t, false); public void CrossFade(int h, float d, int layer = -1, float t = 0) => Fade(N(h) ?? "", d, layer, t, false); public void CrossFadeInFixedTime(string n, float d, int layer = -1, float t = 0) => Fade(n, d, layer, t, true); public void CrossFadeInFixedTime(int h, float d, int layer = -1, float t = 0) => Fade(N(h) ?? "", d, layer, t, true); void Fade(string n, float d, int layer, float t, bool secs) { if (!begun) Begin(); for (int l = layer < 0 ? 0 : layer; l < runs.Length; l++) { var (s, m) = FindState(l, n); if (s != null) { Move(l, s, m, new() { duration = d, fixedDuration = secs, offset = t }, false); return; } if (layer >= 0) break; } Warn($"Animator state '{n}' was not found", this); }
+    public AnimatorStateInfo GetCurrentAnimatorStateInfo(int layerIndex) { if (!begun) Begin(); return layerIndex < runs.Length ? Info(layerIndex, runs[layerIndex].now) : default; } public AnimatorStateInfo GetNextAnimatorStateInfo(int layerIndex) => layerIndex < runs.Length ? Info(layerIndex, runs[layerIndex].next) : default; public bool IsInTransition(int layerIndex) => layerIndex < runs.Length && runs[layerIndex].next != null; public AnimatorTransitionInfo GetAnimatorTransitionInfo(int layerIndex) => layerIndex < runs.Length && runs[layerIndex].next != null ? Passing(layerIndex) : default; public AnimatorClipInfo[] GetCurrentAnimatorClipInfo(int layerIndex) { if (layerIndex >= runs.Length || runs[layerIndex].now == null) return []; var o = new List<Leaf>(); Leaves(runs[layerIndex].now.s, o); return o.Select(x => new AnimatorClipInfo { clip = x.c, weight = x.w }).ToArray(); }
+    (AnimatorState s, AnimatorStateMachine m) FindState(int layer, string n) { var g = G; if (g == null) return default; foreach (var m in g.floors[layer].machines) foreach (var s in m.nodes) if (s.name == n || PathOf(layer, m, s) == n) return (s, m); return default; } public bool HasState(int layerIndex, int stateID) => FindState(layerIndex, N(stateID)).s != null;
+    public void Play(string stateName, int layer = -1, float normalizedTime = float.NegativeInfinity) { if (!begun) Begin(); for (int l = layer < 0 ? 0 : layer; l < runs.Length; l++) { var (s, m) = FindState(l, stateName); if (s != null) { var r = runs[l]; if (r.now?.s == s && float.IsNegativeInfinity(normalizedTime)) return; Close(l, r.now); Close(l, r.next); r.next = null; r.from = null; r.now = Open(l, s, m, float.IsNegativeInfinity(normalizedTime) ? 0 : normalizedTime, r.now?.m); return; } if (layer >= 0) break; } Warn($"Animator state '{stateName}' was not found", this); } public void Play(int stateNameHash, int layer = -1, float normalizedTime = float.NegativeInfinity) => Play(N(stateNameHash) ?? "", layer, normalizedTime);
+    public void CrossFade(string stateName, float normalizedTransitionDuration, int layer = -1, float normalizedTimeOffset = 0) => Fade(stateName, normalizedTransitionDuration, layer, normalizedTimeOffset, false); public void CrossFade(int stateHashName, float normalizedTransitionDuration, int layer = -1, float normalizedTimeOffset = 0) => Fade(N(stateHashName) ?? "", normalizedTransitionDuration, layer, normalizedTimeOffset, false); public void CrossFadeInFixedTime(string stateName, float fixedTransitionDuration, int layer = -1, float fixedTimeOffset = 0) => Fade(stateName, fixedTransitionDuration, layer, fixedTimeOffset, true); public void CrossFadeInFixedTime(int stateHashName, float fixedTransitionDuration, int layer = -1, float fixedTimeOffset = 0) => Fade(N(stateHashName) ?? "", fixedTransitionDuration, layer, fixedTimeOffset, true); void Fade(string n, float d, int layer, float t, bool secs) { if (!begun) Begin(); for (int l = layer < 0 ? 0 : layer; l < runs.Length; l++) { var (s, m) = FindState(l, n); if (s != null) { Move(l, s, m, new() { duration = d, fixedDuration = secs, offset = t }, false); return; } if (layer >= 0) break; } Warn($"Animator state '{n}' was not found", this); }
     public T GetBehaviour<T>() where T : StateMachineBehaviour => GetBehaviours<T>().FirstOrDefault(); public T[] GetBehaviours<T>() where T : StateMachineBehaviour => made.Values.SelectMany(x => x).OfType<T>().ToArray(); readonly Dictionary<AnimatorState, List<StateMachineBehaviour>> made = new();
     Play_ Open(int l, AnimatorState s, AnimatorStateMachine m, float t, AnimatorStateMachine from = null) { var b = Made(s, m); Groups(l, from, m); var p = new Play_ { s = s, m = m, t = t, prev = t, bh = b }; if (Runtime.isPlaying) foreach (var x in b) Runtime.Try(this, () => x.OnStateEnter(this, Info(l, p), l)); return p; } void Close(int l, Play_ p) { if (p != null && Runtime.isPlaying) foreach (var x in p.bh) Runtime.Try(this, () => x.OnStateExit(this, Info(l, p), l)); }
     // clips under a state
@@ -48,9 +48,9 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
     PoseShot[] shots = []; void Think(int l, float dt) { var r = runs[l]; if (r.now == null) return; var g = G.floors[l]; bool Try(Play_ p, bool mid) { if (p == null) return false; for (var m = p.m; m != null; m = g.machines.Find(x => x.id == m.parent && x != m)) foreach (var t in m.any) { if (t.mute || t.tests.Count == 0 && !t.hasExitTime) continue; var (s, sm) = Peek(l, m, t.target); if (s == null || !t.canTransitionToSelf && (s == p.s || r.next?.s == s) || mid && r.next?.s == s) continue; if (Ready(t, p, false)) { (s, sm) = Target(l, m, t.target); if (s == null) continue; Move(l, s, sm, t, true); return true; } } bool solo = p.s.arrows.Any(t => t.solo && !t.mute); foreach (var t in p.s.arrows) { if (mid && t == r.by) { if (r.by.orderedInterruption && p == r.now) break; continue; } if (!Ready(t, p, solo)) continue; var (s, sm) = Target(l, p.m, t.target); if (s == null) continue; Move(l, s, sm, t, false); return true; } return false; }
         if (r.next == null) Try(r.now, false); else { var i = r.by.interruption; bool src = i is TransitionInterruptionSource.Source or TransitionInterruptionSource.SourceThenDestination or TransitionInterruptionSource.DestinationThenSource, dst = i is TransitionInterruptionSource.Destination or TransitionInterruptionSource.SourceThenDestination or TransitionInterruptionSource.DestinationThenSource; if (i == TransitionInterruptionSource.DestinationThenSource) { if (!(dst && Try(r.next, true)) && src) Try(r.now, true); } else if (!(src && Try(r.now, true)) && dst) Try(r.next, true); } } (AnimatorState, AnimatorStateMachine) Peek(int l, AnimatorStateMachine from, int id) { foreach (var m in G.floors[l].machines) { var s = m.nodes.Find(x => x.id == id); if (s != null) return (s, m); } var x = G.floors[l].machines.Find(m => m.id == id); return x != null ? (x.nodes.Find(s => s.id == x.first) ?? x.nodes.FirstOrDefault(), x) : default; }
     float Rate(AnimatorState s) => s.speed * F(s.speedParameter, 1) * speed; void Step(Play_ p, float dt) { if (p == null) return; p.prev = p.t; if (!string.IsNullOrEmpty(p.s.timeParameter)) p.t = F(p.s.timeParameter, 0); else p.t += dt * Rate(p.s) / Length(p.s); }
-    public void Update(float dt)
+    public void Update(float deltaTime)
 {
-    if (!(gameObject == null) && !Taped(dt))
+    if (!(gameObject == null) && !Taped(deltaTime))
     {
         if (pose != null && pose.Lost)
         {
@@ -62,7 +62,7 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         }
         if (!(G == null))
         {
-            Advance(dt);
+            Advance(deltaTime);
         }
     }
 }
@@ -175,8 +175,8 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
     void Events(AnimationClip c, float a, float b, float w) { if (!Runtime.isPlaying || !fireEvents || c.events.Length == 0 || w < .01f || a == b || c.length <= 0) return; foreach (var e in c.events) { float t = e.time / c.length; bool hit = c.loopTime ? MathF.Floor(b - t) > MathF.Floor(a - t) || a == 0 && t == 0 : (a < t || a == 0 && t == 0) && b >= t && a < 1; if (hit) Fire(gameObject, e, null, this, evLayer, evPlay, w, c); } } int evLayer; Play_ evPlay;
     internal static void Fire(GameObject g, AnimationEvent e, AnimationState by) => Fire(g, e, by, null); internal static void Fire(GameObject g, AnimationEvent e) => Fire(g, e, null, null); static void Fire(GameObject g, AnimationEvent e, AnimationState by, Animator an, int layer = 0, Play_ at = null, float w = 0, AnimationClip clip = null) { e.animationState = by; e.isFiredByAnimator = an != null; if (an != null) { e.animatorStateInfo = an.Info(layer, at); e.animatorClipInfo = new() { clip = clip, weight = w }; } bool any = false; foreach (var c in g.parts.ToArray()) if (c is MonoBehaviour { awake: true } m && ScriptInfo.Of(m.GetType()).methods.TryGetValue(e.functionName, out var mi)) { any = true; var ps = mi.GetParameters(); object arg = ps.Length == 0 ? null : ps[0].ParameterType switch { var t when t == typeof(float) => e.floatParameter, var t when t == typeof(int) => e.intParameter, var t when t == typeof(string) => e.stringParameter, var t when t == typeof(AnimationEvent) => e, var t when t.IsEnum => Enum.ToObject(t, e.intParameter), var t when typeof(Object).IsAssignableFrom(t) => t.IsInstanceOfType(e.objectReferenceParameter) ? e.objectReferenceParameter : null, _ => null }; Runtime.Send(m, e.functionName, arg); } if (!any && e.messageOptions == SendMessageOptions.RequireReceiver) Debug.LogError($"AnimationEvent '{e.functionName}' has no receiver on '{g.name}'"); }
     // reaching for things
-    struct Goal { public Vector3 p, hint; public Quaternion r; public float wp, wr, wh; } readonly Goal[] goals = new Goal[4]; Vector3 look; float lookW, lookBody, lookHead = 1, lookEyes, lookClamp = .5f; public void SetIKPosition(AvatarIKGoal g, Vector3 p) => goals[(int)g].p = p; public void SetIKRotation(AvatarIKGoal g, Quaternion r) => goals[(int)g].r = r; public void SetIKPositionWeight(AvatarIKGoal g, float w) => goals[(int)g].wp = Mathf.Clamp01(w); public void SetIKRotationWeight(AvatarIKGoal g, float w) => goals[(int)g].wr = Mathf.Clamp01(w); public void SetIKHintPosition(AvatarIKHint g, Vector3 p) => goals[(int)g].hint = p; public void SetIKHintPositionWeight(AvatarIKHint g, float w) => goals[(int)g].wh = Mathf.Clamp01(w); public Vector3 GetIKPosition(AvatarIKGoal g) => End(g)?.position ?? default; public Quaternion GetIKRotation(AvatarIKGoal g) => End(g)?.rotation ?? Quaternion.identity; public void SetLookAtPosition(Vector3 p) => look = p; public void SetLookAtWeight(float w, float body = 0, float head = 1, float eyes = 0, float clamp = .5f) { lookW = w; lookBody = body; lookHead = head; lookEyes = eyes; lookClamp = clamp; }
-    Transform End(AvatarIKGoal g) => GetBoneTransform(g switch { AvatarIKGoal.LeftFoot => HumanBodyBones.LeftFoot, AvatarIKGoal.RightFoot => HumanBodyBones.RightFoot, AvatarIKGoal.LeftHand => HumanBodyBones.LeftHand, _ => HumanBodyBones.RightHand }); public Transform GetBoneTransform(HumanBodyBones b) => av is { isHuman: true } && av.human.TryGetValue(b.ToString(), out var p) ? transform.Find(p) : null;
+    struct Goal { public Vector3 p, hint; public Quaternion r; public float wp, wr, wh; } readonly Goal[] goals = new Goal[4]; Vector3 look; float lookW, lookBody, lookHead = 1, lookEyes, lookClamp = .5f; public void SetIKPosition(AvatarIKGoal goal, Vector3 goalPosition) => goals[(int)goal].p = goalPosition; public void SetIKRotation(AvatarIKGoal goal, Quaternion goalRotation) => goals[(int)goal].r = goalRotation; public void SetIKPositionWeight(AvatarIKGoal goal, float value) => goals[(int)goal].wp = Mathf.Clamp01(value); public void SetIKRotationWeight(AvatarIKGoal goal, float value) => goals[(int)goal].wr = Mathf.Clamp01(value); public void SetIKHintPosition(AvatarIKHint g, Vector3 hintPosition) => goals[(int)g].hint = hintPosition; public void SetIKHintPositionWeight(AvatarIKHint hint, float value) => goals[(int)hint].wh = Mathf.Clamp01(value); public Vector3 GetIKPosition(AvatarIKGoal goal) => End(goal)?.position ?? default; public Quaternion GetIKRotation(AvatarIKGoal goal) => End(goal)?.rotation ?? Quaternion.identity; public void SetLookAtPosition(Vector3 lookAtPosition) => look = lookAtPosition; public void SetLookAtWeight(float weight, float bodyWeight = 0, float headWeight = 1, float eyesWeight = 0, float clampWeight = .5f) { lookW = weight; lookBody = bodyWeight; lookHead = headWeight; lookEyes = eyesWeight; lookClamp = clampWeight; }
+    Transform End(AvatarIKGoal g) => GetBoneTransform(g switch { AvatarIKGoal.LeftFoot => HumanBodyBones.LeftFoot, AvatarIKGoal.RightFoot => HumanBodyBones.RightFoot, AvatarIKGoal.LeftHand => HumanBodyBones.LeftHand, _ => HumanBodyBones.RightHand }); public Transform GetBoneTransform(HumanBodyBones humanBoneId) => av is { isHuman: true } && av.human.TryGetValue(humanBoneId.ToString(), out var p) ? transform.Find(p) : null;
     private void Ik()
 {
     foreach (var (transform2, localPosition) in pulled)
@@ -456,16 +456,16 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         }
     }
 
-    public void InterruptMatchTarget(bool complete = true)
+    public void InterruptMatchTarget(bool completeMatch = true)
     {
         match = null;
     }
 
-    public void MatchTarget(Vector3 p, Quaternion r, AvatarTarget part, MatchTargetWeightMask w, float startNormalizedTime, float targetNormalizedTime = 1f, bool completeMatch = true)
+    public void MatchTarget(Vector3 matchPosition, Quaternion matchRotation, AvatarTarget targetBodyPart, MatchTargetWeightMask weightMask, float startNormalizedTime, float targetNormalizedTime = 1f, bool completeMatch = true)
     {
         if (!match.HasValue)
         {
-            match = (p, r, part, w, startNormalizedTime, targetNormalizedTime);
+            match = (matchPosition, matchRotation, targetBodyPart, weightMask, startNormalizedTime, targetNormalizedTime);
         }
     }
 
@@ -547,9 +547,9 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         }
     }
 
-    public AnimatorControllerParameter GetParameter(int i)
+    public AnimatorControllerParameter GetParameter(int index)
     {
-        return G.values[i];
+        return G.values[index];
     }
 
     public Vector3 GetIKHintPosition(AvatarIKHint g)
@@ -557,26 +557,26 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         return goals[(int)g].hint;
     }
 
-    public float GetIKHintPositionWeight(AvatarIKHint g)
+    public float GetIKHintPositionWeight(AvatarIKHint hint)
     {
-        return goals[(int)g].wh;
+        return goals[(int)hint].wh;
     }
 
-    public float GetIKPositionWeight(AvatarIKGoal g)
+    public float GetIKPositionWeight(AvatarIKGoal goal)
     {
-        return goals[(int)g].wp;
+        return goals[(int)goal].wp;
     }
 
-    public float GetIKRotationWeight(AvatarIKGoal g)
+    public float GetIKRotationWeight(AvatarIKGoal goal)
     {
-        return goals[(int)g].wr;
+        return goals[(int)goal].wr;
     }
 
-    public bool IsParameterControlledByCurve(string n)
+    public bool IsParameterControlledByCurve(string name)
     {
         if (G != null)
         {
-            return runs.Any((Run r) => r.now != null && Any(r.now, n));
+            return runs.Any((Run r) => r.now != null && Any(r.now, name));
         }
         return false;
     }
@@ -588,34 +588,34 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         return list.Any((Leaf l) => l.c.curves.Any((ClipCurve c) => c.name == n));
     }
 
-    public bool IsParameterControlledByCurve(int h)
+    public bool IsParameterControlledByCurve(int id)
     {
-        return IsParameterControlledByCurve(N(h));
+        return IsParameterControlledByCurve(N(id));
     }
 
-    public AnimatorClipInfo[] GetNextAnimatorClipInfo(int l)
+    public AnimatorClipInfo[] GetNextAnimatorClipInfo(int layerIndex)
     {
-        if (l >= runs.Length || runs[l].next == null)
+        if (layerIndex >= runs.Length || runs[layerIndex].next == null)
         {
             return Array.Empty<AnimatorClipInfo>();
         }
-        Play_ now = runs[l].now;
-        runs[l].now = runs[l].next;
+        Play_ now = runs[layerIndex].now;
+        runs[layerIndex].now = runs[layerIndex].next;
         try
         {
-            return GetCurrentAnimatorClipInfo(l);
+            return GetCurrentAnimatorClipInfo(layerIndex);
         }
         finally
         {
-            runs[l].now = now;
+            runs[layerIndex].now = now;
         }
     }
 
-    public void PlayInFixedTime(string n, int layer = -1, float seconds = float.NegativeInfinity)
+    public void PlayInFixedTime(string stateName, int layer = -1, float fixedTime = float.NegativeInfinity)
     {
-        if (float.IsNegativeInfinity(seconds))
+        if (float.IsNegativeInfinity(fixedTime))
         {
-            Play(n, layer);
+            Play(stateName, layer);
             return;
         }
         if (!begun)
@@ -624,11 +624,11 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         }
         for (int i = ((layer >= 0) ? layer : 0); i < runs.Length; i++)
         {
-            AnimatorState item = FindState(i, n).s;
+            AnimatorState item = FindState(i, stateName).s;
             if (item != null)
             {
-                Play(n, i, 0f);
-                Play(n, i, seconds / Mathf.Max(0.0001f, Length(item)));
+                Play(stateName, i, 0f);
+                Play(stateName, i, fixedTime / Mathf.Max(0.0001f, Length(item)));
                 return;
             }
             if (layer >= 0)
@@ -636,12 +636,12 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
                 break;
             }
         }
-        Play(n, layer);
+        Play(stateName, layer);
     }
 
-    public void PlayInFixedTime(int h, int layer = -1, float seconds = float.NegativeInfinity)
+    public void PlayInFixedTime(int stateNameHash, int layer = -1, float fixedTime = float.NegativeInfinity)
     {
-        PlayInFixedTime(N(h) ?? "", layer, seconds);
+        PlayInFixedTime(N(stateNameHash) ?? "", layer, fixedTime);
     }
 
     private Quaternion Rest(Transform h)
@@ -653,12 +653,12 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         return value;
     }
 
-    public void SetBoneLocalRotation(HumanBodyBones b, Quaternion r)
+    public void SetBoneLocalRotation(HumanBodyBones humanBoneId, Quaternion rotation)
     {
-        Transform boneTransform = GetBoneTransform(b);
+        Transform boneTransform = GetBoneTransform(humanBoneId);
         if ((object)boneTransform != null)
         {
-            boneTransform.localRotation = r;
+            boneTransform.localRotation = rotation;
         }
     }
 
@@ -668,11 +668,11 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         transform.rotation *= deltaRotation;
     }
 
-    public void SetTarget(AvatarTarget t, float normalizedTime)
+    public void SetTarget(AvatarTarget targetIndex, float targetNormalizedTime)
     {
-        aim = t;
-        aimAt = normalizedTime;
-        HumanBodyBones? humanBodyBones = t switch
+        aim = targetIndex;
+        aimAt = targetNormalizedTime;
+        HumanBodyBones? humanBodyBones = targetIndex switch
         {
             AvatarTarget.LeftFoot => (HumanBodyBones?)HumanBodyBones.LeftFoot, 
             AvatarTarget.RightFoot => HumanBodyBones.RightFoot, 
@@ -715,10 +715,10 @@ sealed class RootPath { static readonly System.Runtime.CompilerServices.Conditio
         pose?.Write();
     }
 
-    public void StartRecording(int frames = 0)
+    public void StartRecording(int frameCount = 0)
     {
         tape = new List<(float, (Transform, Vector3, Quaternion, Vector3)[])>();
-        most = frames;
+        most = frameCount;
         tapeT = 0f;
         recorderMode = AnimatorRecorderMode.Record;
     }
@@ -796,7 +796,7 @@ public enum PlayMode { StopSameLayer = 0, StopAll = 4 } public enum QueueMode { 
 public sealed partial class AnimationState { public AnimationClip clip { get; internal set; } public string name { get; internal set; } public float time { get; set; } public float speed { get; set; } = 1; public float weight { get; set; } public bool enabled { get; set; } public WrapMode wrapMode { get; set; } public int layer { get; set; } public float length => clip.length; public float normalizedTime { get => time / Mathf.Max(1e-5f, length); set => time = value * length; } internal float goal, fade; internal float prev; }
 /// The simple player: starts clips by name, with cross-fades and no graph.
 [DisallowMultipleComponent] public sealed partial class Animation : Behaviour, System.Collections.IEnumerable { [Show] public AnimationClip clip { get; set; } [Show] public List<AnimationClip> clips { get; set; } = new(); [Show] public bool playAutomatically { get; set; } = true; readonly Dictionary<string, AnimationState> st = new(); BonePose pose; bool started; readonly List<(string n, float fade, PlayMode m)> queue = new(); internal static readonly List<Animation> all = new(); internal override void Enter() { all.Add(this); started = false; } internal override void Leave() => all.Remove(this); void Fill() { if (clip != null) AddClip(clip, clip.name); foreach (var c in clips) if (c != null && !st.ContainsKey(c.name)) AddClip(c, c.name); }
-    public void AddClip(AnimationClip c, string n) => st[n] = new() { clip = c, name = n, wrapMode = wrapMode != WrapMode.Default ? wrapMode : c.wrapMode }; public void RemoveClip(string n) => st.Remove(n); public AnimationState this[string n] { get { if (st.Count == 0) Fill(); return st.GetValueOrDefault(n); } } public bool isPlaying => st.Values.Any(s => s.enabled); public bool IsPlaying(string n) => st.TryGetValue(n, out var s) && s.enabled; public System.Collections.IEnumerator GetEnumerator() { if (st.Count == 0) Fill(); return st.Values.GetEnumerator(); } public int GetClipCount() { if (st.Count == 0) Fill(); return st.Count; } public AnimationClip GetClip(string n) => this[n]?.clip;
-    public bool Play(PlayMode m = default) => clip != null && Play(clip.name, m); public bool Play(string n, PlayMode m = default) { var s = this[n]; if (s == null) { Debug.LogWarning($"The animation state {n} could not be played because it couldn't be found!", this); return false; } foreach (var o in st.Values) if (o != s && (m == PlayMode.StopAll || o.layer == s.layer)) { o.enabled = false; o.weight = 0; } if (!s.enabled) s.time = s.prev = 0; s.enabled = true; s.weight = s.goal = 1; s.fade = 0; return true; } public void CrossFade(string n, float d = .3f, PlayMode m = default) { var s = this[n]; if (s == null) return; foreach (var o in st.Values) if (o != s && o.enabled && (m == PlayMode.StopAll || o.layer == s.layer)) { o.goal = 0; o.fade = d; if (d <= 0) { o.enabled = false; o.weight = 0; } } if (!s.enabled) { s.time = s.prev = 0; s.weight = 0; } s.enabled = true; s.goal = 1; s.fade = d; if (d <= 0) s.weight = 1; } public void Blend(string n, float w = 1, float d = .3f) { var s = this[n]; if (s == null) return; s.enabled = true; s.goal = w; s.fade = d; } public AnimationState PlayQueued(string n, QueueMode q = default, PlayMode m = default) => Queue(n, -1, q, m); public AnimationState CrossFadeQueued(string n, float d = .3f, QueueMode q = default, PlayMode m = default) => Queue(n, d, q, m); public void Stop() { foreach (var s in st.Values) { s.enabled = false; s.weight = 0; s.time = 0; } queue.Clear(); } public void Stop(string n) { if (st.TryGetValue(n, out var s)) { s.enabled = false; s.weight = 0; s.time = 0; } } public void Rewind() { foreach (var s in st.Values) s.time = 0; } public void Sample() => Show(0);
+    public void AddClip(AnimationClip c, string newName) => st[newName] = new() { clip = c, name = newName, wrapMode = wrapMode != WrapMode.Default ? wrapMode : c.wrapMode }; public void RemoveClip(string clipName) => st.Remove(clipName); public AnimationState this[string n] { get { if (st.Count == 0) Fill(); return st.GetValueOrDefault(n); } } public bool isPlaying => st.Values.Any(s => s.enabled); public bool IsPlaying(string name) => st.TryGetValue(name, out var s) && s.enabled; public System.Collections.IEnumerator GetEnumerator() { if (st.Count == 0) Fill(); return st.Values.GetEnumerator(); } public int GetClipCount() { if (st.Count == 0) Fill(); return st.Count; } public AnimationClip GetClip(string name) => this[name]?.clip;
+    public bool Play(PlayMode mode = default) => clip != null && Play(clip.name, mode); public bool Play(string animation, PlayMode mode = default) { var s = this[animation]; if (s == null) { Debug.LogWarning($"The animation state {animation} could not be played because it couldn't be found!", this); return false; } foreach (var o in st.Values) if (o != s && (mode == PlayMode.StopAll || o.layer == s.layer)) { o.enabled = false; o.weight = 0; } if (!s.enabled) s.time = s.prev = 0; s.enabled = true; s.weight = s.goal = 1; s.fade = 0; return true; } public void CrossFade(string animation, float fadeLength = .3f, PlayMode mode = default) { var s = this[animation]; if (s == null) return; foreach (var o in st.Values) if (o != s && o.enabled && (mode == PlayMode.StopAll || o.layer == s.layer)) { o.goal = 0; o.fade = fadeLength; if (fadeLength <= 0) { o.enabled = false; o.weight = 0; } } if (!s.enabled) { s.time = s.prev = 0; s.weight = 0; } s.enabled = true; s.goal = 1; s.fade = fadeLength; if (fadeLength <= 0) s.weight = 1; } public void Blend(string animation, float targetWeight = 1, float fadeLength = .3f) { var s = this[animation]; if (s == null) return; s.enabled = true; s.goal = targetWeight; s.fade = fadeLength; } public AnimationState PlayQueued(string animation, QueueMode queue = default, PlayMode mode = default) => Queue(animation, -1, queue, mode); public AnimationState CrossFadeQueued(string animation, float fadeLength = .3f, QueueMode queue = default, PlayMode mode = default) => Queue(animation, fadeLength, queue, mode); public void Stop() { foreach (var s in st.Values) { s.enabled = false; s.weight = 0; s.time = 0; } queue.Clear(); } public void Stop(string name) { if (st.TryGetValue(name, out var s)) { s.enabled = false; s.weight = 0; s.time = 0; } } public void Rewind() { foreach (var s in st.Values) s.time = 0; } public void Sample() => Show(0);
     void Show(float dt) { pose ??= new BonePose(transform, null); if (pose.Lost) pose = new BonePose(transform, null); bool any = false; pose.Read(); foreach (var g in st.Values.Where(s => s.enabled).GroupBy(s => s.layer).OrderBy(g => g.Key)) { float sum = 0; Sync(g); foreach (var s in g) { s.prev = s.time; s.time += dt * s.speed * (s.sync ? Rate(g, s) : 1); if (s.fade > 0) { s.weight = Mathf.MoveTowards(s.weight, s.goal, dt / s.fade); if (s.weight == 0 && s.goal == 0) { s.enabled = false; continue; } } float L = Mathf.Max(1e-4f, s.length), t = s.wrapMode switch { WrapMode.Loop => Mathf.Repeat(s.time, L), WrapMode.PingPong => Mathf.PingPong(s.time, L), _ => Mathf.Clamp(s.time, 0, L) }; if (s.weight > 0) { if (s.blendMode != AnimationBlendMode.Additive) sum += s.weight; pose.Apply(s.clip, t, s.blendMode == AnimationBlendMode.Additive ? s.weight : Mathf.Clamp01(s.weight / Mathf.Max(sum, 1)) is var w && sum <= 1 && g.Count() == 1 ? s.weight : s.weight / sum, s.Allowed(pose), s.blendMode == AnimationBlendMode.Additive, false); any = true; foreach (var e in s.clip.events) { float a = s.prev / L, b = s.time / L, x = e.time / L; if (s.wrapMode == WrapMode.Loop ? MathF.Floor(b - x) > MathF.Floor(a - x) : a < x && b >= x || a == 0 && x == 0 && b > 0) Animator.Fire(gameObject, e, s); } } if (s.wrapMode is WrapMode.Once && s.time >= L) { s.enabled = false; s.time = 0; } } } if (any) pose.Write(); Next(); }
     internal static void Tick(float dt, bool fixedStep = false) { foreach (var a in all.ToArray()) { if (!a.entered || a.animatePhysics != fixedStep) continue; if (!a.started) { a.started = true; a.Fill(); if (a.playAutomatically && a.clip != null && !a.isPlaying) a.Play(); } if ((a.isPlaying || a.queue.Count > 0) && (a.cullingType == AnimationCullingType.AlwaysAnimate || a.Seen())) Runtime.Try(a, () => a.Show(dt)); } } }

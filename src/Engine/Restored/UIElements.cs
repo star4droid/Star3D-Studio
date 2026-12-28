@@ -38,7 +38,7 @@ public struct StyleFont : IStyleValue<Font>
 
     public StyleKeyword keyword { get; set; }
 
-    public StyleFont(Font f) { value = f; set = f is not null; keyword = 0; }
+    public StyleFont(Font v) { value = v; set = v is not null; keyword = 0; }
 
     public StyleFont(StyleKeyword k) { value = null; set = false; keyword = k; }
 
@@ -56,18 +56,18 @@ public struct StyleFont : IStyleValue<Font>
 
 public sealed class UQueryBuilder<T>(List<T> l) where T : VisualElement
 {
-    public UQueryBuilder<T> Name(string id) => Where(x => x.name == id); public UQueryBuilder<T> Class(string c) => Where(x => x.ClassListContains(c)); public UQueryBuilder<T2> OfType<T2>(string name = null, params string[] classes) where T2 : VisualElement => new(l.OfType<T2>().Where(x => (name == null || x.name == name) && classes.All(x.ClassListContains)).ToList()); public UQueryBuilder<T2> Children<T2>(string name = null, params string[] classes) where T2 : VisualElement => new(l.SelectMany(x => x.kids).OfType<T2>().Where(x => (name == null || x.name == name) && classes.All(x.ClassListContains)).Distinct().ToList()); public UQueryBuilder<T2> Descendents<T2>(string name = null, params string[] classes) where T2 : VisualElement => new(l.SelectMany(x => x.Walk().Skip(1)).OfType<T2>().Where(x => (name == null || x.name == name) && classes.All(x.ClassListContains)).Distinct().ToList()); public UQueryBuilder<T> Enabled() => Where(x => x.enabledInHierarchy); public UQueryBuilder<T> NotEnabled() => Where(x => !x.enabledInHierarchy); public UQueryBuilder<T> Visible() => Where(x => x.visible); public UQueryBuilder<T> NotVisible() => Where(x => !x.visible); public UQueryBuilder<T> Hovered() => Where(x => x.hover); public UQueryBuilder<T> NotHovered() => Where(x => !x.hover); public UQueryBuilder<T> Active() => Where(x => x.pressed); public UQueryBuilder<T> NotActive() => Where(x => !x.pressed); public UQueryBuilder<T> Focused() => Where(x => x.focused); public UQueryBuilder<T> NotFocused() => Where(x => !x.focused); public UQueryBuilder<T> Checked() => Where(x => x.isChecked); public UQueryBuilder<T> NotChecked() => Where(x => !x.isChecked); public UQueryState<T> Build() { var k = l; return new(null, _ => k); } public static implicit operator T(UQueryBuilder<T> q) => q.First();
+    public UQueryBuilder<T> Name(string id) => Where(x => x.name == id); public UQueryBuilder<T> Class(string classname) => Where(x => x.ClassListContains(classname)); public UQueryBuilder<T2> OfType<T2>(string name = null, params string[] classes) where T2 : VisualElement => new(l.OfType<T2>().Where(x => (name == null || x.name == name) && classes.All(x.ClassListContains)).ToList()); public UQueryBuilder<T2> Children<T2>(string name = null, params string[] classes) where T2 : VisualElement => new(l.SelectMany(x => x.kids).OfType<T2>().Where(x => (name == null || x.name == name) && classes.All(x.ClassListContains)).Distinct().ToList()); public UQueryBuilder<T2> Descendents<T2>(string name = null, params string[] classNames) where T2 : VisualElement => new(l.SelectMany(x => x.Walk().Skip(1)).OfType<T2>().Where(x => (name == null || x.name == name) && classNames.All(x.ClassListContains)).Distinct().ToList()); public UQueryBuilder<T> Enabled() => Where(x => x.enabledInHierarchy); public UQueryBuilder<T> NotEnabled() => Where(x => !x.enabledInHierarchy); public UQueryBuilder<T> Visible() => Where(x => x.visible); public UQueryBuilder<T> NotVisible() => Where(x => !x.visible); public UQueryBuilder<T> Hovered() => Where(x => x.hover); public UQueryBuilder<T> NotHovered() => Where(x => !x.hover); public UQueryBuilder<T> Active() => Where(x => x.pressed); public UQueryBuilder<T> NotActive() => Where(x => !x.pressed); public UQueryBuilder<T> Focused() => Where(x => x.focused); public UQueryBuilder<T> NotFocused() => Where(x => !x.focused); public UQueryBuilder<T> Checked() => Where(x => x.isChecked); public UQueryBuilder<T> NotChecked() => Where(x => !x.isChecked); public UQueryState<T> Build() { var k = l; return new(null, _ => k); } public static implicit operator T(UQueryBuilder<T> q) => q.First();
 
     public List<T> ToList()
     {
         return l;
     }
 
-    public UQueryBuilder<T> ForEach(Action<T> f)
+    public UQueryBuilder<T> ForEach(Action<T> funcCall)
     {
         foreach (T item in l)
         {
-            f(item);
+            funcCall(item);
         }
         return this;
     }
@@ -82,14 +82,14 @@ public sealed class UQueryBuilder<T>(List<T> l) where T : VisualElement
         return l.LastOrDefault();
     }
 
-    public T AtIndex(int i)
+    public T AtIndex(int index)
     {
-        return l[i];
+        return l[index];
     }
 
-    public UQueryBuilder<T> Where(Func<T, bool> f)
+    public UQueryBuilder<T> Where(Func<T, bool> selectorPredicate)
     {
-        return new UQueryBuilder<T>(l.Where(f).ToList());
+        return new UQueryBuilder<T>(l.Where(selectorPredicate).ToList());
     }
 }
 
@@ -103,10 +103,10 @@ public partial class Button : TextElement
         focusable = true;
     }
 
-    public Button(Action a)
+    public Button(Action clickEvent)
         : this()
     {
-        clicked += a;
+        clicked += clickEvent;
     }
 
     private protected override void Own(EventBase e)
@@ -124,9 +124,9 @@ public struct Length(float v, LengthUnit u = LengthUnit.Pixel)
 
     public LengthUnit unit = u;
 
-    public static Length Percent(float v)
+    public static Length Percent(float value)
     {
-        return new Length(v, LengthUnit.Percent);
+        return new Length(value, LengthUnit.Percent);
     }
 
     public static implicit operator Length(float v)
@@ -196,7 +196,7 @@ public sealed partial class VisualTreeAsset : Asset
         return Instantiate();
     }
 
-    public void CloneTree(VisualElement into)
+    public void CloneTree(VisualElement target)
     {
         if (root == null)
         {
@@ -205,7 +205,7 @@ public sealed partial class VisualTreeAsset : Asset
         Dictionary<string, string> tpl = new Dictionary<string, string>();
         foreach (XElement item in root.Elements())
         {
-            Make(item, into, tpl);
+            Make(item, target, tpl);
         }
     }
 
@@ -332,11 +332,11 @@ public enum WhiteSpace
 
 public interface IVisualElementScheduledItem
 {
-    IVisualElementScheduledItem Every(long ms);
+    IVisualElementScheduledItem Every(long intervalMs);
 
-    IVisualElementScheduledItem StartingIn(long ms);
+    IVisualElementScheduledItem StartingIn(long delayMs);
 
-    IVisualElementScheduledItem Until(Func<bool> f);
+    IVisualElementScheduledItem Until(Func<bool> stopCondition);
 
     void Pause();
 
@@ -965,31 +965,31 @@ public partial class VisualElement : Focusable, ITransform
         return contentContainer.kids;
     }
 
-    public VisualElement ElementAt(int i)
+    public VisualElement ElementAt(int index)
     {
-        return this[i];
+        return this[index];
     }
 
-    public int IndexOf(VisualElement e)
+    public int IndexOf(VisualElement element)
     {
-        return contentContainer.kids.IndexOf(e);
+        return contentContainer.kids.IndexOf(element);
     }
 
-    public void Add(VisualElement e)
+    public void Add(VisualElement child)
     {
-        Insert(contentContainer.kids.Count, e);
+        Insert(contentContainer.kids.Count, child);
     }
 
-    public void Insert(int i, VisualElement e)
+    public void Insert(int index, VisualElement element)
     {
         VisualElement visualElement = contentContainer;
         if (visualElement != this)
         {
-            visualElement.Insert(i, e);
+            visualElement.Insert(index, element);
         }
         else
         {
-            PutIn(i, e);
+            PutIn(index, element);
         }
     }
 
@@ -1005,24 +1005,24 @@ public partial class VisualElement : Focusable, ITransform
         });
     }
 
-    public void Remove(VisualElement e)
+    public void Remove(VisualElement element)
     {
-        if (e.up != null)
+        if (element.up != null)
         {
-            e.Let();
-            e.up.kids.Remove(e);
+            element.Let();
+            element.up.kids.Remove(element);
             Dirty();
-            e.up = null;
-            e.Send(new DetachFromPanelEvent
+            element.up = null;
+            element.Send(new DetachFromPanelEvent
             {
                 bubbles = false
             });
         }
     }
 
-    public void RemoveAt(int i)
+    public void RemoveAt(int index)
     {
-        Remove(this[i]);
+        Remove(this[index]);
     }
 
     public void RemoveFromHierarchy()
@@ -1080,47 +1080,47 @@ public partial class VisualElement : Focusable, ITransform
         }
     }
 
-    public void AddToClassList(string c)
+    public void AddToClassList(string className)
     {
-        if (!classes.Contains(c))
+        if (!classes.Contains(className))
         {
-            classes.Add(c);
+            classes.Add(className);
             Dirty();
         }
     }
 
-    public void RemoveFromClassList(string c)
+    public void RemoveFromClassList(string className)
     {
-        if (classes.Remove(c))
+        if (classes.Remove(className))
         {
             Dirty();
         }
     }
 
-    public void ToggleInClassList(string c)
+    public void ToggleInClassList(string className)
     {
-        if (!classes.Remove(c))
+        if (!classes.Remove(className))
         {
-            classes.Add(c);
+            classes.Add(className);
         }
         Dirty();
     }
 
-    public void EnableInClassList(string c, bool v)
+    public void EnableInClassList(string className, bool enable)
     {
-        if (v)
+        if (enable)
         {
-            AddToClassList(c);
+            AddToClassList(className);
         }
         else
         {
-            RemoveFromClassList(c);
+            RemoveFromClassList(className);
         }
     }
 
-    public bool ClassListContains(string c)
+    public bool ClassListContains(string cls)
     {
-        return classes.Contains(c);
+        return classes.Contains(cls);
     }
 
     public IEnumerable<string> GetClasses()
@@ -1134,15 +1134,15 @@ public partial class VisualElement : Focusable, ITransform
         Dirty();
     }
 
-    public void SetEnabled(bool v)
+    public void SetEnabled(bool value)
     {
-        on = v;
+        on = value;
         Dirty();
     }
 
-    public bool ContainsPoint(Vector2 p)
+    public bool ContainsPoint(Vector2 localPoint)
     {
-        return new Rect(0f, 0f, rect.width, rect.height).Contains(p);
+        return new Rect(0f, 0f, rect.width, rect.height).Contains(localPoint);
     }
 
     public T Q<T>(string name = null, string className = null) where T : VisualElement
@@ -1507,9 +1507,9 @@ public abstract partial class BaseField<T> : BindableElement, INotifyValueChange
         focusable = true;
     }
 
-    public virtual void SetValueWithoutNotify(T x)
+    public virtual void SetValueWithoutNotify(T newValue)
     {
-        v = x;
+        v = newValue;
         Show();
         Dirty();
     }
@@ -1599,7 +1599,7 @@ public partial class TextField : BaseField<string>
         {
             f = input.go.AddComponent<TMP_InputField>();
             GameObject gameObject = UIDocument.New("text");
-            gameObject.transform.SetParent(input.go.transform, keepWorld: false);
+            gameObject.transform.SetParent(input.go.transform, worldPositionStays: false);
             TextMeshProUGUI textMeshProUGUI = gameObject.AddComponent<TextMeshProUGUI>();
             RectTransform rectTransform = textMeshProUGUI.rectTransform;
             rectTransform.anchorMin = default;
@@ -2716,7 +2716,7 @@ public interface INotifyValueChanged<T>
 {
     T value { get; set; }
 
-    void SetValueWithoutNotify(T v);
+    void SetValueWithoutNotify(T newValue);
 }
 
 public enum Justify
@@ -2732,21 +2732,21 @@ public enum Justify
 
 public static class VisualElementExtensions
 {
-    public static void AddManipulator(this VisualElement e, IManipulator m) => m.target = e;
+    public static void AddManipulator(this VisualElement ele, IManipulator manipulator) => manipulator.target = ele;
 
-    public static void RemoveManipulator(this VisualElement e, IManipulator m) { if (m != null && m.target == e) m.target = null; }
+    public static void RemoveManipulator(this VisualElement ele, IManipulator manipulator) { if (manipulator != null && manipulator.target == ele) manipulator.target = null; }
 
-    public static void StretchToParentSize(this VisualElement e) { e.style.position = Position.Absolute; e.style.left = e.style.top = e.style.right = e.style.bottom = 0f; }
+    public static void StretchToParentSize(this VisualElement elem) { elem.style.position = Position.Absolute; elem.style.left = elem.style.top = elem.style.right = elem.style.bottom = 0f; }
 
-    public static void StretchToParentWidth(this VisualElement e) { e.style.position = Position.Absolute; e.style.left = e.style.right = 0f; }
+    public static void StretchToParentWidth(this VisualElement elem) { elem.style.position = Position.Absolute; elem.style.left = elem.style.right = 0f; }
 
-    public static Vector2 ChangeCoordinatesTo(this VisualElement a, VisualElement b, Vector2 p) => b.WorldToLocal(a.LocalToWorld(p));
+    public static Vector2 ChangeCoordinatesTo(this VisualElement src, VisualElement dest, Vector2 point) => dest.WorldToLocal(src.LocalToWorld(point));
 
-    public static Rect ChangeCoordinatesTo(this VisualElement a, VisualElement b, Rect r) => new(a.ChangeCoordinatesTo(b, r.position), r.size);
+    public static Rect ChangeCoordinatesTo(this VisualElement src, VisualElement dest, Rect rect) => new(src.ChangeCoordinatesTo(dest, rect.position), rect.size);
 
-    public static Rect WorldToLocal(this VisualElement e, Rect r) => new(e.WorldToLocal(r.position), r.size);
+    public static Rect WorldToLocal(this VisualElement ele, Rect r) => new(ele.WorldToLocal(r.position), r.size);
 
-    public static Rect LocalToWorld(this VisualElement e, Rect r) => new(e.LocalToWorld(r.position), r.size);
+    public static Rect LocalToWorld(this VisualElement ele, Rect r) => new(ele.LocalToWorld(r.position), r.size);
 }
 
 public partial class Foldout : BaseField<bool>
@@ -2790,7 +2790,7 @@ public partial class Foldout : BaseField<bool>
         {
             value = !value;
         });
-        SetValueWithoutNotify(x: true);
+        SetValueWithoutNotify(newValue: true);
     }
 
     private protected override void Show()
@@ -2953,7 +2953,7 @@ public struct StyleColor : IStyleValue<Color>
 
     public StyleKeyword keyword { get; set; }
 
-    public StyleColor(Color c) { value = c; set = true; keyword = 0; }
+    public StyleColor(Color v) { value = v; set = true; keyword = 0; }
 
     public StyleColor(StyleKeyword k) { value = default; set = false; keyword = k; }
 
@@ -3077,7 +3077,7 @@ public sealed partial class UIDocument : MonoBehaviour
         dirty = true;
         if ((object)host != null)
         {
-            host.SetActive(v: true);
+            host.SetActive(value: true);
         }
     }
 
@@ -3085,7 +3085,7 @@ public sealed partial class UIDocument : MonoBehaviour
     {
         if ((object)host != null && !host.destroyed)
         {
-            host.SetActive(v: false);
+            host.SetActive(value: false);
         }
     }
 
@@ -3265,13 +3265,13 @@ public sealed partial class UIDocument : MonoBehaviour
     {
         if (e.V<StyleEnum<DisplayStyle>>("display").value == DisplayStyle.None)
         {
-            e.go?.SetActive(v: false);
+            e.go?.SetActive(value: false);
             return;
         }
         if ((object)e.go == null || e.go.destroyed)
         {
             e.go = New((e.name == "") ? e.GetType().Name : e.name);
-            e.go.transform.SetParent(into, keepWorld: false);
+            e.go.transform.SetParent(into, worldPositionStays: false);
             e.box = e.go.AddComponent<PanelBox>();
             e.box.e = e;
             RectTransform rectTransform = e.box.rectTransform;
@@ -3280,7 +3280,7 @@ public sealed partial class UIDocument : MonoBehaviour
             rectTransform.anchorMin = anchorMin;
             e.Built();
         }
-        e.go.SetActive(v: true);
+        e.go.SetActive(value: true);
         if (e.go.transform.GetSiblingIndex() != order)
         {
             e.go.transform.SetSiblingIndex(order);
@@ -3335,7 +3335,7 @@ public sealed partial class UIDocument : MonoBehaviour
             if ((object)e.label == null || e.label.destroyed)
             {
                 GameObject gameObject = New("text");
-                gameObject.transform.SetParent(e.go.transform, keepWorld: false);
+                gameObject.transform.SetParent(e.go.transform, worldPositionStays: false);
                 e.label = gameObject.AddComponent<TextMeshProUGUI>();
                 e.label.raycastTarget = false;
                 RectTransform rectTransform3 = e.label.rectTransform;
@@ -4142,7 +4142,7 @@ public sealed class PointerEnterEvent : PointerEventBase<PointerEnterEvent>
 
 public interface IVisualElementScheduler { IVisualElementScheduledItem Execute(Action updateEvent); IVisualElementScheduledItem Execute(Action<TimerState> timerUpdateEvent); }
 
-public struct TimerState : IEquatable<TimerState> { public long start { get; set; } public long now { get; set; } public long deltaTime => now - start; public bool Equals(TimerState o) => start == o.start && now == o.now; public override bool Equals(object o) => o is TimerState t && Equals(t); public override int GetHashCode() => HashCode.Combine(start, now); public static bool operator ==(TimerState a, TimerState b) => a.Equals(b); public static bool operator !=(TimerState a, TimerState b) => !a.Equals(b); }
+public struct TimerState : IEquatable<TimerState> { public long start { get; set; } public long now { get; set; } public long deltaTime => now - start; public bool Equals(TimerState other) => start == other.start && now == other.now; public override bool Equals(object obj) => obj is TimerState t && Equals(t); public override int GetHashCode() => HashCode.Combine(start, now); public static bool operator ==(TimerState a, TimerState b) => a.Equals(b); public static bool operator !=(TimerState a, TimerState b) => !a.Equals(b); }
 
 public sealed class Schedule(VisualElement e) : IVisualElementScheduler
 {

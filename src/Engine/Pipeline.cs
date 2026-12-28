@@ -17,10 +17,10 @@ public static partial class Gizmos {
     matrix = Matrix4x4.identity;
     onTop = false;
 }
-    public static void DrawLine(Vector3 a, Vector3 b) { var l = onTop ? overlay : lines; l.Add(new() { p = matrix.MultiplyPoint3x4(a), c = color }); l.Add(new() { p = matrix.MultiplyPoint3x4(b), c = color }); } public static void DrawRay(Vector3 a, Vector3 d) => DrawLine(a, a + d);
-    public static void DrawWireCube(Vector3 c, Vector3 s) { s *= .5f; for (int i = 0; i < 4; i++) { float a = (i & 1) == 0 ? -1 : 1, b = (i & 2) == 0 ? -1 : 1; DrawLine(c + new Vector3(-s.x, a * s.y, b * s.z), c + new Vector3(s.x, a * s.y, b * s.z)); DrawLine(c + new Vector3(a * s.x, -s.y, b * s.z), c + new Vector3(a * s.x, s.y, b * s.z)); DrawLine(c + new Vector3(a * s.x, b * s.y, -s.z), c + new Vector3(a * s.x, b * s.y, s.z)); } }
-    public static void DrawCircle(Vector3 c, Vector3 n, float r, int seg = 48, float from = 0, float arc = 360) { var q = Quaternion.FromToRotation(Vector3.up, n); Vector3 P(int i) { float a = (from + arc * i / seg) * Mathf.Deg2Rad; return c + q * new Vector3(MathF.Cos(a) * r, 0, MathF.Sin(a) * r); } for (int i = 0; i < seg; i++) DrawLine(P(i), P(i + 1)); } public static void DrawWireSphere(Vector3 c, float r) { DrawCircle(c, Vector3.up, r); DrawCircle(c, Vector3.right, r); DrawCircle(c, Vector3.forward, r); }
-    public static void DrawMesh(Mesh m, Vector3 p, Quaternion r, Vector3 s) => solids.Add((m, matrix * Matrix4x4.TRS(p, r, s), color, false)); public static void DrawCube(Vector3 c, Vector3 s) => DrawMesh(Mesh.Builtin(PrimitiveType.Cube), c, Quaternion.identity, s); public static void DrawSphere(Vector3 c, float r) => DrawMesh(Mesh.Builtin(PrimitiveType.Sphere), c, Quaternion.identity, Vector3.one * (r * 2));
+    public static void DrawLine(Vector3 from, Vector3 to) { var l = onTop ? overlay : lines; l.Add(new() { p = matrix.MultiplyPoint3x4(from), c = color }); l.Add(new() { p = matrix.MultiplyPoint3x4(to), c = color }); } public static void DrawRay(Vector3 from, Vector3 direction) => DrawLine(from, from + direction);
+    public static void DrawWireCube(Vector3 center, Vector3 size) { size *= .5f; for (int i = 0; i < 4; i++) { float a = (i & 1) == 0 ? -1 : 1, b = (i & 2) == 0 ? -1 : 1; DrawLine(center + new Vector3(-size.x, a * size.y, b * size.z), center + new Vector3(size.x, a * size.y, b * size.z)); DrawLine(center + new Vector3(a * size.x, -size.y, b * size.z), center + new Vector3(a * size.x, size.y, b * size.z)); DrawLine(center + new Vector3(a * size.x, b * size.y, -size.z), center + new Vector3(a * size.x, b * size.y, size.z)); } }
+    public static void DrawCircle(Vector3 c, Vector3 n, float r, int seg = 48, float from = 0, float arc = 360) { var q = Quaternion.FromToRotation(Vector3.up, n); Vector3 P(int i) { float a = (from + arc * i / seg) * Mathf.Deg2Rad; return c + q * new Vector3(MathF.Cos(a) * r, 0, MathF.Sin(a) * r); } for (int i = 0; i < seg; i++) DrawLine(P(i), P(i + 1)); } public static void DrawWireSphere(Vector3 center, float radius) { DrawCircle(center, Vector3.up, radius); DrawCircle(center, Vector3.right, radius); DrawCircle(center, Vector3.forward, radius); }
+    public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation, Vector3 scale) => solids.Add((mesh, matrix * Matrix4x4.TRS(position, rotation, scale), color, false)); public static void DrawCube(Vector3 center, Vector3 size) => DrawMesh(Mesh.Builtin(PrimitiveType.Cube), center, Quaternion.identity, size); public static void DrawSphere(Vector3 center, float radius) => DrawMesh(Mesh.Builtin(PrimitiveType.Sphere), center, Quaternion.identity, Vector3.one * (radius * 2));
 
     internal static readonly List<(Vector3 p, string name, Color c)> icons = new List<(Vector3, string, Color)>();
 
@@ -28,28 +28,28 @@ public static partial class Gizmos {
 
     public static IReadOnlyList<(Vector3 p, string name, Color c)> Icons => icons;
 
-    public static void DrawWireMesh(Mesh m, Vector3 p = default(Vector3), Quaternion? r = null, Vector3? s = null)
+    public static void DrawWireMesh(Mesh mesh, Vector3 position = default(Vector3), Quaternion? r = null, Vector3? s = null)
     {
-        DrawWireMesh(m, -1, p, r ?? Quaternion.identity, s ?? Vector3.one);
+        DrawWireMesh(mesh, -1, position, r ?? Quaternion.identity, s ?? Vector3.one);
     }
 
-    public static void DrawWireMesh(Mesh m, int sub, Vector3 p, Quaternion r, Vector3 s)
+    public static void DrawWireMesh(Mesh mesh, int submeshIndex, Vector3 position, Quaternion rotation, Vector3 scale)
     {
-        if (m == null)
+        if (mesh == null)
         {
             return;
         }
         Matrix4x4 matrix4x = matrix;
-        matrix *= Matrix4x4.TRS(p, r, s);
-        Vector3[] vertices = m.rawVertices;
+        matrix *= Matrix4x4.TRS(position, rotation, scale);
+        Vector3[] vertices = mesh.rawVertices;
         HashSet<long> hashSet = new HashSet<long>();
-        for (int i = 0; i < m.subMeshCount; i++)
+        for (int i = 0; i < mesh.subMeshCount; i++)
         {
-            if (sub >= 0 && i != sub)
+            if (submeshIndex >= 0 && i != submeshIndex)
             {
                 continue;
             }
-            int[] triangles = m.RawTriangles(i);
+            int[] triangles = mesh.RawTriangles(i);
             for (int j = 0; j + 2 < triangles.Length; j += 3)
             {
                 for (int k = 0; k < 3; k++)
@@ -66,19 +66,19 @@ public static partial class Gizmos {
         matrix = matrix4x;
     }
 
-    public static void DrawMesh(Mesh m)
+    public static void DrawMesh(Mesh mesh)
     {
-        DrawMesh(m, Vector3.zero, Quaternion.identity, Vector3.one);
+        DrawMesh(mesh, Vector3.zero, Quaternion.identity, Vector3.one);
     }
 
-    public static void DrawMesh(Mesh m, Vector3 p)
+    public static void DrawMesh(Mesh mesh, Vector3 position)
     {
-        DrawMesh(m, p, Quaternion.identity, Vector3.one);
+        DrawMesh(mesh, position, Quaternion.identity, Vector3.one);
     }
 
-    public static void DrawMesh(Mesh m, Vector3 p, Quaternion r)
+    public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation)
     {
-        DrawMesh(m, p, r, Vector3.one);
+        DrawMesh(mesh, position, rotation, Vector3.one);
     }
 
     public static void DrawLineList(ReadOnlySpan<Vector3> p)
@@ -101,10 +101,10 @@ public static partial class Gizmos {
         }
     }
 
-    public static void DrawFrustum(Vector3 c, float fov, float far, float near, float aspect)
+    public static void DrawFrustum(Vector3 center, float fov, float maxRange, float minRange, float aspect)
     {
-        Vector3[] array = C(near);
-        Vector3[] array2 = C(far);
+        Vector3[] array = C(minRange);
+        Vector3[] array2 = C(maxRange);
         DrawLineStrip(array, looped: true);
         DrawLineStrip(array2, looped: true);
         for (int i = 0; i < 4; i++)
@@ -117,17 +117,17 @@ public static partial class Gizmos {
             float num2 = num * aspect;
             return new Vector3[4]
             {
-                c + new Vector3(0f - num2, 0f - num, z),
-                c + new Vector3(0f - num2, num, z),
-                c + new Vector3(num2, num, z),
-                c + new Vector3(num2, 0f - num, z)
+                center + new Vector3(0f - num2, 0f - num, z),
+                center + new Vector3(0f - num2, num, z),
+                center + new Vector3(num2, num, z),
+                center + new Vector3(num2, 0f - num, z)
             };
         }
     }
 
-    public static void DrawIcon(Vector3 p, string name, bool allowScaling = true, Color? tint = null)
+    public static void DrawIcon(Vector3 center, string name, bool allowScaling = true, Color? tint = null)
     {
-        icons.Add((matrix.MultiplyPoint3x4(p), name, tint ?? Color.white));
+        icons.Add((matrix.MultiplyPoint3x4(center), name, tint ?? Color.white));
     }
 }
 public struct FrameStats { public int hidden, batches, instances, triangles, shadowBatches; }

@@ -3,7 +3,7 @@ namespace Star3D {
     [Flags] public enum AdditionalCanvasShaderChannels { None = 0, TexCoord1 = 1, TexCoord2 = 2, TexCoord3 = 4, [Obsolete("Canvases are flat and have no light")] Normal = 8, [Obsolete("Canvases are flat and have no light")] Tangent = 16 }
     public struct UIVertex { public Vector3 position, normal; public Vector4 tangent; public Color32 color; /// x and y say where in the picture; z is 0 for pictures and more for letters; w is the page of letters.
         public Vector4 uv0; public Vector4 uv1, uv2, uv3; public static UIVertex simpleVert => new() { color = new(255, 255, 255, 255), normal = Vector3.back }; }
-    public interface ICanvasRaycastFilter { bool IsRaycastLocationValid(Vector2 p, Camera c); }
+    public interface ICanvasRaycastFilter { bool IsRaycastLocationValid(Vector2 sp, Camera eventCamera); }
 }
 namespace Star3D.UI {
 /// Collects the corners and triangles of one graphic.

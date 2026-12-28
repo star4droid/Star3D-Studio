@@ -62,11 +62,11 @@ public partial struct SphericalHarmonicsL2 : IEquatable<SphericalHarmonicsL2>
         f = null;
     }
 
-    public void AddAmbientLight(Color c)
+    public void AddAmbientLight(Color color)
     {
-        this[0, 0] += c.r;
-        this[1, 0] += c.g;
-        this[2, 0] += c.b;
+        this[0, 0] += color.r;
+        this[1, 0] += color.g;
+        this[2, 0] += color.b;
     }
 
     private static void Basis(Vector3 d, Span<float> b)
@@ -82,25 +82,25 @@ public partial struct SphericalHarmonicsL2 : IEquatable<SphericalHarmonicsL2>
         b[8] = 0.546274f * (d.x * d.x - d.y * d.y);
     }
 
-    public void AddDirectionalLight(Vector3 d, Color c, float intensity)
+    public void AddDirectionalLight(Vector3 direction, Color color, float intensity)
     {
         Span<float> b = stackalloc float[9];
-        Basis(d.normalized, b);
+        Basis(direction.normalized, b);
         for (int i = 0; i < 9; i++)
         {
             float num = b[i] * intensity * bend[i] / (float)Math.PI * ((i == 0) ? 0.282095f : 1f);
-            this[0, i] += c.r * num * (float)((i == 0) ? 1 : 1);
-            this[1, i] += c.g * num;
-            this[2, i] += c.b * num;
+            this[0, i] += color.r * num * (float)((i == 0) ? 1 : 1);
+            this[1, i] += color.g * num;
+            this[2, i] += color.b * num;
         }
     }
 
-    public readonly void Evaluate(Vector3[] ds, Color[] o)
+    public readonly void Evaluate(Vector3[] directions, Color[] results)
     {
         Span<float> b = stackalloc float[9];
-        for (int i = 0; i < ds.Length; i++)
+        for (int i = 0; i < directions.Length; i++)
         {
-            Basis(ds[i].normalized, b);
+            Basis(directions[i].normalized, b);
             float num = this[0, 0];
             float num2 = this[1, 0];
             float num3 = this[2, 0];
@@ -110,17 +110,17 @@ public partial struct SphericalHarmonicsL2 : IEquatable<SphericalHarmonicsL2>
                 num2 += this[1, j] * b[j];
                 num3 += this[2, j] * b[j];
             }
-            o[i] = new Color(num, num2, num3);
+            results[i] = new Color(num, num2, num3);
         }
     }
 
-    public readonly bool Equals(SphericalHarmonicsL2 o)
+    public readonly bool Equals(SphericalHarmonicsL2 other)
     {
         for (int i = 0; i < 27; i++)
         {
             float[] array = f;
             float num = ((array != null) ? array[i] : 0f);
-            float[] array2 = o.f;
+            float[] array2 = other.f;
             if (num != ((array2 != null) ? array2[i] : 0f))
             {
                 return false;
@@ -196,53 +196,53 @@ public sealed partial class Scene { public string name = "Untitled", path; inter
         return true;
     }
 
-    public void GetRootGameObjects(List<GameObject> l)
+    public void GetRootGameObjects(List<GameObject> rootGameObjects)
     {
-        l.Clear();
-        l.AddRange(roots);
+        rootGameObjects.Clear();
+        rootGameObjects.AddRange(roots);
     }
 }
 public static partial class SceneManager {
     internal static readonly List<Scene> loaded = new(); internal static Scene current; public static List<string> buildScenes = new(); public static event Action<Scene, LoadSceneMode> sceneLoaded; internal static (string p, LoadSceneMode m)? pending; public static Func<string, string> readScene = _ => null;
     public static event Action<Scene> sceneUnloaded; public static event Action<Scene, Scene> activeSceneChanged; static readonly List<Loading> loads = new(); sealed class Loading : AsyncOperation { public string path, json; public LoadSceneMode mode; public string[] need; public int at; public string drop; }
     internal static void Quiet() { pending = null; loads.Clear(); sceneLoaded = null; sceneUnloaded = null; activeSceneChanged = null; }
-    static string PathOf(string n) => buildScenes.Find(s => s == n || Path.GetFileNameWithoutExtension(s) == n) ?? AssetBundle.Scenes.FirstOrDefault(s => s == n || Path.GetFileNameWithoutExtension(s) == n); public static AsyncOperation LoadSceneAsync(string n, LoadSceneMode m = default) { if (PathOf(n) is not { } p) { LoadScene(n, m); return null; } var l = new Loading { path = p, mode = m }; loads.Add(l); return l; } public static AsyncOperation LoadSceneAsync(int i, LoadSceneMode m = default) { if (i < 0 || i >= buildScenes.Count) { LoadScene(i, m); return null; } return LoadSceneAsync(buildScenes[i], m); }
-    public static AsyncOperation UnloadSceneAsync(string n) { var l = new Loading { drop = n }; loads.Add(l); return l; } public static AsyncOperation UnloadSceneAsync(Scene s) => UnloadSceneAsync(s.name); public static Scene GetSceneByName(string n) => loaded.Find(s => s.name == n); public static Scene GetSceneByBuildIndex(int i) => loaded.Find(s => s.buildIndex == i); public static bool SetActiveScene(Scene s) { if (s == null || !loaded.Contains(s)) return false; var o = current; current = s; activeSceneChanged?.Invoke(o, s); return true; } public static void MoveGameObjectToScene(GameObject g, Scene s) { foreach (var o in loaded) o.roots.Remove(g); s.roots.Add(g); g.transform.SetScene(s); }
+    static string PathOf(string n) => buildScenes.Find(s => s == n || Path.GetFileNameWithoutExtension(s) == n) ?? AssetBundle.Scenes.FirstOrDefault(s => s == n || Path.GetFileNameWithoutExtension(s) == n); public static AsyncOperation LoadSceneAsync(string sceneName, LoadSceneMode m = default) { if (PathOf(sceneName) is not { } p) { LoadScene(sceneName, m); return null; } var l = new Loading { path = p, mode = m }; loads.Add(l); return l; } public static AsyncOperation LoadSceneAsync(int sceneBuildIndex, LoadSceneMode mode = default) { if (sceneBuildIndex < 0 || sceneBuildIndex >= buildScenes.Count) { LoadScene(sceneBuildIndex, mode); return null; } return LoadSceneAsync(buildScenes[sceneBuildIndex], mode); }
+    public static AsyncOperation UnloadSceneAsync(string sceneName) { var l = new Loading { drop = sceneName }; loads.Add(l); return l; } public static AsyncOperation UnloadSceneAsync(Scene scene) => UnloadSceneAsync(scene.name); public static Scene GetSceneByName(string n) => loaded.Find(s => s.name == n); public static Scene GetSceneByBuildIndex(int i) => loaded.Find(s => s.buildIndex == i); public static bool SetActiveScene(Scene scene) { if (scene == null || !loaded.Contains(scene)) return false; var o = current; current = scene; activeSceneChanged?.Invoke(o, scene); return true; } public static void MoveGameObjectToScene(GameObject go, Scene scene) { foreach (var o in loaded) o.roots.Remove(go); scene.roots.Add(go); go.transform.SetScene(scene); }
     static void Unload(string n) { var s = loaded.Find(x => x.name == n); if (s == null || loaded.Count < 2) { Debug.LogWarning($"Scene '{n}' can't be unloaded"); return; } foreach (var g in s.roots.ToArray()) g.Kill(); loaded.Remove(s); if (current == s) current = loaded[^1]; sceneUnloaded?.Invoke(s); }
     /// Reads what a scene needs a little in each frame, so the picture keeps moving, then opens it.
     static void RunLoads() { if (loads.Count == 0) return; var l = loads[0]; if (l.drop != null) { loads.RemoveAt(0); Unload(l.drop); l.Finish(); return; } if (l.need == null) { l.json = readScene(l.path); if (l.json == null) { Debug.LogError("Scene file not found: " + l.path); loads.RemoveAt(0); l.Finish(); return; } l.need = System.Text.RegularExpressions.Regex.Matches(l.json, "\"guid\": ?\"([^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().ToArray(); } var w = System.Diagnostics.Stopwatch.StartNew(); while (l.at < l.need.Length && w.ElapsedMilliseconds < 8) { if (Assets.Get(l.need[l.at++]) is PrefabAsset p) _ = p.Root; } l.progress = .9f * l.at / Math.Max(1, l.need.Length); if (l.at < l.need.Length || !l.allowSceneActivation) return; loads.RemoveAt(0); pending = (l.path, l.mode); Open_(); l.Finish(); }
     internal static void RunPending() { RunLoads(); Open_(); }
-    public static Scene GetActiveScene() => current; public static int sceneCount => loaded.Count; public static Scene GetSceneAt(int i) => loaded[i]; public static int sceneCountInBuildSettings => buildScenes.Count; internal static IEnumerable<GameObject> All() => loaded.ToArray().SelectMany(s => s.Everything());
-    public static void LoadScene(string n, LoadSceneMode m = default) { var p = PathOf(n); if (p == null) { Debug.LogError($"Scene '{n}' couldn't be loaded because it has not been added to the build scenes"); return; } pending = (p, m); } public static void LoadScene(int i, LoadSceneMode m = default) { if (i < 0 || i >= buildScenes.Count) Debug.LogError($"There is no build scene with index {i}"); else pending = (buildScenes[i], m); }
+    public static Scene GetActiveScene() => current; public static int sceneCount => loaded.Count; public static Scene GetSceneAt(int index) => loaded[index]; public static int sceneCountInBuildSettings => buildScenes.Count; internal static IEnumerable<GameObject> All() => loaded.ToArray().SelectMany(s => s.Everything());
+    public static void LoadScene(string sceneName, LoadSceneMode mode = default) { var p = PathOf(sceneName); if (p == null) { Debug.LogError($"Scene '{sceneName}' couldn't be loaded because it has not been added to the build scenes"); return; } pending = (p, mode); } public static void LoadScene(int sceneBuildIndex, LoadSceneMode mode = default) { if (sceneBuildIndex < 0 || sceneBuildIndex >= buildScenes.Count) Debug.LogError($"There is no build scene with index {sceneBuildIndex}"); else pending = (buildScenes[sceneBuildIndex], mode); }
     /// Makes this the only open scene. Used by the editor and by the player at start.
     public static void Open(Scene s) { loaded.Clear(); loaded.Add(s); current = s; }
     static void Open_() { if (pending is not { } q) return; pending = null; var json = readScene(q.p); if (json == null) { Debug.LogError("Scene file not found: " + q.p); return; } if (q.m == LoadSceneMode.Single) { var keep = new Scene { name = "DontDestroyOnLoad" }; foreach (var o in loaded.ToArray()) foreach (var g in o.roots.ToArray()) if (g.persistent) { o.roots.Remove(g); keep.roots.Add(g); g.transform.SetScene(keep); } else g.Kill(); loaded.Clear(); if (keep.roots.Count > 0) loaded.Add(keep); Time.levelStart = Time.time; } var s = SceneFile.Read(json); s.path = q.p; s.name = Path.GetFileNameWithoutExtension(q.p); loaded.Add(s); if (q.m == LoadSceneMode.Single) { var was = current; current = s; if (was != s) activeSceneChanged?.Invoke(was, s); } foreach (var g in s.roots.ToArray()) g.RefreshTree(); sceneLoaded?.Invoke(s, q.m); }
 
     public static int loadedSceneCount => loaded.Count;
 
-    public static Scene GetSceneByPath(string p)
+    public static Scene GetSceneByPath(string scenePath)
     {
-        return loaded.FirstOrDefault((Scene s) => s.path == p);
+        return loaded.FirstOrDefault((Scene s) => s.path == scenePath);
     }
 
-    public static Scene CreateScene(string n)
+    public static Scene CreateScene(string sceneName)
     {
         Scene scene = new Scene
         {
-            name = n
+            name = sceneName
         };
         loaded.Add(scene);
         return scene;
     }
 
-    public static void MergeScenes(Scene from, Scene to)
+    public static void MergeScenes(Scene sourceScene, Scene destinationScene)
     {
-        GameObject[] rootGameObjects = from.GetRootGameObjects();
+        GameObject[] rootGameObjects = sourceScene.GetRootGameObjects();
         for (int i = 0; i < rootGameObjects.Length; i++)
         {
-            MoveGameObjectToScene(rootGameObjects[i], to);
+            MoveGameObjectToScene(rootGameObjects[i], destinationScene);
         }
-        loaded.Remove(from);
+        loaded.Remove(sourceScene);
     }
 }
 }
@@ -276,7 +276,7 @@ public enum VerticalWrapMode { Truncate, Overflow }
 /// The phone's own keyboard. The app that runs the game shows it.
 public partial class TouchScreenKeyboard { public enum Status { Visible, Done, Canceled, LostFocus } internal static bool whole; /// What is marked in the line of the keyboard when it opens.
     public RangeInt selection { get; set; } public bool canGetSelection => true; public bool canSetSelection => true; public static bool hideInput { get; set; } public static bool isInPlaceEditingAllowed => false; internal static TouchScreenKeyboard live; public static event Action<TouchScreenKeyboard> opened, closed; public string text = ""; public Status status { get; private set; } public bool active { get => live == this; set { if (!value && live == this) Close(Status.Done); } } public bool multiline { get; private set; } public bool secure { get; private set; } public TouchScreenKeyboardType type { get; private set; } public string placeholder { get; private set; } = ""; public int characterLimit; public static bool isSupported => opened != null; public static bool visible => live != null; internal Action<string> changed; internal Action<Status> ended;
-    public static TouchScreenKeyboard Open(string t, TouchScreenKeyboardType type = 0, bool autocorrect = true, bool multiline = false, bool secure = false, bool alert = false, string placeholder = "", int limit = 0) { live?.Close(Status.LostFocus); var k = new TouchScreenKeyboard { text = t, type = type, multiline = multiline, secure = secure, placeholder = placeholder, characterLimit = limit }; k.selection = whole ? new(0, t.Length) : new(t.Length, 0); whole = false; live = k; opened?.Invoke(k); return k; } /// The app reports what was typed.
+    public static TouchScreenKeyboard Open(string t, TouchScreenKeyboardType keyboardType = 0, bool autocorrection = true, bool multiline = false, bool secure = false, bool alert = false, string textPlaceholder = "", int limit = 0) { live?.Close(Status.LostFocus); var k = new TouchScreenKeyboard { text = t, type = keyboardType, multiline = multiline, secure = secure, placeholder = textPlaceholder, characterLimit = limit }; k.selection = whole ? new(0, t.Length) : new(t.Length, 0); whole = false; live = k; opened?.Invoke(k); return k; } /// The app reports what was typed.
     public void Typed(string t) { text = t; changed?.Invoke(t); } public void Close(Status s) { if (live != this) return; live = null; status = s; closed?.Invoke(this); ended?.Invoke(s); } }
 public enum TouchScreenKeyboardType { Default, ASCIICapable, NumbersAndPunctuation, URL, NumberPad, PhonePad, NamePhonePad, EmailAddress, Social = 9, Search, DecimalPad, OneTimeCode = 12 }
 /// Picks its picture by looking at its neighbours, so that edges and corners fit by themselves.
@@ -300,7 +300,7 @@ public class RuleTile<T> : RuleTile { public Type m_NeighborType => typeof(T); }
 /// Another rule tile with other pictures.
 [CreateAssetMenu(menuName = "Rule Override Tile")] public class RuleOverrideTile : TileBase { [Serializable] public sealed class TileSpritePair { public Sprite m_OriginalSprite, m_OverrideSprite; } public RuleTile m_Tile; public List<TileSpritePair> m_Sprites = new(); Sprite For(Sprite s) => m_Sprites.Find(x => ReferenceEquals(x.m_OriginalSprite, s))?.m_OverrideSprite ?? s; internal override Sprite Face => For(m_Tile?.Face); public override void RefreshTile(Vector3Int p, ITilemap t) { if (m_Tile != null) m_Tile.RefreshTile(p, t); else base.RefreshTile(p, t); }
     public override void GetTileData(Vector3Int p, ITilemap t, ref TileData d) { if (m_Tile == null) return; m_Tile.self = this; try { m_Tile.GetTileData(p, t, ref d); } finally { m_Tile.self = null; } d.sprite = For(d.sprite); } public override bool GetTileAnimationData(Vector3Int p, ITilemap t, ref TileAnimationData d) { if (m_Tile == null) return false; m_Tile.self = this; try { if (!m_Tile.GetTileAnimationData(p, t, ref d)) return false; } finally { m_Tile.self = null; } d.animatedSprites = d.animatedSprites.Select(For).ToArray(); return true; } }
-public struct BoundingSphere { public Vector3 position; public float radius; public BoundingSphere(Vector3 p, float r) { position = p; radius = r; } }
+public struct BoundingSphere { public Vector3 position; public float radius; public BoundingSphere(Vector3 pos, float rad) { position = pos; radius = rad; } }
 }
 namespace Star3D.VFX {
 /// Very many particles that live on the graphics chip: up to a quarter of a million of them.

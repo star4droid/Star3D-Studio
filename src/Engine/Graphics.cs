@@ -3,13 +3,13 @@ namespace Star3D;
 public sealed partial class Mesh : Asset {
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Vert { public Vector3 p, n; public Vector4 t; public Vector2 uv; public Color c; }
     Vector3[] v = [], n = []; Vector2[] uvs = [], uv2s = []; Vector4[] tan = []; Color[] col = []; readonly List<int[]> subs = new() { Array.Empty<int>() }; int vao, vbo, ebo, uvbo2, epoch, stamp = 1, sent; int[] first = [0], count = [0]; public Bounds bounds { get; set; }
-    public Vector3[] vertices { get => (Vector3[])rawVertices?.Clone(); set => rawVertices = (Vector3[])value?.Clone(); } public Vector3[] rawVertices { get => v; set { v = value ?? []; stamp++; if (bounds.extents == Vector3.zero) RecalculateBounds(); } } public Vector3[] normals { get => (Vector3[])rawNormals?.Clone(); set => rawNormals = (Vector3[])value?.Clone(); } public Vector3[] rawNormals { get => n; set { n = value ?? []; stamp++; } } public Vector2[] uv { get => (Vector2[])rawUv?.Clone(); set => rawUv = (Vector2[])value?.Clone(); } public Vector2[] rawUv { get => uvs; set { uvs = value ?? []; stamp++; } } public Vector2[] uv2 { get => (Vector2[])rawUv2?.Clone(); set => rawUv2 = (Vector2[])value?.Clone(); } public Vector2[] rawUv2 { get => uv2s; set { uv2s = value ?? []; stamp++; } } public Vector4[] tangents { get => (Vector4[])rawTangents?.Clone(); set => rawTangents = (Vector4[])value?.Clone(); } public Vector4[] rawTangents { get => tan; set { tan = value ?? []; stamp++; } } public Color[] colors { get => (Color[])rawColors?.Clone(); set => rawColors = (Color[])value?.Clone(); } public Color[] rawColors { get => col; set { col = value ?? []; stamp++; } } public int[] triangles { get => subs.SelectMany(s => s).ToArray(); set { subs.Clear(); subs.Add(value ?? []); stamp++; RecalculateBounds(); } } public int vertexCount => v.Length; public int subMeshCount { get => subs.Count; set { while (subs.Count < value) subs.Add([]); while (subs.Count > Math.Max(1, value)) subs.RemoveAt(subs.Count - 1); stamp++; } } public void SetTriangles(int[] t, int s) { if (s >= subs.Count) subMeshCount = s + 1; subs[s] = (int[])t.Clone(); stamp++; RecalculateBounds(); } public void SetTriangles(List<int> t, int s) => SetTriangles(t.ToArray(), s); public int[] GetTriangles(int s) => (int[])subs[s].Clone(); public int[] RawTriangles(int s) => subs[s]; public void SetVertices(List<Vector3> l) => rawVertices = l.ToArray(); public void SetNormals(List<Vector3> l) => rawNormals = l.ToArray(); public void SetUVs(int ch, List<Vector2> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector2[] l) { if (ch < 0 || ch > 7) throw new ArgumentOutOfRangeException(nameof(ch), "Channels go from 0 to 7"); xs[ch] = ch > 1 ? Array.ConvertAll(l, u => new Vector4(u.x, u.y, 0, 0)) : null; if (ch == 0) rawUv = l; else if (ch == 1) rawUv2 = l; stamp++; } public void SetUVs(int ch, List<Vector3> l) => SetUVs(ch, l.ConvertAll(u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, Vector3[] l) => SetUVs(ch, Array.ConvertAll(l, u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, List<Vector4> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector4[] l) { SetUVs(ch, Array.ConvertAll(l, u => new Vector2(u.x, u.y))); xs[ch] = l; } readonly Vector4[][] xs = new Vector4[8][]; readonly int[] xbo = new int[4]; Vector2[] Far(int ch) => xs[ch] is { } a ? Array.ConvertAll(a, u => new Vector2(u.x, u.y)) : []; public Vector2[] uv3 { get => Far(2); set => SetUVs(2, value ?? []); } public Vector2[] uv4 { get => Far(3); set => SetUVs(3, value ?? []); } public Vector2[] uv5 { get => Far(4); set => SetUVs(4, value ?? []); } public Vector2[] uv6 { get => Far(5); set => SetUVs(5, value ?? []); } public Vector2[] uv7 { get => Far(6); set => SetUVs(6, value ?? []); } public Vector2[] uv8 { get => Far(7); set => SetUVs(7, value ?? []); } public void GetUVs(int ch, List<Vector4> l) { l.Clear(); if (xs[ch] is { } a) l.AddRange(a); else l.AddRange((ch == 0 ? uvs : ch == 1 ? uv2s : []).Select(u => new Vector4(u.x, u.y, 0, 0))); } public void GetUVs(int ch, List<Vector3> l) { var a = new List<Vector4>(); GetUVs(ch, a); l.Clear(); l.AddRange(a.Select(u => (Vector3)u)); } public void Clear() { v = []; n = []; uvs = []; uv2s = []; Array.Clear(xs); tan = []; col = []; subs.Clear(); subs.Add([]); stamp++; bounds = default; }
+    public Vector3[] vertices { get => (Vector3[])rawVertices?.Clone(); set => rawVertices = (Vector3[])value?.Clone(); } public Vector3[] rawVertices { get => v; set { v = value ?? []; stamp++; if (bounds.extents == Vector3.zero) RecalculateBounds(); } } public Vector3[] normals { get => (Vector3[])rawNormals?.Clone(); set => rawNormals = (Vector3[])value?.Clone(); } public Vector3[] rawNormals { get => n; set { n = value ?? []; stamp++; } } public Vector2[] uv { get => (Vector2[])rawUv?.Clone(); set => rawUv = (Vector2[])value?.Clone(); } public Vector2[] rawUv { get => uvs; set { uvs = value ?? []; stamp++; } } public Vector2[] uv2 { get => (Vector2[])rawUv2?.Clone(); set => rawUv2 = (Vector2[])value?.Clone(); } public Vector2[] rawUv2 { get => uv2s; set { uv2s = value ?? []; stamp++; } } public Vector4[] tangents { get => (Vector4[])rawTangents?.Clone(); set => rawTangents = (Vector4[])value?.Clone(); } public Vector4[] rawTangents { get => tan; set { tan = value ?? []; stamp++; } } public Color[] colors { get => (Color[])rawColors?.Clone(); set => rawColors = (Color[])value?.Clone(); } public Color[] rawColors { get => col; set { col = value ?? []; stamp++; } } public int[] triangles { get => subs.SelectMany(s => s).ToArray(); set { subs.Clear(); subs.Add(value ?? []); stamp++; RecalculateBounds(); } } public int vertexCount => v.Length; public int subMeshCount { get => subs.Count; set { while (subs.Count < value) subs.Add([]); while (subs.Count > Math.Max(1, value)) subs.RemoveAt(subs.Count - 1); stamp++; } } public void SetTriangles(int[] triangles, int submesh) { if (submesh >= subs.Count) subMeshCount = submesh + 1; subs[submesh] = (int[])triangles.Clone(); stamp++; RecalculateBounds(); } public void SetTriangles(List<int> triangles, int submesh) => SetTriangles(triangles.ToArray(), submesh); public int[] GetTriangles(int submesh) => (int[])subs[submesh].Clone(); public int[] RawTriangles(int s) => subs[s]; public void SetVertices(List<Vector3> inVertices) => rawVertices = inVertices.ToArray(); public void SetNormals(List<Vector3> inNormals) => rawNormals = inNormals.ToArray(); public void SetUVs(int channel, List<Vector2> uvs) => SetUVs(channel, uvs.ToArray()); public void SetUVs(int channel, Vector2[] uvs) { if (channel < 0 || channel > 7) throw new ArgumentOutOfRangeException(nameof(channel), "Channels go from 0 to 7"); xs[channel] = channel > 1 ? Array.ConvertAll(uvs, u => new Vector4(u.x, u.y, 0, 0)) : null; if (channel == 0) rawUv = uvs; else if (channel == 1) rawUv2 = uvs; stamp++; } public void SetUVs(int channel, List<Vector3> uvs) => SetUVs(channel, uvs.ConvertAll(u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int channel, Vector3[] uvs) => SetUVs(channel, Array.ConvertAll(uvs, u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int channel, List<Vector4> uvs) => SetUVs(channel, uvs.ToArray()); public void SetUVs(int channel, Vector4[] uvs) { SetUVs(channel, Array.ConvertAll(uvs, u => new Vector2(u.x, u.y))); xs[channel] = uvs; } readonly Vector4[][] xs = new Vector4[8][]; readonly int[] xbo = new int[4]; Vector2[] Far(int ch) => xs[ch] is { } a ? Array.ConvertAll(a, u => new Vector2(u.x, u.y)) : []; public Vector2[] uv3 { get => Far(2); set => SetUVs(2, value ?? []); } public Vector2[] uv4 { get => Far(3); set => SetUVs(3, value ?? []); } public Vector2[] uv5 { get => Far(4); set => SetUVs(4, value ?? []); } public Vector2[] uv6 { get => Far(5); set => SetUVs(5, value ?? []); } public Vector2[] uv7 { get => Far(6); set => SetUVs(6, value ?? []); } public Vector2[] uv8 { get => Far(7); set => SetUVs(7, value ?? []); } public void GetUVs(int channel, List<Vector4> l) { l.Clear(); if (xs[channel] is { } a) l.AddRange(a); else l.AddRange((channel == 0 ? uvs : channel == 1 ? uv2s : []).Select(u => new Vector4(u.x, u.y, 0, 0))); } public void GetUVs(int channel, List<Vector3> uvs) { var a = new List<Vector4>(); GetUVs(channel, a); uvs.Clear(); uvs.AddRange(a.Select(u => (Vector3)u)); } public void Clear() { v = []; n = []; uvs = []; uv2s = []; Array.Clear(xs); tan = []; col = []; subs.Clear(); subs.Add([]); stamp++; bounds = default; }
     public void RecalculateBounds() { if (v.Length == 0) { bounds = default; return; } Vector3 a = v[0], b = v[0]; foreach (var p in v) { a = Vector3.Min(a, p); b = Vector3.Max(b, p); } var r = new Bounds(); r.SetMinMax(a, b); bounds = r; }
     public void RecalculateNormals() { var r = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { var f = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]); r[t[i]] += f; r[t[i + 1]] += f; r[t[i + 2]] += f; } for (int i = 0; i < r.Length; i++) r[i] = r[i].normalized; rawNormals = r; }
     public void RecalculateTangents() { if (uvs.Length != v.Length || n.Length != v.Length) return; var a = new Vector3[v.Length]; var b = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { int x = t[i], y = t[i + 1], z = t[i + 2]; Vector3 e1 = v[y] - v[x], e2 = v[z] - v[x]; Vector2 d1 = uvs[y] - uvs[x], d2 = uvs[z] - uvs[x]; float r = d1.x * d2.y - d2.x * d1.y; if (MathF.Abs(r) < 1E-12f) continue; r = 1 / r; var s = (e1 * d2.y - e2 * d1.y) * r; var q = (e2 * d1.x - e1 * d2.x) * r; a[x] += s; a[y] += s; a[z] += s; b[x] += q; b[y] += q; b[z] += q; } var o = new Vector4[v.Length]; for (int i = 0; i < o.Length; i++) { var t = (a[i] - n[i] * Vector3.Dot(n[i], a[i])).normalized; if (t == Vector3.zero) t = Vector3.Cross(n[i], MathF.Abs(n[i].y) < .9f ? Vector3.up : Vector3.right).normalized; o[i] = new(t.x, t.y, t.z, Vector3.Dot(Vector3.Cross(n[i], t), b[i]) < 0 ? -1 : 1); } rawTangents = o; }
     internal int Stamp => stamp;
     // skin and shapes
-    BoneWeight[] bw = []; public Matrix4x4[] bindposes { get => (Matrix4x4[])rawBindposes.Clone(); set => rawBindposes = (Matrix4x4[])value?.Clone() ?? []; } public Matrix4x4[] rawBindposes { get; set; } = []; public BoneWeight[] boneWeights { get => (BoneWeight[])rawBoneWeights.Clone(); set => rawBoneWeights = (BoneWeight[])value?.Clone(); } public BoneWeight[] rawBoneWeights { get => bw; set { bw = value ?? []; boneBox = null; skinSent = 0; stamp++; } } public bool isSkinned => bw.Length == v.Length && bw.Length > 0 && rawBindposes.Length > 0; int svbo, skinSent; Bounds[] boneBox; sealed class Shape { public string name; public Vector3[] dv, dn; } readonly List<Shape> shapes = new(); public int blendShapeCount => shapes.Count; public string GetBlendShapeName(int i) => shapes[i].name; public int GetBlendShapeIndex(string n) => shapes.FindIndex(s => s.name == n); public void AddBlendShapeFrame(string n, float weight, Vector3[] dv, Vector3[] dn, Vector3[] dt) => shapes.Add(new() { name = n, dv = dv, dn = dn }); public void ClearBlendShapes() => shapes.Clear();
+    BoneWeight[] bw = []; public Matrix4x4[] bindposes { get => (Matrix4x4[])rawBindposes.Clone(); set => rawBindposes = (Matrix4x4[])value?.Clone() ?? []; } public Matrix4x4[] rawBindposes { get; set; } = []; public BoneWeight[] boneWeights { get => (BoneWeight[])rawBoneWeights.Clone(); set => rawBoneWeights = (BoneWeight[])value?.Clone(); } public BoneWeight[] rawBoneWeights { get => bw; set { bw = value ?? []; boneBox = null; skinSent = 0; stamp++; } } public bool isSkinned => bw.Length == v.Length && bw.Length > 0 && rawBindposes.Length > 0; int svbo, skinSent; Bounds[] boneBox; sealed class Shape { public string name; public Vector3[] dv, dn; } readonly List<Shape> shapes = new(); public int blendShapeCount => shapes.Count; public string GetBlendShapeName(int shapeIndex) => shapes[shapeIndex].name; public int GetBlendShapeIndex(string blendShapeName) => shapes.FindIndex(s => s.name == blendShapeName); public void AddBlendShapeFrame(string shapeName, float frameWeight, Vector3[] deltaVertices, Vector3[] deltaNormals, Vector3[] deltaTangents) => shapes.Add(new() { name = shapeName, dv = deltaVertices, dn = deltaNormals }); public void ClearBlendShapes() => shapes.Clear();
     /// The room each bone's vertices need, in that bone's own space.
     internal Bounds[] BoneBounds { get { if (boneBox != null) return boneBox; var lo = new Vector3[rawBindposes.Length]; var hi = new Vector3[rawBindposes.Length]; for (int i = 0; i < lo.Length; i++) { lo[i] = Vector3.one * float.MaxValue; hi[i] = Vector3.one * float.MinValue; } void Add(int b, float w, Vector3 p) { if (w < .02f || b >= lo.Length) return; p = rawBindposes[b].MultiplyPoint3x4(p); lo[b] = Vector3.Min(lo[b], p); hi[b] = Vector3.Max(hi[b], p); } for (int i = 0; i < bw.Length; i++) { Add(bw[i].boneIndex0, bw[i].weight0, v[i]); Add(bw[i].boneIndex1, bw[i].weight1, v[i]); Add(bw[i].boneIndex2, bw[i].weight2, v[i]); Add(bw[i].boneIndex3, bw[i].weight3, v[i]); } boneBox = new Bounds[lo.Length]; for (int i = 0; i < lo.Length; i++) { if (lo[i].x > hi[i].x) { boneBox[i].extents = Vector3.one * -1; continue; } boneBox[i].SetMinMax(lo[i], hi[i]); } return boneBox; } }
     /// Writes this mesh with its shapes applied into another one made from it.
@@ -200,9 +200,9 @@ public sealed partial class Mesh : Asset {
         return this;
     }
 
-    public void CombineMeshes(CombineInstance[] l, bool mergeSubMeshes = true, bool useMatrices = true, bool hasLightmapData = false)
+    public void CombineMeshes(CombineInstance[] combine, bool mergeSubMeshes = true, bool useMatrices = true, bool hasLightmapData = false)
     {
-        CombineInstance[] array = l.Where((CombineInstance c) => c.mesh != null && c.mesh.v.Length != 0).ToArray();
+        CombineInstance[] array = combine.Where((CombineInstance c) => c.mesh != null && c.mesh.v.Length != 0).ToArray();
         int num = array.Sum((CombineInstance c) => c.mesh.v.Length);
         bool flag = array.Any((CombineInstance c) => c.mesh.n.Length != 0);
         bool flag2 = array.Any((CombineInstance c) => c.mesh.uvs.Length != 0);
@@ -291,7 +291,7 @@ public sealed partial class Mesh : Asset {
     {
     }
 
-    public void UploadMeshData(bool noLongerReadable)
+    public void UploadMeshData(bool markNoLongerReadable)
     {
     }
 
@@ -299,84 +299,84 @@ public sealed partial class Mesh : Asset {
     {
     }
 
-    public void SetColors(List<Color> l)
+    public void SetColors(List<Color> inColors)
     {
-        rawColors = l.ToArray();
+        rawColors = inColors.ToArray();
     }
 
-    public void SetTangents(List<Vector4> l)
+    public void SetTangents(List<Vector4> inTangents)
     {
-        rawTangents = l.ToArray();
+        rawTangents = inTangents.ToArray();
     }
 
-    public void SetVertices(Vector3[] a)
+    public void SetVertices(Vector3[] inVertices)
     {
-        rawVertices = a;
+        rawVertices = inVertices;
     }
 
-    public void SetNormals(Vector3[] a)
+    public void SetNormals(Vector3[] inNormals)
     {
-        rawNormals = a;
+        rawNormals = inNormals;
     }
 
-    public void GetVertices(List<Vector3> l)
+    public void GetVertices(List<Vector3> vertices)
+    {
+        vertices.Clear();
+        vertices.AddRange(v);
+    }
+
+    public void GetNormals(List<Vector3> normals)
+    {
+        normals.Clear();
+        normals.AddRange(n);
+    }
+
+    public void GetUVs(int channel, List<Vector2> l)
     {
         l.Clear();
-        l.AddRange(v);
+        l.AddRange(channel == 0 ? uvs : channel == 1 ? uv2s : Far(channel));
     }
 
-    public void GetNormals(List<Vector3> l)
+    public void SetColors(List<Color32> inColors)
     {
-        l.Clear();
-        l.AddRange(n);
+        colors32 = inColors.ToArray();
     }
 
-    public void GetUVs(int ch, List<Vector2> l)
+    public void SetColors(Color[] inColors)
     {
-        l.Clear();
-        l.AddRange(ch == 0 ? uvs : ch == 1 ? uv2s : Far(ch));
+        rawColors = inColors;
     }
 
-    public void SetColors(List<Color32> l)
+    public void SetColors(Color32[] inColors)
     {
-        colors32 = l.ToArray();
+        colors32 = inColors;
     }
 
-    public void SetColors(Color[] l)
+    public void GetColors(List<Color> colors)
     {
-        rawColors = l;
+        colors.Clear();
+        colors.AddRange(col);
     }
 
-    public void SetColors(Color32[] l)
+    public void GetColors(List<Color32> colors)
     {
-        colors32 = l;
+        colors.Clear();
+        colors.AddRange(colors32);
     }
 
-    public void GetColors(List<Color> l)
+    public void GetTangents(List<Vector4> tangents)
     {
-        l.Clear();
-        l.AddRange(col);
+        tangents.Clear();
+        tangents.AddRange(tan);
     }
 
-    public void GetColors(List<Color32> l)
+    public MeshTopology GetTopology(int submesh)
     {
-        l.Clear();
-        l.AddRange(colors32);
-    }
-
-    public void GetTangents(List<Vector4> l)
-    {
-        l.Clear();
-        l.AddRange(tan);
-    }
-
-    public MeshTopology GetTopology(int s)
-    {
-        if (s >= tops.Length)
+        if (submesh >= tops.Length)
         {
             return MeshTopology.Triangles;
         }
-        return tops[s];
+        return tops[submesh];
     }
 
     private int[] Thin(int s)
@@ -388,83 +388,83 @@ public sealed partial class Mesh : Asset {
         return thin[s] ?? Array.Empty<int>();
     }
 
-    public int[] GetIndices(int s)
+    public int[] GetIndices(int submesh)
     {
-        MeshTopology topology = GetTopology(s);
+        MeshTopology topology = GetTopology(submesh);
         if (topology != MeshTopology.Lines && topology != MeshTopology.LineStrip && topology != MeshTopology.Points)
         {
-            return RawTriangles(s);
+            return RawTriangles(submesh);
         }
-        return (int[])Thin(s).Clone();
+        return (int[])Thin(submesh).Clone();
     }
 
-    public void GetIndices(List<int> l, int s)
+    public void GetIndices(List<int> indices, int submesh)
     {
-        l.Clear();
-        l.AddRange(GetIndices(s));
+        indices.Clear();
+        indices.AddRange(GetIndices(submesh));
     }
 
-    public uint GetIndexCount(int s)
+    public uint GetIndexCount(int submesh)
     {
-        if (GetTopology(s) < MeshTopology.Lines)
+        if (GetTopology(submesh) < MeshTopology.Lines)
         {
-            return (uint)subs[s].Length;
+            return (uint)subs[submesh].Length;
         }
-        return (uint)Thin(s).Length;
+        return (uint)Thin(submesh).Length;
     }
 
-    public uint GetIndexStart(int s)
+    public uint GetIndexStart(int submesh)
     {
         uint num = 0u;
-        for (int i = 0; i < s; i++)
+        for (int i = 0; i < submesh; i++)
         {
             num += GetIndexCount(i);
         }
         return num;
     }
 
-    public void SetIndices(int[] t, MeshTopology k, int s, bool calculateBounds = true, int baseVertex = 0)
+    public void SetIndices(int[] indices, MeshTopology topology, int submesh, bool calculateBounds = true, int baseVertex = 0)
     {
         if (baseVertex != 0)
         {
-            t = t.Select((int i) => i + baseVertex).ToArray();
+            indices = indices.Select((int i) => i + baseVertex).ToArray();
         }
-        if (s >= subs.Count)
+        if (submesh >= subs.Count)
         {
-            subMeshCount = s + 1;
+            subMeshCount = submesh + 1;
         }
         if (tops.Length < subs.Count)
         {
             Array.Resize(ref tops, subs.Count);
             Array.Resize(ref thin, subs.Count);
         }
-        if (k == MeshTopology.Quads)
+        if (topology == MeshTopology.Quads)
         {
-            int[] array = new int[t.Length / 4 * 6];
+            int[] array = new int[indices.Length / 4 * 6];
             int num = 0;
             int num2 = 0;
-            for (; num + 3 < t.Length; num += 4)
+            for (; num + 3 < indices.Length; num += 4)
             {
-                array[num2++] = t[num];
-                array[num2++] = t[num + 1];
-                array[num2++] = t[num + 2];
-                array[num2++] = t[num];
-                array[num2++] = t[num + 2];
-                array[num2++] = t[num + 3];
+                array[num2++] = indices[num];
+                array[num2++] = indices[num + 1];
+                array[num2++] = indices[num + 2];
+                array[num2++] = indices[num];
+                array[num2++] = indices[num + 2];
+                array[num2++] = indices[num + 3];
             }
-            t = array;
-            k = MeshTopology.Triangles;
+            indices = array;
+            topology = MeshTopology.Triangles;
         }
-        tops[s] = k;
-        if (k == MeshTopology.Triangles)
+        tops[submesh] = topology;
+        if (topology == MeshTopology.Triangles)
         {
-            thin[s] = null;
-            subs[s] = t;
+            thin[submesh] = null;
+            subs[submesh] = indices;
         }
         else
         {
-            thin[s] = t;
-            subs[s] = Array.Empty<int>();
+            thin[submesh] = indices;
+            subs[submesh] = Array.Empty<int>();
         }
         stamp++;
         if (calculateBounds)
@@ -473,14 +473,14 @@ public sealed partial class Mesh : Asset {
         }
     }
 
-    public void SetIndices(List<int> t, MeshTopology k, int s, bool calculateBounds = true, int baseVertex = 0)
+    public void SetIndices(List<int> indices, MeshTopology topology, int submesh, bool calculateBounds = true, int baseVertex = 0)
     {
-        SetIndices(t.ToArray(), k, s, calculateBounds, baseVertex);
+        SetIndices(indices.ToArray(), topology, submesh, calculateBounds, baseVertex);
     }
 
-    public SubMeshDescriptor GetSubMesh(int s)
+    public SubMeshDescriptor GetSubMesh(int index)
     {
-        int[] indices = GetIndices(s);
+        int[] indices = GetIndices(index);
         int num = ((indices.Length != 0) ? indices.Min() : 0);
         int num2 = ((indices.Length != 0) ? indices.Max() : (-1));
         Bounds bounds = default;
@@ -495,11 +495,11 @@ public sealed partial class Mesh : Asset {
         }
         return new SubMeshDescriptor
         {
-            indexStart = (int)GetIndexStart(s),
+            indexStart = (int)GetIndexStart(index),
             indexCount = indices.Length,
             firstVertex = num,
             vertexCount = num2 - num + 1,
-            topology = GetTopology(s),
+            topology = GetTopology(index),
             bounds = bounds
         };
     }
@@ -515,33 +515,33 @@ public sealed partial class Mesh : Asset {
             select num + d.baseVertex).ToArray(), d.topology, s);
     }
 
-    public int GetBlendShapeFrameCount(int shape)
+    public int GetBlendShapeFrameCount(int shapeIndex)
     {
         return 1;
     }
 
-    public float GetBlendShapeFrameWeight(int shape, int frame)
+    public float GetBlendShapeFrameWeight(int shapeIndex, int frameIndex)
     {
         return 100f;
     }
 
-    public void GetBlendShapeFrameVertices(int shape, int frame, Vector3[] dv, Vector3[] dn, Vector3[] dt)
+    public void GetBlendShapeFrameVertices(int shapeIndex, int frameIndex, Vector3[] deltaVertices, Vector3[] deltaNormals, Vector3[] deltaTangents)
     {
-        Shape shape2 = shapes[shape];
-        shape2.dv.CopyTo(dv, 0);
-        if (dn != null && shape2.dn != null)
+        Shape shape2 = shapes[shapeIndex];
+        shape2.dv.CopyTo(deltaVertices, 0);
+        if (deltaNormals != null && shape2.dn != null)
         {
-            shape2.dn.CopyTo(dn, 0);
+            shape2.dn.CopyTo(deltaNormals, 0);
         }
-        if (dt != null)
+        if (deltaTangents != null)
         {
-            Array.Clear(dt);
+            Array.Clear(deltaTangents);
         }
     }
 
-    public void SetVertices(List<Vector3> l, int start, int n)
+    public void SetVertices(List<Vector3> inVertices, int start, int length)
     {
-        rawVertices = l.GetRange(start, n).ToArray();
+        rawVertices = inVertices.GetRange(start, length).ToArray();
     }
 
     internal int Mode(int s)
@@ -744,7 +744,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
     (width, height, px) = tuple4.GetValueOrDefault();
     stamp++;
     return true;
-} public void SetPixel(int x, int y, Color c) { int i = (y * width + x) * 4; if (x < 0 || y < 0 || x >= width || y >= height) return; px[i] = B(c.r); px[i + 1] = B(c.g); px[i + 2] = B(c.b); px[i + 3] = B(c.a); if (half != null) { half[i] = (Half)c.r; half[i + 1] = (Half)c.g; half[i + 2] = (Half)c.b; half[i + 3] = (Half)c.a; } } static byte B(float f) => (byte)(Mathf.Clamp01(f) * 255 + .5f); public void SetPixels(Color[] c) { for (int i = 0; i < c.Length && i < width * height; i++) SetPixel(i % width, i / width, c[i]); } public Color[] GetPixels() { var c = new Color[width * height]; for (int i = 0; i < c.Length; i++) c[i] = GetPixel(i % width, i / width); return c; } public Color GetPixel(int x, int y) { int i = (Mathf.Clamp(y, 0, height - 1) * width + Mathf.Clamp(x, 0, width - 1)) * 4; if (half != null) return new((float)half[i], (float)half[i + 1], (float)half[i + 2], ownHalf ? (float)half[i + 3] : 1); return new(px[i] / 255f, px[i + 1] / 255f, px[i + 2] / 255f, px[i + 3] / 255f); } public void Apply() { TakeBack(); stamp++; } public byte[] Raw => px;
+} public void SetPixel(int x, int y, Color color) { int i = (y * width + x) * 4; if (x < 0 || y < 0 || x >= width || y >= height) return; px[i] = B(color.r); px[i + 1] = B(color.g); px[i + 2] = B(color.b); px[i + 3] = B(color.a); if (half != null) { half[i] = (Half)color.r; half[i + 1] = (Half)color.g; half[i + 2] = (Half)color.b; half[i + 3] = (Half)color.a; } } static byte B(float f) => (byte)(Mathf.Clamp01(f) * 255 + .5f); public void SetPixels(Color[] colors) { for (int i = 0; i < colors.Length && i < width * height; i++) SetPixel(i % width, i / width, colors[i]); } public Color[] GetPixels() { var c = new Color[width * height]; for (int i = 0; i < c.Length; i++) c[i] = GetPixel(i % width, i / width); return c; } public Color GetPixel(int x, int y) { int i = (Mathf.Clamp(y, 0, height - 1) * width + Mathf.Clamp(x, 0, width - 1)) * 4; if (half != null) return new((float)half[i], (float)half[i + 1], (float)half[i + 2], ownHalf ? (float)half[i + 3] : 1); return new(px[i] / 255f, px[i + 1] / 255f, px[i + 2] / 255f, px[i + 3] / 255f); } public void Apply() { TakeBack(); stamp++; } public byte[] Raw => px;
     internal override int Handle()
 {
     if (epoch == GL.epoch && sent == stamp && limited == QualitySettings.globalTextureMipmapLimit)
@@ -872,12 +872,12 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         }
     }
 
-    public Texture2D(int w, int h, TextureFormat f, bool mipChain, bool linear = false)
-        : this(w, h, linear || f == TextureFormat.RGBAHalf || f == TextureFormat.RGBAFloat)
+    public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain, bool linear = false)
+        : this(width, height, linear || textureFormat == TextureFormat.RGBAHalf || textureFormat == TextureFormat.RGBAFloat)
     {
-        mipmaps = mipChain; asked = f is TextureFormat.R8 or TextureFormat.Alpha8 or TextureFormat.R16 or TextureFormat.RG16 or TextureFormat.RGB24 or TextureFormat.ARGB32 or TextureFormat.BGRA32 or TextureFormat.RGB565 or TextureFormat.RGBA4444 or TextureFormat.ARGB4444 or TextureFormat.RHalf or TextureFormat.RFloat or TextureFormat.RGHalf or TextureFormat.RGFloat or TextureFormat.RGBAFloat or TextureFormat.RGBAHalf ? f : TextureFormat.RGBA32;
+        mipmaps = mipChain; asked = textureFormat is TextureFormat.R8 or TextureFormat.Alpha8 or TextureFormat.R16 or TextureFormat.RG16 or TextureFormat.RGB24 or TextureFormat.ARGB32 or TextureFormat.BGRA32 or TextureFormat.RGB565 or TextureFormat.RGBA4444 or TextureFormat.ARGB4444 or TextureFormat.RHalf or TextureFormat.RFloat or TextureFormat.RGHalf or TextureFormat.RGFloat or TextureFormat.RGBAFloat or TextureFormat.RGBAHalf ? textureFormat : TextureFormat.RGBA32;
         bool flag;
-        switch (f)
+        switch (textureFormat)
         {
         case TextureFormat.RGHalf:
         case TextureFormat.RGFloat:
@@ -893,34 +893,34 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         }
         if (flag)
         {
-            half = new Half[w * h * 4]; ownHalf = true;
+            half = new Half[width * height * 4]; ownHalf = true;
         }
     } bool ownHalf;
 
     internal int Changes => stamp;
 
-    public void Apply(bool mips, bool noLongerReadable = false)
+    public void Apply(bool updateMipmaps, bool makeNoLongerReadable = false)
     {
         TakeBack();
         stamp++;
     }
 
-    public void ReadPixels(Rect r, int x, int y, bool mips = true)
+    public void ReadPixels(Rect source, int destX, int destY, bool recalculateMipMaps = true)
     {
-        int num = (int)r.width;
-        int num2 = (int)r.height; bool wide = RenderTexture.active is { } from && from != null && from.Wide;
+        int num = (int)source.width;
+        int num2 = (int)source.height; bool wide = RenderTexture.active is { } from && from != null && from.Wide;
         if (half != null || wide)
         {
-            float[] f; if (wide) { GL.BindFbo(RenderTexture.active.Fbo()); f = GL.ReadFloats((int)r.x, (int)r.y, num, num2); GL.BindFbo(0); } else { var raw = RenderPipeline.Read((int)r.x, (int)r.y, num, num2); f = new float[raw.Length]; for (int i = 0; i < f.Length; i++) f[i] = raw[i] / 255f; }
-            for (int i = 0; i < num2; i++) for (int j = 0; j < num; j++) { int X = x + j, Y = y + i; if (X < 0 || Y < 0 || X >= width || Y >= height) continue; int o = (Y * width + X) * 4, q = (i * num + j) * 4; for (int k = 0; k < 4; k++) if (half != null) half[o + k] = (Half)f[q + k]; else px[o + k] = (byte)(Mathf.Clamp01(f[q + k]) * 255 + .5f); }
+            float[] f; if (wide) { GL.BindFbo(RenderTexture.active.Fbo()); f = GL.ReadFloats((int)source.x, (int)source.y, num, num2); GL.BindFbo(0); } else { var raw = RenderPipeline.Read((int)source.x, (int)source.y, num, num2); f = new float[raw.Length]; for (int i = 0; i < f.Length; i++) f[i] = raw[i] / 255f; }
+            for (int i = 0; i < num2; i++) for (int j = 0; j < num; j++) { int X = destX + j, Y = destY + i; if (X < 0 || Y < 0 || X >= width || Y >= height) continue; int o = (Y * width + X) * 4, q = (i * num + j) * 4; for (int k = 0; k < 4; k++) if (half != null) half[o + k] = (Half)f[q + k]; else px[o + k] = (byte)(Mathf.Clamp01(f[q + k]) * 255 + .5f); }
             return;
         }
-        byte[] src = RenderPipeline.Read((int)r.x, (int)r.y, num, num2);
-        for (int i = 0; i < num2 && y + i < height; i++)
+        byte[] src = RenderPipeline.Read((int)source.x, (int)source.y, num, num2);
+        for (int i = 0; i < num2 && destY + i < height; i++)
         {
-            if (y + i >= 0 && x >= 0 && x < width)
+            if (destY + i >= 0 && destX >= 0 && destX < width)
             {
-                Buffer.BlockCopy(src, i * num * 4, px, ((y + i) * width + x) * 4, Math.Min(num, width - x) * 4);
+                Buffer.BlockCopy(src, i * num * 4, px, ((destY + i) * width + destX) * 4, Math.Min(num, width - destX) * 4);
             }
         }
     }
@@ -931,29 +931,29 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         return MemoryMarshal.Cast<byte, Color32>((Span<byte>)px).ToArray();
     }
 
-    public void SetPixels32(Color32[] c)
+    public void SetPixels32(Color32[] colors)
     {
-        MemoryMarshal.AsBytes((Span<Color32>)c).CopyTo(px); if (half != null) for (int i = 0; i < Math.Min(half.Length, c.Length * 4); i++) half[i] = (Half)(px[i] / 255f);
+        MemoryMarshal.AsBytes((Span<Color32>)colors).CopyTo(px); if (half != null) for (int i = 0; i < Math.Min(half.Length, colors.Length * 4); i++) half[i] = (Half)(px[i] / 255f);
     }
 
-    public Color[] GetPixels(int x, int y, int w, int h)
+    public Color[] GetPixels(int x, int y, int blockWidth, int blockHeight)
     {
-        Color[] array = new Color[w * h];
-        for (int i = 0; i < h; i++)
+        Color[] array = new Color[blockWidth * blockHeight];
+        for (int i = 0; i < blockHeight; i++)
         {
-            for (int j = 0; j < w; j++)
+            for (int j = 0; j < blockWidth; j++)
             {
-                array[i * w + j] = GetPixel(x + j, y + i);
+                array[i * blockWidth + j] = GetPixel(x + j, y + i);
             }
         }
         return array;
     }
 
-    public void SetPixels(int x, int y, int w, int h, Color[] c)
+    public void SetPixels(int x, int y, int blockWidth, int blockHeight, Color[] colors)
     {
-        for (int i = 0; i < w * h && i < c.Length; i++)
+        for (int i = 0; i < blockWidth * blockHeight && i < colors.Length; i++)
         {
-            SetPixel(x + i % w, y + i / w, c[i]);
+            SetPixel(x + i % blockWidth, y + i / blockWidth, colors[i]);
         }
     }
 
@@ -971,9 +971,9 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         return true;
     }
 
-    public bool Resize(int w, int h)
+    public bool Resize(int width, int height)
     {
-        return Reinitialize(w, h);
+        return Reinitialize(width, height);
     }
 
     public Color GetPixelBilinear(float u, float v)
@@ -995,20 +995,20 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         }
     }
 
-    public Rect[] PackTextures(Texture2D[] t, int padding, int max = 2048)
+    public Rect[] PackTextures(Texture2D[] textures, int padding, int maximumAtlasSize = 2048)
     {
         int num = 64;
         Rect[] array = null;
-        while (num <= max && array == null)
+        while (num <= maximumAtlasSize && array == null)
         {
-            array = Lay(t, 1f, num, padding);
+            array = Lay(textures, 1f, num, padding);
             num *= 2;
         }
         float num2 = 1f;
         while (array == null && num2 > 0.05f)
         {
             num2 *= 0.8f;
-            array = Lay(t, num2, num = max, padding);
+            array = Lay(textures, num2, num = maximumAtlasSize, padding);
         }
         if (array == null)
         {
@@ -1017,11 +1017,11 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         num = ((array[^1].width > 0f) ? num : num);
         int num3 = (int)lastSide;
         Reinitialize(num3, num3);
-        for (int i = 0; i < t.Length; i++)
+        for (int i = 0; i < textures.Length; i++)
         {
             int num4 = (int)array[i].width;
             int num5 = (int)array[i].height;
-            byte[] src = t[i].Scaled(num4, num5);
+            byte[] src = textures[i].Scaled(num4, num5);
             for (int j = 0; j < num5; j++)
             {
                 Buffer.BlockCopy(src, j * num4 * 4, px, (((int)array[i].y + j) * num3 + (int)array[i].x) * 4, num4 * 4);
@@ -1089,7 +1089,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
 
 
 
-    public static Texture2D CreateExternalTexture(int w, int h, TextureFormat f, bool mip, bool linear, nint native)
+    public static Texture2D CreateExternalTexture(int width, int height, TextureFormat format, bool mipChain, bool linear, nint nativeTex)
     {
         throw new NotSupportedException("Pictures made outside the engine cannot be used here");
     }
@@ -1280,7 +1280,7 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
     }
     fbo = (color = (zb = 0));
     epoch = -1;
-} public bool Create() => true; public bool IsCreated() => fbo != 0; int fbo, color, epoch, w0, h0; public RenderTexture(int w, int h, int depthBits = 24) { width = w; height = h; filterMode = FilterMode.Bilinear; wrapMode = TextureWrapMode.Clamp; } internal int Fbo()
+} public bool Create() => true; public bool IsCreated() => fbo != 0; int fbo, color, epoch, w0, h0; public RenderTexture(int w, int h, int depth = 24) { width = w; height = h; filterMode = FilterMode.Bilinear; wrapMode = TextureWrapMode.Clamp; } internal int Fbo()
 {
     if (epoch == GL.epoch && w0 == width && h0 == height)
     {
@@ -1349,19 +1349,19 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
     {
     }
 
-    public RenderTexture(int w, int h, int depthBits, RenderTextureFormat f, RenderTextureReadWrite rw = RenderTextureReadWrite.Default)
-        : this(w, h, depthBits)
+    public RenderTexture(int width, int height, int depthBits, RenderTextureFormat f, RenderTextureReadWrite readWrite = RenderTextureReadWrite.Default)
+        : this(width, height, depthBits)
     {
         format = f;
         depth = depthBits;
     }
 
-    public RenderTexture(RenderTexture o)
-        : this(o.width, o.height, o.depth, o.format)
+    public RenderTexture(RenderTexture textureToCopy)
+        : this(textureToCopy.width, textureToCopy.height, textureToCopy.depth, textureToCopy.format)
     {
     }
 
-    public static RenderTexture GetTemporary(int w, int h, int depthBits = 0, RenderTextureFormat f = RenderTextureFormat.ARGB32, RenderTextureReadWrite rw = RenderTextureReadWrite.Default, int aa = 1)
+    public static RenderTexture GetTemporary(int w, int h, int depthBuffer = 0, RenderTextureFormat f = RenderTextureFormat.ARGB32, RenderTextureReadWrite readWrite = RenderTextureReadWrite.Default, int antiAliasing = 1)
     {
         w = Math.Max(1, w);
         h = Math.Max(1, h);
@@ -1374,17 +1374,17 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
                 return item;
             }
         }
-        return new RenderTexture(w, h, depthBits, f)
+        return new RenderTexture(w, h, depthBuffer, f)
         {
             name = "TempBuffer"
         };
     }
 
-    public static void ReleaseTemporary(RenderTexture t)
+    public static void ReleaseTemporary(RenderTexture temp)
     {
-        if ((object)t != null && !idle.Exists(((RenderTexture t, int at) x) => (object)x.t == t))
+        if ((object)temp != null && !idle.Exists(((RenderTexture t, int at) x) => (object)x.t == temp))
         {
-            idle.Add((t, Time.frameCount));
+            idle.Add((temp, Time.frameCount));
         }
     }
 
@@ -1412,23 +1412,23 @@ public enum SurfaceType
 } public enum MaterialShader { Lit, Unlit }
 public sealed partial class Material : Asset {
     [FormerlySerializedAs("shader")] public MaterialShader shading; public SurfaceType surface; public bool doubleSided; public Color color = Color.white; public Texture mainTexture; [Range(0, 1)] public float metallic; [Range(0, 1)] public float smoothness = .5f; public Texture2D normalMap; [Range(0, 2)] public float normalScale = 1; public Texture2D occlusionMap; [Tooltip("Green: roughness, blue: metallic")] public Texture2D maskMap; public Color emission = Color.black; [Min(0)] public float emissionIntensity = 1; public Texture emissionMap; public Vector2 tiling = Vector2.one; public Vector2 offset; [Range(0, 1)] public float cutoff = .5f;
-    public Material() { } public Material(Material m) { foreach (var f in Field.Of(typeof(Material))) f.Write(this, f.Read(m)); name = m.name; } static Material def; public static Material Default => def ??= new() { color = new(.8f, .8f, .8f), name = "Default-Material", guid = "builtin/Default-Material" }; public Vector2 mainTextureOffset { get => offset; set => offset = value; } public Vector2 mainTextureScale { get => tiling; set => tiling = value; }
+    public Material() { } public Material(Material source) { foreach (var f in Field.Of(typeof(Material))) f.Write(this, f.Read(source)); name = source.name; } static Material def; public static Material Default => def ??= new() { color = new(.8f, .8f, .8f), name = "Default-Material", guid = "builtin/Default-Material" }; public Vector2 mainTextureOffset { get => offset; set => offset = value; } public Vector2 mainTextureScale { get => tiling; set => tiling = value; }
     /// A shader of its own, or nothing for the engine's standard surface.
     internal Dictionary<string, float[]> rows; void Put(string n, float[] v) => (rows ??= new())[n] = v;
-    public void SetFloatArray(string n, IReadOnlyList<float> v) => Put(n, Shader.Row(v)); public void SetVectorArray(string n, IReadOnlyList<Vector4> v) => Put(n, Shader.Row(v)); public void SetColorArray(string n, IReadOnlyList<Color> v) => Put(n, Shader.Row(v)); public void SetMatrixArray(string n, IReadOnlyList<Matrix4x4> v) => Put(n, Shader.Row(v)); public void SetMatrix(string n, Matrix4x4 v) => Put(n, Shader.Row([v]));
-    public void SetFloatArray(int n, IReadOnlyList<float> v) => SetFloatArray(Shader.NameOf(n), v); public void SetVectorArray(int n, IReadOnlyList<Vector4> v) => SetVectorArray(Shader.NameOf(n), v); public void SetColorArray(int n, IReadOnlyList<Color> v) => SetColorArray(Shader.NameOf(n), v); public void SetMatrixArray(int n, IReadOnlyList<Matrix4x4> v) => SetMatrixArray(Shader.NameOf(n), v); public void SetMatrix(int n, Matrix4x4 v) => SetMatrix(Shader.NameOf(n), v);
-    public float[] GetFloatArray(string n) => rows?.GetValueOrDefault(n)?.ToArray(); public Vector4[] GetVectorArray(string n) => rows?.GetValueOrDefault(n)?.Chunk(4).Select(q => new Vector4(q[0], q[1], q[2], q[3])).ToArray(); public Matrix4x4 GetMatrix(string n) { var m = Matrix4x4.identity; if (rows?.GetValueOrDefault(n) is { Length: >= 16 } a) for (int i = 0; i < 16; i++) m[i] = a[i]; return m; }
+    public void SetFloatArray(string n, IReadOnlyList<float> v) => Put(n, Shader.Row(v)); public void SetVectorArray(string n, IReadOnlyList<Vector4> v) => Put(n, Shader.Row(v)); public void SetColorArray(string n, IReadOnlyList<Color> v) => Put(n, Shader.Row(v)); public void SetMatrixArray(string n, IReadOnlyList<Matrix4x4> v) => Put(n, Shader.Row(v)); public void SetMatrix(string name, Matrix4x4 value) => Put(name, Shader.Row([value]));
+    public void SetFloatArray(int n, IReadOnlyList<float> v) => SetFloatArray(Shader.NameOf(n), v); public void SetVectorArray(int n, IReadOnlyList<Vector4> v) => SetVectorArray(Shader.NameOf(n), v); public void SetColorArray(int n, IReadOnlyList<Color> v) => SetColorArray(Shader.NameOf(n), v); public void SetMatrixArray(int n, IReadOnlyList<Matrix4x4> v) => SetMatrixArray(Shader.NameOf(n), v); public void SetMatrix(int nameID, Matrix4x4 value) => SetMatrix(Shader.NameOf(nameID), value);
+    public float[] GetFloatArray(string name) => rows?.GetValueOrDefault(name)?.ToArray(); public Vector4[] GetVectorArray(string name) => rows?.GetValueOrDefault(name)?.Chunk(4).Select(q => new Vector4(q[0], q[1], q[2], q[3])).ToArray(); public Matrix4x4 GetMatrix(string name) { var m = Matrix4x4.identity; if (rows?.GetValueOrDefault(name) is { Length: >= 16 } a) for (int i = 0; i < 16; i++) m[i] = a[i]; return m; }
     [HideInInspector] public Shader customShader; [HideInInspector] public List<MaterialValue> values = new(); internal MaterialValue Value(string n) { foreach (var v in values) if (v.name == n) return v; return null; } MaterialValue Own(string n) { var v = Value(n); if (v == null) { values.Add(v = new() { name = n }); if (customShader?.Property(n) is { } p) v.value = p.value; } return v; } public Material(Shader s) => shader = s; /// A material this one follows, except for what was changed here.
     [HideInInspector] public Material parent; [HideInInspector] public List<string> overrides = new(); public bool isVariant => parent != null; static readonly string[] never = ["parent", "overrides", "customShader", "values"];
     /// Notes what differs from the parent as changed here.
     public void Notice() { if (parent == null) return; foreach (var f in Field.Of(typeof(Material))) if (!never.Contains(f.Name) && !Equals(f.Read(this), f.Read(parent)) && !overrides.Contains(f.Name)) overrides.Add(f.Name); foreach (var v in values) { var q = parent.Value(v.name); var def = customShader?.Property(v.name)?.value ?? default; if ((q == null ? v.value != def || v.texture != null : v.value != q.value || v.texture != q.texture || v.st != q.st) && !overrides.Contains(v.name)) overrides.Add(v.name); } }
     /// Takes everything not changed here from the parent.
     public void Sync(int deep = 0) { if (parent == null || deep > 16) return; for (var p = parent; p != null; p = p.parent) if (p == this) { parent = null; return; } foreach (var f in Field.Of(typeof(Material))) if (!never.Contains(f.Name) && !overrides.Contains(f.Name)) f.Write(this, f.Read(parent)); customShader = parent.customShader; values.RemoveAll(v => !overrides.Contains(v.name)); foreach (var v in parent.values) if (!overrides.Contains(v.name)) values.Add(new() { name = v.name, value = v.value, texture = v.texture, st = v.st }); }
-    public void Revert(string n) { overrides.Remove(n); Sync(); } public bool HasProperty(string n) => customShader != null ? customShader.Property(n) != null : Known.Contains(n) || Value(n) != null; bool Mine(string n) => customShader != null && customShader.Property(n) != null;
-    public void SetColor(string n, Color c) { Color_(n, c); RenderSettings.Changed(this); } void Color_(string n, Color c) { if (Mine(n)) { Own(n).value = new(c.r, c.g, c.b, c.a); return; } if (n is "_BaseColor" or "_Color") color = c; else if (n == "_EmissionColor") emission = c; else if (n is "_SubsurfaceColor") subsurfaceColor = c; else Own(n).value = new(c.r, c.g, c.b, c.a); } public Color GetColor(string n) { if (Mine(n)) { var v = Value(n)?.value ?? customShader.Property(n).value; return new(v.x, v.y, v.z, v.w); } return n == "_EmissionColor" ? emission : n is "_BaseColor" or "_Color" ? color : Value(n)?.value is { } q ? new(q.x, q.y, q.z, q.w) : Color.white; }
-    public void SetFloat(string n, float v) { Float_(n, v); RenderSettings.Changed(this); } void Float_(string n, float v) { if (Mine(n)) { Own(n).value = new(v, v, v, v); return; } Named(n, v); } public float GetFloat(string n) => Mine(n) ? (Value(n)?.value ?? customShader.Property(n).value).x : Named(n); public void SetInt(string n, int v) => SetFloat(n, v); public int GetInt(string n) => (int)GetFloat(n); public void SetInteger(string n, int v) => SetFloat(n, v); public int GetInteger(string n) => (int)GetFloat(n); public void SetVector(string n, Vector4 v) { if (Mine(n)) Own(n).value = v; else SetColor(n, new(v.x, v.y, v.z, v.w)); } public Vector4 GetVector(string n) => Mine(n) ? Value(n)?.value ?? customShader.Property(n).value : (Vector4)GetColor(n);
-    public void SetTexture(string n, Texture t) { Texture_(n, t); RenderSettings.Changed(this); } void Texture_(string n, Texture t) { if (Mine(n)) { Own(n).texture = t; return; } switch (n) { case "_BaseMap" or "_MainTex" or "_BaseColorMap": mainTexture = t; break; case "_BumpMap" or "_NormalMap": normalMap = t as Texture2D; break; case "_EmissionMap" or "_EmissiveColorMap": emissionMap = t; break; case "_OcclusionMap": occlusionMap = t as Texture2D; break; case "_ParallaxMap": heightMap = t as Texture2D; break; case "_DetailAlbedoMap": detailAlbedoMap = t as Texture2D; break; case "_DetailNormalMap": detailNormalMap = t as Texture2D; break; default: Own(n).texture = t; break; } } public Texture GetTexture(string n) => Mine(n) ? Value(n)?.texture : n switch { "_BaseMap" or "_MainTex" or "_BaseColorMap" => mainTexture, "_BumpMap" or "_NormalMap" => normalMap, "_EmissionMap" or "_EmissiveColorMap" => emissionMap, "_OcclusionMap" => occlusionMap, "_ParallaxMap" => heightMap, "_DetailAlbedoMap" => detailAlbedoMap, "_DetailNormalMap" => detailNormalMap, _ => Value(n)?.texture }; public void SetTextureOffset(string n, Vector2 v) { if (Mine(n)) { var o = Own(n); o.st = new(o.st.x, o.st.y, v.x, v.y); } else offset = v; } public void SetTextureScale(string n, Vector2 v) { if (Mine(n)) { var o = Own(n); o.st = new(v.x, v.y, o.st.z, o.st.w); } else tiling = v; }
-    public void SetFloat(int id, float v) => SetFloat(Shader.NameOf(id), v); public void SetColor(int id, Color v) => SetColor(Shader.NameOf(id), v); public void SetVector(int id, Vector4 v) => SetVector(Shader.NameOf(id), v); public void SetTexture(int id, Texture v) => SetTexture(Shader.NameOf(id), v); public float GetFloat(int id) => GetFloat(Shader.NameOf(id)); public Color GetColor(int id) => GetColor(Shader.NameOf(id));
+    public void Revert(string n) { overrides.Remove(n); Sync(); } public bool HasProperty(string name) => customShader != null ? customShader.Property(name) != null : Known.Contains(name) || Value(name) != null; bool Mine(string n) => customShader != null && customShader.Property(n) != null;
+    public void SetColor(string name, Color value) { Color_(name, value); RenderSettings.Changed(this); } void Color_(string n, Color c) { if (Mine(n)) { Own(n).value = new(c.r, c.g, c.b, c.a); return; } if (n is "_BaseColor" or "_Color") color = c; else if (n == "_EmissionColor") emission = c; else if (n is "_SubsurfaceColor") subsurfaceColor = c; else Own(n).value = new(c.r, c.g, c.b, c.a); } public Color GetColor(string name) { if (Mine(name)) { var v = Value(name)?.value ?? customShader.Property(name).value; return new(v.x, v.y, v.z, v.w); } return name == "_EmissionColor" ? emission : name is "_BaseColor" or "_Color" ? color : Value(name)?.value is { } q ? new(q.x, q.y, q.z, q.w) : Color.white; }
+    public void SetFloat(string name, float value) { Float_(name, value); RenderSettings.Changed(this); } void Float_(string n, float v) { if (Mine(n)) { Own(n).value = new(v, v, v, v); return; } Named(n, v); } public float GetFloat(string name) => Mine(name) ? (Value(name)?.value ?? customShader.Property(name).value).x : Named(name); public void SetInt(string name, int value) => SetFloat(name, value); public int GetInt(string name) => (int)GetFloat(name); public void SetInteger(string name, int value) => SetFloat(name, value); public int GetInteger(string name) => (int)GetFloat(name); public void SetVector(string name, Vector4 v) { if (Mine(name)) Own(name).value = v; else SetColor(name, new(v.x, v.y, v.z, v.w)); } public Vector4 GetVector(string name) => Mine(name) ? Value(name)?.value ?? customShader.Property(name).value : (Vector4)GetColor(name);
+    public void SetTexture(string name, Texture value) { Texture_(name, value); RenderSettings.Changed(this); } void Texture_(string n, Texture t) { if (Mine(n)) { Own(n).texture = t; return; } switch (n) { case "_BaseMap" or "_MainTex" or "_BaseColorMap": mainTexture = t; break; case "_BumpMap" or "_NormalMap": normalMap = t as Texture2D; break; case "_EmissionMap" or "_EmissiveColorMap": emissionMap = t; break; case "_OcclusionMap": occlusionMap = t as Texture2D; break; case "_ParallaxMap": heightMap = t as Texture2D; break; case "_DetailAlbedoMap": detailAlbedoMap = t as Texture2D; break; case "_DetailNormalMap": detailNormalMap = t as Texture2D; break; default: Own(n).texture = t; break; } } public Texture GetTexture(string name) => Mine(name) ? Value(name)?.texture : name switch { "_BaseMap" or "_MainTex" or "_BaseColorMap" => mainTexture, "_BumpMap" or "_NormalMap" => normalMap, "_EmissionMap" or "_EmissiveColorMap" => emissionMap, "_OcclusionMap" => occlusionMap, "_ParallaxMap" => heightMap, "_DetailAlbedoMap" => detailAlbedoMap, "_DetailNormalMap" => detailNormalMap, _ => Value(name)?.texture }; public void SetTextureOffset(string name, Vector2 value) { if (Mine(name)) { var o = Own(name); o.st = new(o.st.x, o.st.y, value.x, value.y); } else offset = value; } public void SetTextureScale(string name, Vector2 value) { if (Mine(name)) { var o = Own(name); o.st = new(value.x, value.y, o.st.z, o.st.w); } else tiling = value; }
+    public void SetFloat(int nameID, float value) => SetFloat(Shader.NameOf(nameID), value); public void SetColor(int nameID, Color value) => SetColor(Shader.NameOf(nameID), value); public void SetVector(int nameID, Vector4 value) => SetVector(Shader.NameOf(nameID), value); public void SetTexture(int nameID, Texture value) => SetTexture(Shader.NameOf(nameID), value); public float GetFloat(int nameID) => GetFloat(Shader.NameOf(nameID)); public Color GetColor(int nameID) => GetColor(Shader.NameOf(nameID));
 
     [Header("Surface details")]
     [Tooltip("Shows only the sides that face away")]
@@ -1557,30 +1557,30 @@ public sealed partial class Material : Asset {
         return into;
     }
 
-    public bool SetPass(int p)
+    public bool SetPass(int pass)
     {
         Graphics.now = this;
         return true;
     }
 
-    public void CopyPropertiesFromMaterial(Material m)
+    public void CopyPropertiesFromMaterial(Material mat)
     {
-        m.Twin(this);
+        mat.Twin(this);
     }
 
-    public void EnableKeyword(string k)
+    public void EnableKeyword(string keyword)
     {
-        Word(k, on: true);
+        Word(keyword, on: true);
     }
 
-    public void DisableKeyword(string k)
+    public void DisableKeyword(string keyword)
     {
-        Word(k, on: false);
+        Word(keyword, on: false);
     }
 
-    public bool IsKeywordEnabled(string k)
+    public bool IsKeywordEnabled(string keyword)
     {
-        return words?.Contains(k) ?? false;
+        return words?.Contains(keyword) ?? false;
     }
 
     private void Word(string k, bool on)
@@ -1668,14 +1668,14 @@ public sealed partial class Material : Asset {
         }
     }
 
-    public string GetTag(string n, bool searchFallbacks = false, string def = "")
+    public string GetTag(string tag, bool searchFallbacks = false, string defaultValue = "")
     {
-        string text = tags?.GetValueOrDefault(n);
+        string text = tags?.GetValueOrDefault(tag);
         if (text == null)
         {
-            if (!(n == "RenderType"))
+            if (!(tag == "RenderType"))
             {
-                return def;
+                return defaultValue;
             }
             if (surface != SurfaceType.Opaque)
             {
@@ -1690,14 +1690,14 @@ public sealed partial class Material : Asset {
         return text;
     }
 
-    public void SetOverrideTag(string n, string v)
+    public void SetOverrideTag(string tag, string val)
     {
-        (tags ?? (tags = new Dictionary<string, string>()))[n] = v;
+        (tags ?? (tags = new Dictionary<string, string>()))[tag] = val;
     }
 
-    public int FindPass(string n)
+    public int FindPass(string passName)
     {
-        switch (n)
+        switch (passName)
         {
         default:
             return -1;
@@ -1708,39 +1708,39 @@ public sealed partial class Material : Asset {
         }
     }
 
-    public string GetPassName(int i)
+    public string GetPassName(int pass)
     {
-        if (i != 0)
+        if (pass != 0)
         {
             return "";
         }
         return "ForwardLit";
     }
 
-    public Vector2 GetTextureOffset(string n)
+    public Vector2 GetTextureOffset(string name)
     {
-        if (Mine(n))
+        if (Mine(name))
         {
-            MaterialValue materialValue = Value(n);
+            MaterialValue materialValue = Value(name);
             if (materialValue != null)
             {
                 return new Vector2(materialValue.st.z, materialValue.st.w);
             }
         }
-        if (!Mine(n))
+        if (!Mine(name))
         {
             return offset;
         }
         return default;
     }
 
-    public Vector2 GetTextureScale(string n)
+    public Vector2 GetTextureScale(string name)
     {
-        if (!Mine(n))
+        if (!Mine(name))
         {
             return tiling;
         }
-        MaterialValue materialValue = Value(n);
+        MaterialValue materialValue = Value(name);
         if (materialValue == null)
         {
             return Vector2.one;
@@ -1758,59 +1758,59 @@ public sealed partial class Material : Asset {
         return false;
     }
 
-    public bool HasColor(string n)
+    public bool HasColor(string name)
     {
         if (!(customShader != null))
         {
-            if (!(n == "_BaseColor") && !(n == "_Color"))
+            if (!(name == "_BaseColor") && !(name == "_Color"))
             {
-                return n == "_EmissionColor";
+                return name == "_EmissionColor";
             }
             return true;
         }
-        return Kind(n, new ShaderPropertyType[1]);
+        return Kind(name, new ShaderPropertyType[1]);
     }
 
-    public bool HasFloat(string n)
+    public bool HasFloat(string name)
     {
         if (!(customShader != null))
         {
-            if (HasProperty(n) && !HasColor(n))
+            if (HasProperty(name) && !HasColor(name))
             {
-                return !HasTexture(n);
+                return !HasTexture(name);
             }
             return false;
         }
-        return Kind(n, ShaderPropertyType.Float, ShaderPropertyType.Range, ShaderPropertyType.Toggle, ShaderPropertyType.Int);
+        return Kind(name, ShaderPropertyType.Float, ShaderPropertyType.Range, ShaderPropertyType.Toggle, ShaderPropertyType.Int);
     }
 
-    public bool HasInt(string n)
+    public bool HasInt(string name)
     {
-        return HasFloat(n);
+        return HasFloat(name);
     }
 
-    public bool HasInteger(string n)
+    public bool HasInteger(string name)
     {
-        return HasFloat(n);
+        return HasFloat(name);
     }
 
-    public bool HasVector(string n)
+    public bool HasVector(string name)
     {
         if (!(customShader != null))
         {
-            return HasColor(n);
+            return HasColor(name);
         }
-        return Kind(n, ShaderPropertyType.Vector, ShaderPropertyType.Color);
+        return Kind(name, ShaderPropertyType.Vector, ShaderPropertyType.Color);
     }
 
-    public bool HasTexture(string n)
+    public bool HasTexture(string name)
     {
         if (customShader != null)
         {
-            return Kind(n, ShaderPropertyType.Texture);
+            return Kind(name, ShaderPropertyType.Texture);
         }
         bool result;
-        switch (n)
+        switch (name)
         {
         case "_MainTex":
         case "_BumpMap":
@@ -1830,7 +1830,7 @@ public sealed partial class Material : Asset {
         return result;
     }
 
-    public void Lerp(Material a, Material b, float t)
+    public void Lerp(Material start, Material end, float t)
     {
         t = Mathf.Clamp01(t);
         Field[] array = Field.Of(typeof(Material));
@@ -1838,8 +1838,8 @@ public sealed partial class Material : Asset {
         while (num < array.Length)
         {
             Field field = array[num];
-            object obj = field.Read(a);
-            object obj2 = field.Read(b);
+            object obj = field.Read(start);
+            object obj2 = field.Read(end);
             object obj3;
             if (obj is float num2)
             {
@@ -1878,9 +1878,9 @@ public sealed partial class Material : Asset {
             obj3 = null;
             goto IL_00df;
         }
-        foreach (MaterialValue value in a.values)
+        foreach (MaterialValue value in start.values)
         {
-            MaterialValue materialValue = b.Value(value.name);
+            MaterialValue materialValue = end.Value(value.name);
             if (materialValue != null)
             {
                 MaterialValue materialValue2 = Own(value.name);
@@ -1911,29 +1911,29 @@ public sealed partial class Material : Asset {
         return hashCode.ToHashCode();
     }
 
-    public bool HasProperty(int id)
+    public bool HasProperty(int nameID)
     {
-        return HasProperty(Shader.NameOf(id));
+        return HasProperty(Shader.NameOf(nameID));
     }
 
-    public Texture GetTexture(int id)
+    public Texture GetTexture(int nameID)
     {
-        return GetTexture(Shader.NameOf(id));
+        return GetTexture(Shader.NameOf(nameID));
     }
 
-    public Vector4 GetVector(int id)
+    public Vector4 GetVector(int nameID)
     {
-        return GetVector(Shader.NameOf(id));
+        return GetVector(Shader.NameOf(nameID));
     }
 
-    public void SetInt(int id, int v)
+    public void SetInt(int nameID, int value)
     {
-        SetFloat(id, v);
+        SetFloat(nameID, value);
     }
 
-    public void SetInteger(int id, int v)
+    public void SetInteger(int nameID, int value)
     {
-        SetFloat(id, v);
+        SetFloat(nameID, value);
     }
 }
 [DisallowMultipleComponent] public sealed class MeshFilter : Component { Mesh m; [Show] public Mesh sharedMesh { get => m; set => m = value; } public Mesh mesh { get => m; set => m = value; } }
@@ -2035,31 +2035,31 @@ public abstract partial class Renderer : Component { internal bool tooFar; inter
         return true;
     }
 
-    public void SetPropertyBlock(MaterialPropertyBlock b)
+    public void SetPropertyBlock(MaterialPropertyBlock properties)
     {
-        block = ((b == null || b.isEmpty) ? null : b.Copy());
+        block = ((properties == null || properties.isEmpty) ? null : properties.Copy());
     }
 
-    public void SetPropertyBlock(MaterialPropertyBlock b, int index)
+    public void SetPropertyBlock(MaterialPropertyBlock properties, int materialIndex)
     {
-        if (b == null || b.isEmpty)
+        if (properties == null || properties.isEmpty)
         {
-            blocks.Remove(index);
+            blocks.Remove(materialIndex);
         }
         else
         {
-            blocks[index] = b.Copy();
+            blocks[materialIndex] = properties.Copy();
         }
     }
 
-    public void GetPropertyBlock(MaterialPropertyBlock b)
+    public void GetPropertyBlock(MaterialPropertyBlock properties)
     {
-        Give(block, b);
+        Give(block, properties);
     }
 
-    public void GetPropertyBlock(MaterialPropertyBlock b, int index)
+    public void GetPropertyBlock(MaterialPropertyBlock properties, int materialIndex)
     {
-        Give(blocks.GetValueOrDefault(index), b);
+        Give(blocks.GetValueOrDefault(materialIndex), properties);
     }
 
     private static void Give(MaterialPropertyBlock f, MaterialPropertyBlock t)
@@ -2101,16 +2101,16 @@ public abstract partial class Renderer : Component { internal bool tooFar; inter
         box = null;
     }
 
-    public void GetMaterials(List<Material> l)
+    public void GetMaterials(List<Material> m)
     {
-        l.Clear();
-        l.AddRange(materials);
+        m.Clear();
+        m.AddRange(materials);
     }
 
-    public void GetSharedMaterials(List<Material> l)
+    public void GetSharedMaterials(List<Material> m)
     {
-        l.Clear();
-        l.AddRange(sharedMaterials);
+        m.Clear();
+        m.AddRange(sharedMaterials);
     }
 
     public void SetMaterials(List<Material> l)
@@ -2148,7 +2148,7 @@ public abstract partial class Renderer : Component { internal bool tooFar; inter
 [StructLayout(LayoutKind.Sequential)] public partial struct BoneWeight { internal float b0, b1, b2, b3; public float weight0, weight1, weight2, weight3; public int boneIndex0 { readonly get => (int)b0; set => b0 = value; } public int boneIndex1 { readonly get => (int)b1; set => b1 = value; } public int boneIndex2 { readonly get => (int)b2; set => b2 = value; } public int boneIndex3 { readonly get => (int)b3; set => b3 = value; } }
 /// Draws a mesh that bends with bones and changes with blend shapes.
 [DisallowMultipleComponent] public sealed partial class SkinnedMeshRenderer : Renderer {
-    Mesh m, morph; bool stale = true; List<float> ws = new(); int morphOf; [Show] public Mesh sharedMesh { get => m; set { m = value; morph = null; stale = true; } } [Show] public Transform rootBone { get; set; } [Show] public Transform[] bones { get; set; } = []; [Show] public float[] blendShapeWeights { get => ws.ToArray(); set { ws = value?.ToList() ?? new(); stale = true; } } public float GetBlendShapeWeight(int i) => i < ws.Count ? ws[i] : 0; public void SetBlendShapeWeight(int i, float v) { while (ws.Count <= i) ws.Add(0); if (ws[i] == v) return; ws[i] = v; stale = true; } public bool updateWhenOffscreen { get; set; }
+    Mesh m, morph; bool stale = true; List<float> ws = new(); int morphOf; [Show] public Mesh sharedMesh { get => m; set { m = value; morph = null; stale = true; } } [Show] public Transform rootBone { get; set; } [Show] public Transform[] bones { get; set; } = []; [Show] public float[] blendShapeWeights { get => ws.ToArray(); set { ws = value?.ToList() ?? new(); stale = true; } } public float GetBlendShapeWeight(int index) => index < ws.Count ? ws[index] : 0; public void SetBlendShapeWeight(int index, float value) { while (ws.Count <= index) ws.Add(0); if (ws[index] == value) return; ws[index] = value; stale = true; } public bool updateWhenOffscreen { get; set; }
     internal override Mesh DrawMesh { get { if (m == null || m.blendShapeCount == 0) return m; if (!stale && morphOf == m.Stamp) return morph ?? m; stale = false; morphOf = m.Stamp; if (morph == null) { if (ws.All(w => w == 0)) return m; morph = m.ForMorph(); } m.Morph(morph, ws); return morph; } }
     internal int BoneCount => m != null && m.isSkinned ? m.rawBindposes.Length : 0; internal void Matrices(List<Vector4> to)
 {
@@ -2227,7 +2227,7 @@ public abstract partial class Renderer : Component { internal bool tooFar; inter
     }
 }
     /// Copies the mesh as it looks now into another mesh, in this object's space.
-    public void BakeMesh(Mesh to) { var s = DrawMesh; if (s == null) return; var v = s.rawVertices; var n = s.rawNormals; var o = new Vector3[v.Length]; var q = new Vector3[n.Length]; if (!s.isSkinned) { o = (Vector3[])v.Clone(); q = (Vector3[])n.Clone(); } else { var inv = transform.worldToLocalMatrix; var mt = s.rawBindposes.Select((b, i) => i < bones.Length && bones[i] is { destroyed: false } t ? inv * t.localToWorldMatrix * b : Matrix4x4.identity).ToArray(); var w = s.rawBoneWeights; for (int i = 0; i < v.Length; i++) { var k = w[i]; o[i] = mt[k.boneIndex0].MultiplyPoint3x4(v[i]) * k.weight0 + mt[k.boneIndex1].MultiplyPoint3x4(v[i]) * k.weight1 + mt[k.boneIndex2].MultiplyPoint3x4(v[i]) * k.weight2 + mt[k.boneIndex3].MultiplyPoint3x4(v[i]) * k.weight3; if (i < q.Length) q[i] = (mt[k.boneIndex0].MultiplyVector(n[i]) * k.weight0 + mt[k.boneIndex1].MultiplyVector(n[i]) * k.weight1 + mt[k.boneIndex2].MultiplyVector(n[i]) * k.weight2 + mt[k.boneIndex3].MultiplyVector(n[i]) * k.weight3).normalized; } } to.Clear(); to.rawVertices = o; to.rawNormals = q; to.rawUv = s.rawUv; to.subMeshCount = s.subMeshCount; for (int i = 0; i < s.subMeshCount; i++) to.SetTriangles(s.RawTriangles(i), i); }
+    public void BakeMesh(Mesh mesh) { var s = DrawMesh; if (s == null) return; var v = s.rawVertices; var n = s.rawNormals; var o = new Vector3[v.Length]; var q = new Vector3[n.Length]; if (!s.isSkinned) { o = (Vector3[])v.Clone(); q = (Vector3[])n.Clone(); } else { var inv = transform.worldToLocalMatrix; var mt = s.rawBindposes.Select((b, i) => i < bones.Length && bones[i] is { destroyed: false } t ? inv * t.localToWorldMatrix * b : Matrix4x4.identity).ToArray(); var w = s.rawBoneWeights; for (int i = 0; i < v.Length; i++) { var k = w[i]; o[i] = mt[k.boneIndex0].MultiplyPoint3x4(v[i]) * k.weight0 + mt[k.boneIndex1].MultiplyPoint3x4(v[i]) * k.weight1 + mt[k.boneIndex2].MultiplyPoint3x4(v[i]) * k.weight2 + mt[k.boneIndex3].MultiplyPoint3x4(v[i]) * k.weight3; if (i < q.Length) q[i] = (mt[k.boneIndex0].MultiplyVector(n[i]) * k.weight0 + mt[k.boneIndex1].MultiplyVector(n[i]) * k.weight1 + mt[k.boneIndex2].MultiplyVector(n[i]) * k.weight2 + mt[k.boneIndex3].MultiplyVector(n[i]) * k.weight3).normalized; } } mesh.Clear(); mesh.rawVertices = o; mesh.rawNormals = q; mesh.rawUv = s.rawUv; mesh.subMeshCount = s.subMeshCount; for (int i = 0; i < s.subMeshCount; i++) mesh.SetTriangles(s.RawTriangles(i), i); }
 }
  public enum LightType
 {
@@ -2363,7 +2363,7 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         ownProj = value;
     }
 }
-    public Vector3 WorldToViewportPoint(Vector3 p) { var c = projectionMatrix * worldToCameraMatrix * new Vector4(p.x, p.y, p.z, 1); float z = -worldToCameraMatrix.MultiplyPoint3x4(p).z; return new(c.x / c.w * .5f + .5f, c.y / c.w * .5f + .5f, z); } public Vector3 WorldToScreenPoint(Vector3 p) { var v = WorldToViewportPoint(p); var r = pixelRect; return new(r.x + v.x * r.width, r.y + v.y * r.height, v.z); } public Ray ViewportPointToRay(Vector3 v) { var i = (projectionMatrix * worldToCameraMatrix).inverse; Vector3 a = i.MultiplyPoint(new(v.x * 2 - 1, v.y * 2 - 1, -1)), b = i.MultiplyPoint(new(v.x * 2 - 1, v.y * 2 - 1, 1)); return new(a, b - a); } public Ray ScreenPointToRay(Vector3 s) { var r = pixelRect; return ViewportPointToRay(new((s.x - r.x) / r.width, (s.y - r.y) / r.height, 0)); } public Vector3 ViewportToWorldPoint(Vector3 v) { var r = ViewportPointToRay(v); return r.GetPoint((v.z - nearClipPlane) / Mathf.Max(1E-5f, Vector3.Dot(r.direction, transform.forward))); } public Vector3 ScreenToWorldPoint(Vector3 s) { var r = pixelRect; return ViewportToWorldPoint(new((s.x - r.x) / r.width, (s.y - r.y) / r.height, s.z)); } public Vector3 ScreenToViewportPoint(Vector3 s) => new((s.x - pixelRect.x) / pixelRect.width, (s.y - pixelRect.y) / pixelRect.height, s.z); 
+    public Vector3 WorldToViewportPoint(Vector3 position) { var c = projectionMatrix * worldToCameraMatrix * new Vector4(position.x, position.y, position.z, 1); float z = -worldToCameraMatrix.MultiplyPoint3x4(position).z; return new(c.x / c.w * .5f + .5f, c.y / c.w * .5f + .5f, z); } public Vector3 WorldToScreenPoint(Vector3 position) { var v = WorldToViewportPoint(position); var r = pixelRect; return new(r.x + v.x * r.width, r.y + v.y * r.height, v.z); } public Ray ViewportPointToRay(Vector3 pos) { var i = (projectionMatrix * worldToCameraMatrix).inverse; Vector3 a = i.MultiplyPoint(new(pos.x * 2 - 1, pos.y * 2 - 1, -1)), b = i.MultiplyPoint(new(pos.x * 2 - 1, pos.y * 2 - 1, 1)); return new(a, b - a); } public Ray ScreenPointToRay(Vector3 pos) { var r = pixelRect; return ViewportPointToRay(new((pos.x - r.x) / r.width, (pos.y - r.y) / r.height, 0)); } public Vector3 ViewportToWorldPoint(Vector3 position) { var r = ViewportPointToRay(position); return r.GetPoint((position.z - nearClipPlane) / Mathf.Max(1E-5f, Vector3.Dot(r.direction, transform.forward))); } public Vector3 ScreenToWorldPoint(Vector3 position) { var r = pixelRect; return ViewportToWorldPoint(new((position.x - r.x) / r.width, (position.y - r.y) / r.height, position.z)); } public Vector3 ScreenToViewportPoint(Vector3 position) => new((position.x - pixelRect.x) / pixelRect.width, (position.y - pixelRect.y) / pixelRect.height, position.z); 
     internal List<(CameraEvent at, CommandBuffer b)> buffers;
 
     private Matrix4x4? ownProj;
@@ -2498,19 +2498,19 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
 
     internal bool Replaces => instead != null;
 
-    public void AddCommandBuffer(CameraEvent e, CommandBuffer b)
+    public void AddCommandBuffer(CameraEvent evt, CommandBuffer buffer)
     {
-        (buffers ?? (buffers = new List<(CameraEvent, CommandBuffer)>())).Add((e, b));
+        (buffers ?? (buffers = new List<(CameraEvent, CommandBuffer)>())).Add((evt, buffer));
     }
 
-    public void RemoveCommandBuffer(CameraEvent e, CommandBuffer b)
+    public void RemoveCommandBuffer(CameraEvent evt, CommandBuffer buffer)
     {
-        buffers?.RemoveAll(((CameraEvent at, CommandBuffer b) x) => x.at == e && x.b == b);
+        buffers?.RemoveAll(((CameraEvent at, CommandBuffer b) x) => x.at == evt && x.b == buffer);
     }
 
-    public void RemoveCommandBuffers(CameraEvent e)
+    public void RemoveCommandBuffers(CameraEvent evt)
     {
-        buffers?.RemoveAll(((CameraEvent at, CommandBuffer b) x) => x.at == e);
+        buffers?.RemoveAll(((CameraEvent at, CommandBuffer b) x) => x.at == evt);
     }
 
     public void RemoveAllCommandBuffers()
@@ -2518,36 +2518,36 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         buffers = null;
     }
 
-    public CommandBuffer[] GetCommandBuffers(CameraEvent e)
+    public CommandBuffer[] GetCommandBuffers(CameraEvent evt)
     {
-        return buffers?.Where(((CameraEvent at, CommandBuffer b) x) => x.at == e).Select(((CameraEvent at, CommandBuffer b) x) => x.b).ToArray() ?? Array.Empty<CommandBuffer>();
+        return buffers?.Where(((CameraEvent at, CommandBuffer b) x) => x.at == evt).Select(((CameraEvent at, CommandBuffer b) x) => x.b).ToArray() ?? Array.Empty<CommandBuffer>();
     }
 
-    public void CopyFrom(Camera c)
+    public void CopyFrom(Camera other)
     {
-        clearFlags = c.clearFlags;
-        backgroundColor = c.backgroundColor;
-        cullingMask = c.cullingMask;
-        orthographic = c.orthographic;
-        orthographicSize = c.orthographicSize;
-        fieldOfView = c.fieldOfView;
-        nearClipPlane = c.nearClipPlane;
-        farClipPlane = c.farClipPlane;
-        rect = c.rect;
-        depth = c.depth;
-        renderPostProcessing = c.renderPostProcessing;
-        useOcclusionCulling = c.useOcclusionCulling;
-        antialiasing = c.antialiasing;
-        targetTexture = c.targetTexture;
-        forced = c.forced;
-        ownProj = c.ownProj;
-        ownView = c.ownView;
-        transform.SetPositionAndRotation(c.transform.position, c.transform.rotation);
+        clearFlags = other.clearFlags;
+        backgroundColor = other.backgroundColor;
+        cullingMask = other.cullingMask;
+        orthographic = other.orthographic;
+        orthographicSize = other.orthographicSize;
+        fieldOfView = other.fieldOfView;
+        nearClipPlane = other.nearClipPlane;
+        farClipPlane = other.farClipPlane;
+        rect = other.rect;
+        depth = other.depth;
+        renderPostProcessing = other.renderPostProcessing;
+        useOcclusionCulling = other.useOcclusionCulling;
+        antialiasing = other.antialiasing;
+        targetTexture = other.targetTexture;
+        forced = other.forced;
+        ownProj = other.ownProj;
+        ownView = other.ownView;
+        transform.SetPositionAndRotation(other.transform.position, other.transform.rotation);
     }
 
-    public bool RenderToCubemap(Cubemap c, int faceMask = 63)
+    public bool RenderToCubemap(Cubemap cubemap, int faceMask = 63)
     {
-        if (GL.epoch == 0 || c == null)
+        if (GL.epoch == 0 || cubemap == null)
         {
             return false;
         }
@@ -2572,13 +2572,13 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
                 v.ortho = false;
                 v.noPost = true;
                 v.cam = null;
-                c.face[i] = new Texture2D(c.width, c.width, RenderPipeline.Snap(in v, c.width, c.width))
+                cubemap.face[i] = new Texture2D(cubemap.width, cubemap.width, RenderPipeline.Snap(in v, cubemap.width, cubemap.width))
                 {
                     wrapMode = TextureWrapMode.Clamp
                 };
             }
         }
-        c.Apply();
+        cubemap.Apply();
         return true;
     }
 
@@ -2656,33 +2656,33 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         return 2f * MathF.Atan(1f / Film().m11) * (180f / (float)Math.PI);
     }
 
-    public static float FocalLengthToFieldOfView(float f, float sensor)
+    public static float FocalLengthToFieldOfView(float focalLength, float sensorSize)
     {
-        return 2f * MathF.Atan(sensor / (2f * f)) * (180f / (float)Math.PI);
+        return 2f * MathF.Atan(sensorSize / (2f * focalLength)) * (180f / (float)Math.PI);
     }
 
-    public static float FieldOfViewToFocalLength(float fov, float sensor)
+    public static float FieldOfViewToFocalLength(float fieldOfView, float sensorSize)
     {
-        return sensor / (2f * MathF.Tan(fov * 0.5f * ((float)Math.PI / 180f)));
+        return sensorSize / (2f * MathF.Tan(fieldOfView * 0.5f * ((float)Math.PI / 180f)));
     }
 
-    public static float HorizontalToVerticalFieldOfView(float h, float a)
+    public static float HorizontalToVerticalFieldOfView(float horizontalFieldOfView, float aspectRatio)
     {
-        return 2f * MathF.Atan(MathF.Tan(h * 0.5f * ((float)Math.PI / 180f)) / a) * (180f / (float)Math.PI);
+        return 2f * MathF.Atan(MathF.Tan(horizontalFieldOfView * 0.5f * ((float)Math.PI / 180f)) / aspectRatio) * (180f / (float)Math.PI);
     }
 
-    public static float VerticalToHorizontalFieldOfView(float v, float a)
+    public static float VerticalToHorizontalFieldOfView(float verticalFieldOfView, float aspectRatio)
     {
-        return 2f * MathF.Atan(MathF.Tan(v * 0.5f * ((float)Math.PI / 180f)) * a) * (180f / (float)Math.PI);
+        return 2f * MathF.Atan(MathF.Tan(verticalFieldOfView * 0.5f * ((float)Math.PI / 180f)) * aspectRatio) * (180f / (float)Math.PI);
     }
 
-    public void CalculateFrustumCorners(Rect vp, float z, MonoOrStereoscopicEye eye, Vector3[] o)
+    public void CalculateFrustumCorners(Rect viewport, float z, MonoOrStereoscopicEye eye, Vector3[] outCorners)
     {
         Matrix4x4 i = projectionMatrix.inverse;
-        o[0] = P(vp.xMin, vp.yMin);
-        o[1] = P(vp.xMin, vp.yMax);
-        o[2] = P(vp.xMax, vp.yMax);
-        o[3] = P(vp.xMax, vp.yMin);
+        outCorners[0] = P(viewport.xMin, viewport.yMin);
+        outCorners[1] = P(viewport.xMin, viewport.yMax);
+        outCorners[2] = P(viewport.xMax, viewport.yMax);
+        outCorners[3] = P(viewport.xMax, viewport.yMin);
         Vector3 P(float x, float y)
         {
             Vector3 vector = i.MultiplyPoint(new Vector3(x * 2f - 1f, y * 2f - 1f, 0.5f));
@@ -2695,11 +2695,11 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         }
     }
 
-    public Matrix4x4 CalculateObliqueMatrix(Vector4 c)
+    public Matrix4x4 CalculateObliqueMatrix(Vector4 clipPlane)
     {
         Matrix4x4 result = projectionMatrix;
-        Vector4 b = result.inverse * new Vector4(MathF.Sign(c.x), MathF.Sign(c.y), 1f, 1f);
-        Vector4 vector = c * (2f / Vector4.Dot(c, b));
+        Vector4 b = result.inverse * new Vector4(MathF.Sign(clipPlane.x), MathF.Sign(clipPlane.y), 1f, 1f);
+        Vector4 vector = clipPlane * (2f / Vector4.Dot(clipPlane, b));
         result.m20 = vector.x - result.m30;
         result.m21 = vector.y - result.m31;
         result.m22 = vector.z - result.m32;
@@ -2707,9 +2707,9 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         return result;
     }
 
-    public Vector3 ViewportToScreenPoint(Vector3 v)
+    public Vector3 ViewportToScreenPoint(Vector3 position)
     {
-        return new Vector3(pixelRect.x + v.x * pixelRect.width, pixelRect.y + v.y * pixelRect.height, v.z);
+        return new Vector3(pixelRect.x + position.x * pixelRect.width, pixelRect.y + position.y * pixelRect.height, position.z);
     }
 
     internal void Moved()
@@ -2723,16 +2723,16 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         }
     }
 
-    public static int GetAllCameras(Camera[] o)
+    public static int GetAllCameras(Camera[] cameras)
     {
-        int num = Math.Min(o.Length, all.Count);
-        all.CopyTo(0, o, 0, num);
+        int num = Math.Min(cameras.Length, all.Count);
+        all.CopyTo(0, cameras, 0, num);
         return num;
     }
 
-    public void SetReplacementShader(Shader s, string tag = "")
+    public void SetReplacementShader(Shader shader, string replacementTag = "")
     {
-        instead = s;
+        instead = shader;
         twins = null;
     }
 
@@ -2755,10 +2755,10 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         return value;
     }
 
-    public void RenderWithShader(Shader s, string tag)
+    public void RenderWithShader(Shader shader, string replacementTag)
     {
         Shader s2 = instead;
-        SetReplacementShader(s);
+        SetReplacementShader(shader);
         Render();
         SetReplacementShader(s2);
     }

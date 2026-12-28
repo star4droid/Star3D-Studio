@@ -684,7 +684,7 @@ sealed class ModelInspector : UserControl {
             {
                 _ = asset.avatar.humanScale;
             }
-            float size = ((hip == "#Hips") ? 1f : Mathf.Max(0.01f, (from r in asset.Root.GetComponentsInChildren<Renderer>(inactive: true)
+            float size = ((hip == "#Hips") ? 1f : Mathf.Max(0.01f, (from r in asset.Root.GetComponentsInChildren<Renderer>(includeInactive: true)
                 select r.bounds.size.y).DefaultIfEmpty(1f).Max()));
             Light("Loop match", ((float turn, float height, float place, float pose) g) => g.height / size, 0.02f, 0.08f);
             R(new string[2] { "heightBasis", "heightOffset" });

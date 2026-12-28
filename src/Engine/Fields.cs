@@ -55,15 +55,15 @@ public sealed class Field {
 
     public FieldInfo Info => f;
 }
-[Serializable] public struct LayerMask { public int value; public static implicit operator int(LayerMask m) => m.value; public static implicit operator LayerMask(int v) => new() { value = v }; public static string[] names = Enumerable.Range(0, 32).Select(i => i switch { 0 => "Default", 1 => "TransparentFX", 2 => "Ignore Raycast", 4 => "Water", 5 => "UI", _ => "" }).ToArray(); public static int NameToLayer(string n) => Array.IndexOf(names, n); public static string LayerToName(int i) => names[i]; public static int GetMask(params string[] n) => n.Select(NameToLayer).Where(i => i >= 0).Aggregate(0, (m, i) => m | 1 << i); }
+[Serializable] public struct LayerMask { public int value; public static implicit operator int(LayerMask m) => m.value; public static implicit operator LayerMask(int v) => new() { value = v }; public static string[] names = Enumerable.Range(0, 32).Select(i => i switch { 0 => "Default", 1 => "TransparentFX", 2 => "Ignore Raycast", 4 => "Water", 5 => "UI", _ => "" }).ToArray(); public static int NameToLayer(string layerName) => Array.IndexOf(names, layerName); public static string LayerToName(int layer) => names[layer]; public static int GetMask(params string[] layerNames) => layerNames.Select(NameToLayer).Where(i => i >= 0).Aggregate(0, (m, i) => m | 1 << i); }
 public enum WrapMode { Default = 0, Once = 1, Clamp = 1, Loop = 2, PingPong = 4, ClampForever = 8 }
 [Serializable] public partial struct Keyframe { public float time, value, inTangent, outTangent; public Keyframe(float t, float v, float i = 0, float o = 0) { time = t; value = v; inTangent = i; outTangent = o; } }
-[Serializable] public partial class AnimationCurve { public List<Keyframe> list = new(); public WrapMode preWrapMode = WrapMode.ClampForever, postWrapMode = WrapMode.ClampForever; public AnimationCurve() { } public AnimationCurve(params Keyframe[] k) => list.AddRange(k); public Keyframe[] keys { get => list.ToArray(); set { list = value.OrderBy(k => k.time).ToList(); } } public int length => list.Count; public Keyframe this[int i] => list[i]; public int AddKey(float t, float v) => AddKey(new Keyframe(t, v)); public int AddKey(Keyframe k) { int i = list.FindIndex(x => x.time >= k.time); if (i < 0) { list.Add(k); return list.Count - 1; } list.Insert(i, k); return i; } public void RemoveKey(int i) => list.RemoveAt(i); public static AnimationCurve Linear(float t0, float v0, float t1, float v1) { float s = t1 == t0 ? 0 : (v1 - v0) / (t1 - t0); return new(new(t0, v0, s, s), new(t1, v1, s, s)); } public static AnimationCurve EaseInOut(float t0, float v0, float t1, float v1) => new(new(t0, v0), new Keyframe(t1, v1)); public static AnimationCurve Constant(float a, float b, float v) => Linear(a, v, b, v);
+[Serializable] public partial class AnimationCurve { public List<Keyframe> list = new(); public WrapMode preWrapMode = WrapMode.ClampForever, postWrapMode = WrapMode.ClampForever; public AnimationCurve() { } public AnimationCurve(params Keyframe[] keys) => list.AddRange(keys); public Keyframe[] keys { get => list.ToArray(); set { list = value.OrderBy(k => k.time).ToList(); } } public int length => list.Count; public Keyframe this[int i] => list[i]; public int AddKey(float time, float value) => AddKey(new Keyframe(time, value)); public int AddKey(Keyframe key) { int i = list.FindIndex(x => x.time >= key.time); if (i < 0) { list.Add(key); return list.Count - 1; } list.Insert(i, key); return i; } public void RemoveKey(int index) => list.RemoveAt(index); public static AnimationCurve Linear(float timeStart, float valueStart, float timeEnd, float valueEnd) { float s = timeEnd == timeStart ? 0 : (valueEnd - valueStart) / (timeEnd - timeStart); return new(new(timeStart, valueStart, s, s), new(timeEnd, valueEnd, s, s)); } public static AnimationCurve EaseInOut(float timeStart, float valueStart, float timeEnd, float valueEnd) => new(new(timeStart, valueStart), new Keyframe(timeEnd, valueEnd)); public static AnimationCurve Constant(float timeStart, float timeEnd, float value) => Linear(timeStart, value, timeEnd, value);
     public float Evaluate(float t) { int n = list.Count; if (n == 0) return 0; if (n == 1) return list[0].value; float a = list[0].time, b = list[n - 1].time; if (t < a || t > b) { var w = t < a ? preWrapMode : postWrapMode; t = w switch { WrapMode.Loop => a + Mathf.Repeat(t - a, b - a), WrapMode.PingPong => a + Mathf.PingPong(t - a, b - a), _ => Mathf.Clamp(t, a, b) }; } int lo = 0, hi = n - 1; while (hi - lo > 1) { int m = (lo + hi) / 2; if (list[m].time <= t) lo = m; else hi = m; } var p = list[lo]; var q = list[hi]; float d = q.time - p.time; if (d <= 0) return q.value; if (float.IsInfinity(p.outTangent) || float.IsInfinity(q.inTangent)) return p.value; if ((p.weightedMode & WeightedMode.Out) != 0 || (q.weightedMode & WeightedMode.In) != 0) return Weighted(p, q, d, (t - p.time) / d); float u = (t - p.time) / d, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * p.value + (u3 - 2 * u2 + u) * d * p.outTangent + (-2 * u3 + 3 * u2) * q.value + (u3 - u2) * d * q.inTangent; } 
-    public int MoveKey(int i, Keyframe k)
+    public int MoveKey(int index, Keyframe key)
     {
-        list.RemoveAt(i);
-        return AddKey(k);
+        list.RemoveAt(index);
+        return AddKey(key);
     }
 
     public void ClearKeys()
@@ -78,22 +78,22 @@ public enum WrapMode { Default = 0, Once = 1, Clamp = 1, Loop = 2, PingPong = 4,
         postWrapMode = o.postWrapMode;
     }
 
-    public void SmoothTangents(int i, float weight)
+    public void SmoothTangents(int index, float weight)
     {
-        if (i >= 0 && i < list.Count && list.Count >= 2)
+        if (index >= 0 && index < list.Count && list.Count >= 2)
         {
-            Keyframe value = list[i];
+            Keyframe value = list[index];
             float outTangent;
-            if (i != 0)
+            if (index != 0)
             {
-                outTangent = ((i == list.Count - 1) ? S(i - 1, i) : Mathf.Lerp(S(i - 1, i), S(i, i + 1), 0.5f + 0.5f * Mathf.Clamp(weight, -1f, 1f)));
+                outTangent = ((index == list.Count - 1) ? S(index - 1, index) : Mathf.Lerp(S(index - 1, index), S(index, index + 1), 0.5f + 0.5f * Mathf.Clamp(weight, -1f, 1f)));
             }
             else
             {
                 outTangent = S(0, 1);
             }
             value.inTangent = (value.outTangent = outTangent);
-            list[i] = value;
+            list[index] = value;
         }
         float S(int a, int b)
         {

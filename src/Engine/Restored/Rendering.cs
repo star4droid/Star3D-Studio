@@ -110,80 +110,80 @@ public sealed partial class CommandBuffer : IDisposable
         return t.tex;
     }
 
-    public void DrawMesh(Mesh mesh, Matrix4x4 m, Material mat, int sub = 0, int pass = -1, MaterialPropertyBlock b = null)
+    public void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material mat, int submeshIndex = 0, int shaderPass = -1, MaterialPropertyBlock properties = null)
     {
-        b = b?.Copy();
+        properties = properties?.Copy();
         todo.Add((Ctx c) =>
         {
             Material material = mat;
-            if (b != null)
+            if (properties != null)
             {
                 material = mat.Twin(null);
-                b.On(material);
+                properties.On(material);
             }
-            RenderPipeline.Do(c, mesh, sub, new Matrix4x4[1] { m }, material);
+            RenderPipeline.Do(c, mesh, submeshIndex, new Matrix4x4[1] { matrix }, material);
         });
     }
 
-    public void DrawMeshInstanced(Mesh mesh, int sub, Material mat, int pass, Matrix4x4[] m, int count = -1)
+    public void DrawMeshInstanced(Mesh mesh, int submeshIndex, Material material, int shaderPass, Matrix4x4[] matrices, int count = -1)
     {
-        m = m[..((count < 0) ? m.Length : count)];
+        matrices = matrices[..((count < 0) ? matrices.Length : count)];
         todo.Add((Ctx c) =>
         {
-            RenderPipeline.Do(c, mesh, sub, m, mat);
+            RenderPipeline.Do(c, mesh, submeshIndex, matrices, material);
         });
     }
 
-    public void DrawRenderer(Renderer r, Material mat, int sub = 0, int pass = -1)
+    public void DrawRenderer(Renderer renderer, Material material, int submeshIndex = 0, int shaderPass = -1)
     {
         todo.Add((Ctx c) =>
         {
-            if (r != null)
+            if (renderer != null)
             {
-                Mesh drawMesh = r.DrawMesh;
+                Mesh drawMesh = renderer.DrawMesh;
                 if ((object)drawMesh != null)
                 {
-                    RenderPipeline.Do(c, drawMesh, sub, new Matrix4x4[1] { r.transform.localToWorldMatrix }, mat);
+                    RenderPipeline.Do(c, drawMesh, submeshIndex, new Matrix4x4[1] { renderer.transform.localToWorldMatrix }, material);
                 }
             }
         });
     }
 
-    public void GetTemporaryRT(int id, int w, int h, int depth = 0, FilterMode f = FilterMode.Point, RenderTextureFormat fm = RenderTextureFormat.ARGB32)
+    public void GetTemporaryRT(int nameID, int width, int height, int depthBuffer = 0, FilterMode filter = FilterMode.Point, RenderTextureFormat format = RenderTextureFormat.ARGB32)
     {
         todo.Add((Ctx c) =>
         {
-            if (c.temps.Remove(id, out var value))
+            if (c.temps.Remove(nameID, out var value))
             {
                 RenderTexture.ReleaseTemporary(value);
             }
-            RenderTexture temporary = RenderTexture.GetTemporary((w < 0) ? (c.home.Item4 / -w) : w, (h < 0) ? (c.home.Item5 / -h) : h, depth, fm);
-            temporary.filterMode = f;
-            c.temps[id] = temporary;
-            Shader.SetGlobalTexture(Shader.NameOf(id), temporary);
+            RenderTexture temporary = RenderTexture.GetTemporary((width < 0) ? (c.home.Item4 / -width) : width, (height < 0) ? (c.home.Item5 / -height) : height, depthBuffer, format);
+            temporary.filterMode = filter;
+            c.temps[nameID] = temporary;
+            Shader.SetGlobalTexture(Shader.NameOf(nameID), temporary);
         });
     }
 
-    public void ReleaseTemporaryRT(int id)
+    public void ReleaseTemporaryRT(int nameID)
     {
         todo.Add((Ctx c) =>
         {
-            if (c.temps.Remove(id, out var value))
+            if (c.temps.Remove(nameID, out var value))
             {
                 RenderTexture.ReleaseTemporary(value);
             }
         });
     }
 
-    public void SetRenderTarget(RenderTargetIdentifier t)
+    public void SetRenderTarget(RenderTargetIdentifier rt)
     {
         todo.Add((Ctx c) =>
         {
-            Aim(c, t);
+            Aim(c, rt);
         });
     }
 
-    public void ClearRenderTarget(bool depth, bool color, Color back)
+    public void ClearRenderTarget(bool clearDepth, bool clearColor, Color backgroundColor)
     {
         todo.Add((Ctx c) =>
         {
@@ -192,27 +192,27 @@ public sealed partial class CommandBuffer : IDisposable
             GL.Enable(3089);
             GL.Scissor(c.x, c.y, c.w, c.h);
             GL.DepthMask(on: true);
-            GL.ClearSome(depth, color, back);
+            GL.ClearSome(clearDepth, clearColor, backgroundColor);
             GL.Enable(3089, on: false);
         });
     }
 
-    public void Blit(RenderTargetIdentifier a, RenderTargetIdentifier b)
+    public void Blit(RenderTargetIdentifier source, RenderTargetIdentifier dest)
     {
-        Blit(a, b, null);
+        Blit(source, dest, null);
     }
 
-    public void Blit(RenderTargetIdentifier a, RenderTargetIdentifier b, Material mat, int pass = -1)
+    public void Blit(RenderTargetIdentifier source, RenderTargetIdentifier dest, Material mat, int pass = -1)
     {
         todo.Add((Ctx c) =>
         {
             RenderTexture renderTexture = null;
-            Texture texture = Tex(c, a);
+            Texture texture = Tex(c, source);
             if (texture == null)
             {
                 texture = renderTexture = Home(c);
             }
-            if (Tex(c, b) is RenderTexture dst)
+            if (Tex(c, dest) is RenderTexture dst)
             {
                 Graphics.Blit(texture, dst, mat);
             }
@@ -225,75 +225,75 @@ public sealed partial class CommandBuffer : IDisposable
             {
                 RenderTexture.ReleaseTemporary(renderTexture);
             }
-            Aim(c, b);
+            Aim(c, dest);
         });
     }
 
-    public void SetGlobalFloat(string n, float v)
+    public void SetGlobalFloat(string name, float value)
     {
         todo.Add((Ctx _) =>
         {
-            Shader.SetGlobalFloat(n, v);
+            Shader.SetGlobalFloat(name, value);
         });
     }
 
-    public void SetGlobalInt(string n, int v)
+    public void SetGlobalInt(string name, int value)
     {
-        SetGlobalFloat(n, v);
+        SetGlobalFloat(name, value);
     }
 
-    public void SetGlobalColor(string n, Color v)
-    {
-        todo.Add((Ctx _) =>
-        {
-            Shader.SetGlobalColor(n, v);
-        });
-    }
-
-    public void SetGlobalVector(string n, Vector4 v)
+    public void SetGlobalColor(string name, Color value)
     {
         todo.Add((Ctx _) =>
         {
-            Shader.SetGlobalVector(n, v);
+            Shader.SetGlobalColor(name, value);
         });
     }
 
-    public void SetGlobalTexture(string n, RenderTargetIdentifier v)
+    public void SetGlobalVector(string name, Vector4 value)
+    {
+        todo.Add((Ctx _) =>
+        {
+            Shader.SetGlobalVector(name, value);
+        });
+    }
+
+    public void SetGlobalTexture(string name, RenderTargetIdentifier value)
     {
         todo.Add((Ctx c) =>
         {
-            Shader.SetGlobalTexture(n, Tex(c, v));
+            Shader.SetGlobalTexture(name, Tex(c, value));
         });
     }
 
-    public void SetGlobalFloat(int n, float v)
+    public void SetGlobalFloat(int nameID, float value)
     {
-        SetGlobalFloat(Shader.NameOf(n), v);
+        SetGlobalFloat(Shader.NameOf(nameID), value);
     }
 
-    public void SetGlobalColor(int n, Color v)
+    public void SetGlobalColor(int nameID, Color value)
     {
-        SetGlobalColor(Shader.NameOf(n), v);
+        SetGlobalColor(Shader.NameOf(nameID), value);
     }
 
-    public void SetGlobalVector(int n, Vector4 v)
+    public void SetGlobalVector(int nameID, Vector4 value)
     {
-        SetGlobalVector(Shader.NameOf(n), v);
+        SetGlobalVector(Shader.NameOf(nameID), value);
     }
 
-    public void SetGlobalTexture(int n, RenderTargetIdentifier v)
+    public void SetGlobalTexture(int nameID, RenderTargetIdentifier value)
     {
-        SetGlobalTexture(Shader.NameOf(n), v);
+        SetGlobalTexture(Shader.NameOf(nameID), value);
     }
 
-    public void SetViewport(Rect r)
+    public void SetViewport(Rect pixelRect)
     {
         todo.Add((Ctx c) =>
         {
-            c.x = (int)r.x;
-            c.y = (int)r.y;
-            c.w = (int)r.width;
-            c.h = (int)r.height;
+            c.x = (int)pixelRect.x;
+            c.y = (int)pixelRect.y;
+            c.w = (int)pixelRect.width;
+            c.h = (int)pixelRect.height;
         });
     }
 
@@ -325,15 +325,15 @@ public sealed partial class CommandBuffer : IDisposable
         });
     }
 
-    public void BeginSample(string n)
+    public void BeginSample(string name)
     {
         todo.Add((Ctx _) =>
         {
-            Profiler.Begin(n);
+            Profiler.Begin(name);
         });
     }
 
-    public void EndSample(string n)
+    public void EndSample(string name)
     {
         todo.Add((Ctx _) =>
         {
@@ -358,9 +358,9 @@ public readonly struct RenderTargetIdentifier
 
     internal readonly Texture tex;
 
-    public RenderTargetIdentifier(int i)
+    public RenderTargetIdentifier(int nameID)
     {
-        id = i;
+        id = nameID;
         tex = null;
     }
 
@@ -370,14 +370,14 @@ public readonly struct RenderTargetIdentifier
         id = 0;
     }
 
-    public RenderTargetIdentifier(BuiltinRenderTextureType b)
+    public RenderTargetIdentifier(BuiltinRenderTextureType type)
     {
-        id = 0 - b;
+        id = 0 - type;
         tex = null;
     }
 
-    public RenderTargetIdentifier(string n)
-        : this(Shader.PropertyToID(n))
+    public RenderTargetIdentifier(string name)
+        : this(Shader.PropertyToID(name))
     {
     }
 
@@ -419,31 +419,31 @@ public enum CameraEvent
 
 public static partial class AsyncGPUReadback
 {
-    public static AsyncGPUReadbackRequest Request(Texture t, int mip = 0, Action<AsyncGPUReadbackRequest> done = null)
+    public static AsyncGPUReadbackRequest Request(Texture src, int mipIndex = 0, Action<AsyncGPUReadbackRequest> callback = null)
     {
         byte[] d = null;
-        if (t is RenderTexture renderTexture)
+        if (src is RenderTexture renderTexture)
         {
             RenderTexture active = RenderTexture.active;
             RenderTexture.active = renderTexture;
             d = RenderPipeline.Read(0, 0, renderTexture.width, renderTexture.height);
             RenderTexture.active = active;
         }
-        else if (t is Texture2D texture2D)
+        else if (src is Texture2D texture2D)
         {
             d = (byte[])texture2D.Raw.Clone();
         }
         AsyncGPUReadbackRequest q = new AsyncGPUReadbackRequest
         {
             d = d,
-            width = (t?.width ?? 0),
-            height = (t?.height ?? 0)
+            width = (src?.width ?? 0),
+            height = (src?.height ?? 0)
         };
-        if (done != null)
+        if (callback != null)
         {
             Host.later.Enqueue(() =>
             {
-                done(q);
+                callback(q);
             });
         }
         return q;

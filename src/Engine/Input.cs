@@ -24,17 +24,17 @@ public static class Input {
     public static int sensors { get; private set; } public static event Action sensorsChanged; internal static void Want(int bit, bool on) { int n = on ? sensors | bit : sensors & ~bit; if (n == sensors || on && !Runtime.isPlaying) return; sensors = n; sensorsChanged?.Invoke(); }
     /// The connected game controllers. The host fills these.
     public static readonly List<InputSystem.PadState> pads = new(); public static InputSystem.PadState Pad(int id, string name = null) { var p = pads.Find(x => x.id == id); if (p == null) pads.Add(p = new() { id = id, name = name ?? "Gamepad" }); return p; } public static void PadGone(int id) => pads.RemoveAll(p => p.id == id); public static string[] GetJoystickNames() => pads.Select(p => p.name).ToArray(); static Vector2 PadMove() { Vector2 v = default; foreach (var p in pads) { if (p.left.magnitude > .19f) v += p.left; v += p.dpad; } return v; }
-    public static int touchCount => list.Count; public static Touch GetTouch(int i) => list[i]; public static Touch[] touches => list.ToArray(); public static bool GetKey(KeyCode k) => held.Contains(k); public static bool GetKeyDown(KeyCode k) => down.Contains(k); public static bool GetKeyUp(KeyCode k) => up.Contains(k); public static bool GetMouseButton(int b) => GetKey(KeyCode.Mouse0 + b); public static bool GetMouseButtonDown(int b) => GetKeyDown(KeyCode.Mouse0 + b); public static bool GetMouseButtonUp(int b) => GetKeyUp(KeyCode.Mouse0 + b); public static bool anyKey => held.Count > 0; public static bool anyKeyDown => down.Count > 0;
+    public static int touchCount => list.Count; public static Touch GetTouch(int index) => list[index]; public static Touch[] touches => list.ToArray(); public static bool GetKey(KeyCode key) => held.Contains(key); public static bool GetKeyDown(KeyCode key) => down.Contains(key); public static bool GetKeyUp(KeyCode key) => up.Contains(key); public static bool GetMouseButton(int button) => GetKey(KeyCode.Mouse0 + button); public static bool GetMouseButtonDown(int button) => GetKeyDown(KeyCode.Mouse0 + button); public static bool GetMouseButtonUp(int button) => GetKeyUp(KeyCode.Mouse0 + button); public static bool anyKey => held.Count > 0; public static bool anyKeyDown => down.Count > 0;
     static readonly Dictionary<string, VirtualAxis[]> byName = new(); static List<VirtualAxis> readFrom; static int readCount; static VirtualAxis[] Axes(string n) { var l = GameSettings.now.axes; if (!ReferenceEquals(l, readFrom) || l.Count != readCount) { byName.Clear(); readFrom = l; readCount = l.Count; } if (byName.TryGetValue(n, out var r)) return r; return byName[n] = l.Where(a => a.name == n).ToArray(); } public static void Reread() => byName.Clear(); internal static void AxesChanged() { byName.Clear(); }
     static float Stick(VirtualAxis a) { float v = 0; for (int i = 0; i < pads.Count; i++) { if (a.controller > 0 && a.controller != i + 1) continue; var p = pads[i]; float x = a.axis switch { VirtualAxis.Direction.X => p.left.x, VirtualAxis.Direction.Y => p.left.y, VirtualAxis.Direction.WheelOr3rd => p.rightTrigger - p.leftTrigger, VirtualAxis.Direction.RightStickX => p.right.x, VirtualAxis.Direction.RightStickY => p.right.y, VirtualAxis.Direction.DPadX => p.dpad.x, VirtualAxis.Direction.DPadY => p.dpad.y, VirtualAxis.Direction.LeftTrigger => p.leftTrigger, VirtualAxis.Direction.RightTrigger => p.rightTrigger, _ => 0 }; if (MathF.Abs(x) > MathF.Abs(v)) v = x; } return MathF.Abs(v) < a.dead ? 0 : Mathf.Clamp(v * a.sensitivity, -1, 1); }
     static float Keys(VirtualAxis a) { bool K(KeyCode k) => k != 0 && held.Contains(k); return (K(a.positiveButton) || K(a.altPositiveButton) ? 1 : 0) - (K(a.negativeButton) || K(a.altNegativeButton) ? 1 : 0); }
     static float Best(float a, float b) => MathF.Abs(b) > MathF.Abs(a) ? b : a; static float Raw(string n) { float v = virt.GetValueOrDefault(n), k = 0; foreach (var a in Axes(n)) if (a.type != VirtualAxisType.MouseMovement) { float x = a.type == 0 ? Keys(a) : Stick(a); k = Best(k, a.invert ? -x : x); } return Mathf.Clamp(v + k, -1, 1); }
     static bool Mouse(string n, out float v) { v = 0; bool any = false; foreach (var a in Axes(n)) if (a.type == VirtualAxisType.MouseMovement) { any = true; float x = (a.axis == VirtualAxis.Direction.X ? mouseDelta.x : a.axis == VirtualAxis.Direction.Y ? mouseDelta.y : mouseScrollDelta.y) * a.sensitivity; v += a.invert ? -x : x; } return any; }
     static readonly HashSet<string> told = new(); static void Known(string n) { if (Axes(n).Length > 0 || virt.ContainsKey(n) || !told.Add(n)) return; Debug.LogError($"There is no input axis or button named '{n}'. Add it in Project settings, Input."); }
-    public static float GetAxisRaw(string n) { Known(n); return Mouse(n, out var m) ? m + virt.GetValueOrDefault(n) : Raw(n); } public static float GetAxis(string n) { Known(n); if (Mouse(n, out var m)) return m + virt.GetValueOrDefault(n); return smooth.TryGetValue(n, out var v) ? v : smooth[n] = Raw(n); }
+    public static float GetAxisRaw(string axisName) { Known(axisName); return Mouse(axisName, out var m) ? m + virt.GetValueOrDefault(axisName) : Raw(axisName); } public static float GetAxis(string axisName) { Known(axisName); if (Mouse(axisName, out var m)) return m + virt.GetValueOrDefault(axisName); return smooth.TryGetValue(axisName, out var v) ? v : smooth[axisName] = Raw(axisName); }
     /// The named axis moved one frame on: keys rise by their sensitivity and fall by their gravity.
     static float Eased(string n, float c, float dt) { float t = Raw(n); VirtualAxis k = null; foreach (var a in Axes(n)) if (a.type == 0) { k = a; break; } if (k == null) return t; if (t != 0 && k.snap && c != 0 && Mathf.Sign(t) != Mathf.Sign(c)) c = 0; return Mathf.MoveTowards(c, t, (t != 0 ? k.sensitivity : k.gravity) * dt); }
-    static bool Any(string n, HashSet<KeyCode> of) { var l = Axes(n); if (l.Length == 0) return Enum.TryParse<KeyCode>(n, true, out var k) && of.Contains(k); foreach (var a in l) if (a.positiveButton != 0 && of.Contains(a.positiveButton) || a.altPositiveButton != 0 && of.Contains(a.altPositiveButton) || a.negativeButton != 0 && of.Contains(a.negativeButton) || a.altNegativeButton != 0 && of.Contains(a.altNegativeButton)) return true; return false; } public static bool GetButton(string n) => Any(n, held); public static bool GetButtonDown(string n) => Any(n, down); public static bool GetButtonUp(string n) => Any(n, up);
+    static bool Any(string n, HashSet<KeyCode> of) { var l = Axes(n); if (l.Length == 0) return Enum.TryParse<KeyCode>(n, true, out var k) && of.Contains(k); foreach (var a in l) if (a.positiveButton != 0 && of.Contains(a.positiveButton) || a.altPositiveButton != 0 && of.Contains(a.altPositiveButton) || a.negativeButton != 0 && of.Contains(a.negativeButton) || a.altNegativeButton != 0 && of.Contains(a.altNegativeButton)) return true; return false; } public static bool GetButton(string buttonName) => Any(buttonName, held); public static bool GetButtonDown(string buttonName) => Any(buttonName, down); public static bool GetButtonUp(string buttonName) => Any(buttonName, up);
     /// On-screen sticks and tests feed an axis here.
     public static void SetVirtualAxis(string n, float v) => virt[n] = v; public static void FeedKey(KeyCode k, bool on) { if (on) { if (held.Add(k)) down.Add(k); } else if (held.Remove(k)) up.Add(k); }
     public static void FeedPointer(int id, Vector2 p, TouchPhase ph, bool touch, int button = 0) { fromMouse = !touch; if (id == 0 || !touch) { if (ph != TouchPhase.Began || !touch) mouseDelta += p - (Vector2)mousePosition; mousePosition = p; if (ph == TouchPhase.Began) FeedKey(KeyCode.Mouse0 + button, true); if (ph is TouchPhase.Ended or TouchPhase.Canceled) FeedKey(KeyCode.Mouse0 + button, false); } if (!touch) return; int i = list.FindIndex(t => t.fingerId == id); if (i < 0) { if (ph != TouchPhase.Began) return; list.Add(new Touch { fingerId = id, position = p, rawPosition = p, phase = ph, tapCount = 1 }); return; } var o = list[i]; o.deltaPosition += p - o.position; o.position = p; if (!(o.phase == TouchPhase.Began && ph == TouchPhase.Moved)) o.phase = ph; o.deltaTime = Time.unscaledDeltaTime; list[i] = o; } /// Letters typed since the last frame.
@@ -121,7 +121,7 @@ public static class Input {
         }
     }
 
-    public static AccelerationEvent GetAccelerationEvent(int i)
+    public static AccelerationEvent GetAccelerationEvent(int index)
     {
         return new AccelerationEvent
         {
@@ -130,7 +130,7 @@ public static class Input {
         };
     }
 
-    public static bool IsJoystickPreconfigured(string n)
+    public static bool IsJoystickPreconfigured(string joystickName)
     {
         return true;
     }
@@ -227,14 +227,14 @@ public static partial class SystemInfo { public static bool supportsAcceleromete
 
     public static int supportedRenderTargetCount => 4;
 
-    public static bool SupportsTextureFormat(TextureFormat f)
+    public static bool SupportsTextureFormat(TextureFormat format)
     {
         return true;
     }
 
-    public static bool SupportsRenderTextureFormat(RenderTextureFormat f)
+    public static bool SupportsRenderTextureFormat(RenderTextureFormat format)
     {
-        if ((f == RenderTextureFormat.ARGBHalf || f == RenderTextureFormat.DefaultHDR || (uint)(f - 11) <= 4u) ? true : false)
+        if ((format == RenderTextureFormat.ARGBHalf || format == RenderTextureFormat.DefaultHDR || (uint)(format - 11) <= 4u) ? true : false)
         {
             return GL.HalfTargets;
         }

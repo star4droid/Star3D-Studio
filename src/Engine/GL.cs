@@ -397,9 +397,9 @@ public static unsafe partial class GL {
     /// What the next points go through in place of the camera.
     static Matrix4x4 lens = Matrix4x4.identity;
 
-    public static void LoadProjectionMatrix(Matrix4x4 m)
+    public static void LoadProjectionMatrix(Matrix4x4 mat)
     {
-        lens = m;
+        lens = mat;
         flat = 3;
     }
 
@@ -434,7 +434,7 @@ public static unsafe partial class GL {
         Vertex(new Vector3(x, y, z));
     }
 
-    public static void Clear(bool depth, bool color, Color c)
+    public static void Clear(bool clearDepth, bool clearColor, Color backgroundColor)
     {
         RenderTexture active = RenderTexture.active;
         if ((object)active != null)
@@ -442,7 +442,7 @@ public static unsafe partial class GL {
             BindFbo(active.Fbo());
             Viewport(0, 0, active.width, active.height);
             DepthMask(on: true);
-            ClearSome(depth, color, c);
+            ClearSome(clearDepth, clearColor, backgroundColor);
             BindFbo(0);
         }
     }
@@ -608,7 +608,7 @@ public static unsafe partial class GL {
                 doubleSided = true
             };
         }
-        Graphics.DrawMesh(mesh, Matrix4x4.identity, Graphics.now ?? plainInk, 0, null, 0, null, cast: false, receive: false);
+        Graphics.DrawMesh(mesh, Matrix4x4.identity, Graphics.now ?? plainInk, 0, null, 0, null, castShadows: false, receiveShadows: false);
     }
 
     internal unsafe static void CubeFace(int f, int size, byte[] d)

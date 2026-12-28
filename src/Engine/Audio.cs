@@ -18,7 +18,7 @@ public unsafe partial class AudioClip : Asset {
     void Look() => Snd.a_clip_info(h, out ch, out rate, out frames, out bytes); internal void Reload() { if (h != 0) Snd.a_clip_free(h); h = 0; tried = false; Bad = false; }
     public float length => Ready ? frames / (float)rate : 0; public int samples => Ready ? (int)frames : 0; public int channels => Ready ? ch : 0; public int frequency => Ready ? rate : 0; public long memory => Ready ? bytes : 0; public AudioDataLoadState loadState => h != 0 ? AudioDataLoadState.Loaded : Bad ? AudioDataLoadState.Failed : AudioDataLoadState.Unloaded; public bool LoadAudioData() => Ready; public bool UnloadAudioData() { if (file == null || h == 0) return false; Reload(); return true; }
     public static AudioClip Create(string name, int lengthSamples, int channels, int frequency, bool stream) { var c = new AudioClip { name = name, tried = true }; c.h = Snd.a_clip_new(lengthSamples, channels, frequency); c.Look(); return c; }
-    public bool SetData(float[] d, int offsetSamples) { if (!Ready || Streams) return false; fixed (float* p = d) return Snd.a_clip_set(h, p, offsetSamples, Math.Min(d.Length / ch, (int)frames)) > 0; } public bool GetData(float[] d, int offsetSamples) { if (!Ready) return false; fixed (float* p = d) return Snd.a_clip_get(h, p, offsetSamples, d.Length / ch) > 0; }
+    public bool SetData(float[] data, int offsetSamples) { if (!Ready || Streams) return false; fixed (float* p = data) return Snd.a_clip_set(h, p, offsetSamples, Math.Min(data.Length / ch, (int)frames)) > 0; } public bool GetData(float[] data, int offsetSamples) { if (!Ready) return false; fixed (float* p = data) return Snd.a_clip_get(h, p, offsetSamples, data.Length / ch) > 0; }
     readonly object gate = new(); /// The loudest value in each of n equal parts, for drawing the wave. Slow for long sounds, so it is meant for another thread.
     public float[] Peaks(int n, int[] stop = null) { var r = new float[n]; if (!Ready) return r; stop ??= new int[1]; fixed (float* p = r) fixed (int* q = stop) Snd.a_clip_peaks(h, p, n, q); return r; }
 
@@ -49,10 +49,10 @@ public static partial class AudioSettings { public static double dspTime => Snd.
         };
     }
 
-    public static void GetDSPBufferSize(out int length, out int buffers)
+    public static void GetDSPBufferSize(out int bufferLength, out int numBuffers)
     {
-        length = 512;
-        buffers = 2;
+        bufferLength = 512;
+        numBuffers = 2;
     }
 }
 /// Opens the speaker and moves every sound along once a frame.
@@ -79,7 +79,7 @@ public static unsafe class Sound {
 public sealed unsafe class AudioListener : Behaviour {
     internal static float vol = 1; internal static bool halted; public static float volume { get => vol; set { vol = Mathf.Clamp01(value); Sound.Global(); } } public static bool pause { get => halted; set { halted = value; Sound.Global(); } } public AudioVelocityUpdateMode velocityUpdateMode { get; set; }
     internal override void Enter() { Sound.ears.Add(this); if (Runtime.isPlaying && Sound.ears.Count(e => e.isActiveAndEnabled) > 1) Debug.LogWarning("There is more than one Audio Listener; the first one is used", this); } internal override void Leave() => Sound.ears.Remove(this); internal void Filters() => AudioFilter.Send(gameObject, 0);
-    public static void GetOutputData(float[] s, int channel) { fixed (float* p = s) Snd.a_output(p, s.Length, channel); } public static void GetSpectrumData(float[] s, int channel, FFTWindow w) { var t = new float[s.Length * 2]; GetOutputData(t, channel); Sound.Spectrum(s, t, w); }
+    public static void GetOutputData(float[] samples, int channel) { fixed (float* p = samples) Snd.a_output(p, samples.Length, channel); } public static void GetSpectrumData(float[] samples, int channel, FFTWindow window) { var t = new float[samples.Length * 2]; GetOutputData(t, channel); Sound.Spectrum(samples, t, window); }
 }
 /// Plays a clip from its object's place, or straight to the ears.
 public sealed unsafe partial class AudioSource : Behaviour {
@@ -89,11 +89,11 @@ public sealed unsafe partial class AudioSource : Behaviour {
     AudioClip c; float vol = 1; internal int voice = -1; int bus = -1; Vector3 at, vel; bool seen, waiting, halt; float gl, gr, mono, bend = 1, dull = 22000, wet;
     internal override void Enter() { Sound.sources.Add(this); inside = true; seen = woke = false; Awaken(); } bool woke; internal void Awaken() { if (woke || !Runtime.isPlaying) return; woke = true; if (playOnAwake && c != null) Play(); } bool inside; internal override void Leave() { inside = false; Quiet(); Sound.sources.Remove(this); } internal void Quiet() { Drop(); if (bus >= 0) Snd.a_bus_free(bus); bus = -1; woke = false; start = 0; } internal void Drop() { if (voice >= 0) Snd.a_voice_free(voice); voice = -1; halt = waiting = false; }
     int Get(out double p) { p = 0; return voice < 0 ? 0 : Snd.a_voice_get(voice, out p); } public bool isPlaying => (Get(out _) & 3) == 1; public bool isVirtual => false;
-    public void Play() => Start_(0); public void Play(ulong delay) => Start_(delay / 44100.0); public void PlayDelayed(float s) => Start_(Mathf.Max(0, s)); public void PlayScheduled(double t) => Start_(Math.Max(0, t - AudioSettings.dspTime));
+    public void Play() => Start_(0); public void Play(ulong delay) => Start_(delay / 44100.0); public void PlayDelayed(float delay) => Start_(Mathf.Max(0, delay)); public void PlayScheduled(double time) => Start_(Math.Max(0, time - AudioSettings.dspTime));
     void Start_(double delay) { if (!Runtime.isPlaying && !Sound.editing || !inside || !isActiveAndEnabled) return; if (c == null || !c.Ready || !Sound.Open()) return; if (halt && voice >= 0) { UnPause(); return; } if (voice < 0) { voice = Sound.Voice(priority); if (voice < 0) return; Snd.a_voice_clip(voice, c.h); } Follow(0); Snd.a_voice_play(voice, start, delay); start = 0; halt = false; } double start;
     public void Stop() { if (voice >= 0) Snd.a_voice_state(voice, 0); halt = false; start = 0; for (int i = Sound.shots.Count - 1; i >= 0; i--) if (ReferenceEquals(Sound.shots[i].from, this)) { Snd.a_voice_free(Sound.shots[i].voice); Sound.shots.RemoveAt(i); } } public void Pause() { if (voice >= 0 && isPlaying) { Snd.a_voice_state(voice, 1); halt = true; } } public void UnPause() { if (voice >= 0 && halt) Snd.a_voice_state(voice, 2); halt = false; }
     public float time { get => c == null || c.frequency == 0 ? 0 : (float)((voice < 0 ? start : Get(out var p) >= 0 ? p : 0) / c.frequency); set { if (c != null && c.Ready) At(value * (double)c.frequency); } } public int timeSamples { get { Get(out var p); return voice < 0 ? (int)start : (int)p; } set => At(value); } void At(double f) { if (voice >= 0 && (Get(out _) & 1) != 0) Snd.a_voice_seek(voice, f); else start = f; }
-    public void PlayOneShot(AudioClip k, float scale = 1) { if (!Runtime.isPlaying || k == null || !k.Ready || !Sound.Open() || !isActiveAndEnabled) return; int v = Sound.Voice(priority); if (v < 0) return; Snd.a_voice_clip(v, k.h); Place(0); Feed(v, scale, false); Snd.a_voice_play(v, 0, 0); Sound.shots.Add(new() { voice = v, from = this, scale = scale, clip = k }); }
+    public void PlayOneShot(AudioClip k, float volumeScale = 1) { if (!Runtime.isPlaying || k == null || !k.Ready || !Sound.Open() || !isActiveAndEnabled) return; int v = Sound.Voice(priority); if (v < 0) return; Snd.a_voice_clip(v, k.h); Place(0); Feed(v, volumeScale, false); Snd.a_voice_play(v, 0, 0); Sound.shots.Add(new() { voice = v, from = this, scale = volumeScale, clip = k }); }
     public static void PlayClipAtPoint(AudioClip k, Vector3 p, float volume = 1) { if (k == null) return; var g = new GameObject("One shot audio"); g.transform.position = p; var s = g.AddComponent<AudioSource>(); s.clip = k; s.spatialBlend = 1; s.volume = volume; s.Play(); Object.Destroy(g, k.length / Mathf.Max(.1f, 1) + .1f); }
     /// How loud a sound is at a distance, from 0 to 1.
     public float Loudness(float d) { float a = Mathf.Max(minDistance, 1e-4f), b = Mathf.Max(maxDistance, a + 1e-4f); return rolloffMode switch { AudioRolloffMode.Linear => 1 - Mathf.Clamp01((d - a) / (b - a)), AudioRolloffMode.Custom => Mathf.Clamp01(customRolloff?.Evaluate(Mathf.Clamp01(d / b)) ?? 1), _ => a / Mathf.Clamp(d, a, b) }; }
@@ -154,7 +154,7 @@ public sealed unsafe partial class AudioSource : Behaviour {
     internal void Feed(int v, float scale, bool lp) { float g = mute ? 0 : vol * scale; int b = Bus(); Snd.a_voice_set(v, gl * g, gr * g, mono, pitch * bend, dull, wet * g, b, lp ? 1 : 0); }
     int Bus() { int to = outputAudioMixerGroup != null ? outputAudioMixerGroup.Bus() : 0; if (bypassEffects || !AudioFilter.Any(gameObject)) { if (bus >= 0) { Snd.a_bus_free(bus); bus = -1; } return to; } if (bus < 0) bus = Snd.a_bus(to); Snd.a_bus_set(bus, to, 1, 0, 0); return bus; }
     internal void Follow(float dt) { if (voice < 0 && !Sound.shots.Exists(s => ReferenceEquals(s.from, this))) { at = transform.position; return; } Place(dt); if (voice >= 0) Feed(voice, 1, loop); if (bus >= 0) AudioFilter.Send(gameObject, bus); }
-    public void GetOutputData(float[] s, int channel) { if (voice < 0) { Array.Clear(s); return; } fixed (float* p = s) Snd.a_voice_output(voice, p, Math.Min(4096, s.Length)); } public void GetSpectrumData(float[] s, int channel, FFTWindow w) { var t = new float[s.Length * 2]; GetOutputData(t, channel); Sound.Spectrum(s, t, w); }
+    public void GetOutputData(float[] samples, int channel) { if (voice < 0) { Array.Clear(samples); return; } fixed (float* p = samples) Snd.a_voice_output(voice, p, Math.Min(4096, samples.Length)); } public void GetSpectrumData(float[] samples, int channel, FFTWindow window) { var t = new float[samples.Length * 2]; GetOutputData(t, channel); Sound.Spectrum(samples, t, window); }
 
     private AnimationCurve cBlend;
 
@@ -273,29 +273,29 @@ public sealed unsafe partial class AudioSource : Behaviour {
         }
     }
 
-    public void SetCustomCurve(AudioSourceCurveType t, AnimationCurve c)
+    public void SetCustomCurve(AudioSourceCurveType type, AnimationCurve curve)
     {
-        switch (t)
+        switch (type)
         {
         case AudioSourceCurveType.CustomRolloff:
-            customRolloff = c;
+            customRolloff = curve;
             rolloffMode = AudioRolloffMode.Custom;
             break;
         case AudioSourceCurveType.SpatialBlend:
-            cBlend = c;
+            cBlend = curve;
             break;
         case AudioSourceCurveType.ReverbZoneMix:
-            cWet = c;
+            cWet = curve;
             break;
         default:
-            cSpread = c;
+            cSpread = curve;
             break;
         }
     }
 
-    public AnimationCurve GetCustomCurve(AudioSourceCurveType t)
+    public AnimationCurve GetCustomCurve(AudioSourceCurveType type)
     {
-        return t switch
+        return type switch
         {
             AudioSourceCurveType.CustomRolloff => customRolloff, 
             AudioSourceCurveType.SpatialBlend => cBlend ?? AnimationCurve.Constant(0f, 1f, spatialBlend), 
@@ -304,15 +304,15 @@ public sealed unsafe partial class AudioSource : Behaviour {
         };
     }
 
-    public void SetScheduledEndTime(double t)
+    public void SetScheduledEndTime(double time)
     {
-        end = t;
+        end = time;
     }
 
-    public void SetScheduledStartTime(double t)
+    public void SetScheduledStartTime(double time)
     {
         Stop();
-        PlayScheduled(t);
+        PlayScheduled(time);
     }
 
     private void Ending()
@@ -338,7 +338,7 @@ static class Rooms { internal static (float room, float hf, float decay, float r
     internal static (float decay, float damp, float delay, float level) Mix(float room, float hf_, float decay, float ratio, float early, float earlyAt, float late, float lateAt) => (decay, Mathf.Clamp01(1 - Mathf.Min(1, ratio)) * .8f, Mathf.Min(.3f, earlyAt + lateAt), room <= -9999 ? 0 : Mathf.Min(2, .5f * MathF.Pow(10, (room + 1000) / 2000) * MathF.Pow(10, Mathf.Max(early, late) / 4000))); }
 /// Echoes of a place, heard while the listener is inside.
 public sealed partial class AudioReverbZone : Behaviour { AudioReverbPreset pre = AudioReverbPreset.Generic; [Show, Min(0)] public float minDistance { get; set; } = 10; [Show, Min(0)] public float maxDistance { get; set; } = 15; [Show] public AudioReverbPreset reverbPreset { get => pre; set { pre = value; if (value != AudioReverbPreset.User) (room, roomHF, decayTime, decayHFRatio, reflections, reflectionsDelay, reverb, reverbDelay) = Rooms.Of(value); } } [Show, Range(-10000, 0), Tooltip("Loudness of the whole effect, in hundredths of a decibel")] public float room { get; set; } = -1000; [Show, Range(-10000, 0), InspectorName("Room HF"), Tooltip("Loudness of its high part")] public float roomHF { get; set; } = -100; [Show, Range(.1f, 20)] public float decayTime { get; set; } = 1.49f; [Show, Range(.1f, 2), InspectorName("Decay HF Ratio"), Tooltip("Below 1 the high part fades sooner")] public float decayHFRatio { get; set; } = 0.83f; [Show, Range(-10000, 1000), Tooltip("The first echoes")] public float reflections { get; set; } = -2602; [Show, Range(0, .3f)] public float reflectionsDelay { get; set; } = 0.007f; [Show, Range(-10000, 2000), Tooltip("The long tail")] public float reverb { get; set; } = 200; [Show, Range(0, .1f)] public float reverbDelay { get; set; } = 0.011f; (float decay, float damp, float delay, float level) M => Rooms.Mix(room, roomHF, decayTime, decayHFRatio, reflections, reflectionsDelay, reverb, reverbDelay); public float damping => M.damp; public float delay => M.delay; public float level => M.level; internal override void Enter() => Sound.zones.Add(this); internal override void Leave() => Sound.zones.Remove(this); }
-public static unsafe class Microphone { static AudioClip into; static bool loops; static int len; public static Func<bool> permission = () => true; public static string[] devices => ["Microphone"]; public static AudioClip Start(string device, bool loop, int lengthSec, int frequency) { End(device); if (!permission()) { Debug.LogWarning("The microphone is not allowed yet"); return null; } len = lengthSec * frequency; if (Snd.a_mic(frequency, len, loop ? 1 : 0) == 0) { Debug.LogWarning("The microphone could not be opened"); return null; } loops = loop; return into = AudioClip.Create("Microphone", len, 1, frequency, false); } public static bool IsRecording(string device) => into is not null && Snd.a_mic_on() != 0; public static int GetPosition(string device) => into is null ? 0 : Pull(); static int Pull() { var s = new short[len]; int at; fixed (short* p = s) at = Snd.a_mic_read(p); var f = new float[len]; for (int i = 0; i < len; i++) f[i] = s[i] / 32768f; into.SetData(f, 0); return at; } public static void End(string device) { if (into is null) return; Pull(); Snd.a_mic_stop(); into = null; } }
+public static unsafe class Microphone { static AudioClip into; static bool loops; static int len; public static Func<bool> permission = () => true; public static string[] devices => ["Microphone"]; public static AudioClip Start(string deviceName, bool loop, int lengthSec, int frequency) { End(deviceName); if (!permission()) { Debug.LogWarning("The microphone is not allowed yet"); return null; } len = lengthSec * frequency; if (Snd.a_mic(frequency, len, loop ? 1 : 0) == 0) { Debug.LogWarning("The microphone could not be opened"); return null; } loops = loop; return into = AudioClip.Create("Microphone", len, 1, frequency, false); } public static bool IsRecording(string deviceName) => into is not null && Snd.a_mic_on() != 0; public static int GetPosition(string deviceName) => into is null ? 0 : Pull(); static int Pull() { var s = new short[len]; int at; fixed (short* p = s) at = Snd.a_mic_read(p); var f = new float[len]; for (int i = 0; i < len; i++) f[i] = s[i] / 32768f; into.SetData(f, 0); return at; } public static void End(string deviceName) { if (into is null) return; Pull(); Snd.a_mic_stop(); into = null; } }
 }
 namespace Star3D.Audio {
 public enum AudioMixerUpdateMode { Normal, UnscaledTime }
@@ -351,19 +351,19 @@ public static class MixerEffects { public record struct Param(string name, float
 /// A strip of a mixer that sources play into.
 public sealed class AudioMixerGroup : Asset { public AudioMixer audioMixer { get; internal set; } internal int id; internal int Bus() => audioMixer.BusOf(id); /// How loud it is right now: the highest point and the average.
     public (float peak, float rms) Level { get { if (!audioMixer.Has(id)) return default; Snd.a_bus_level(audioMixer.BusOf(id), out var a, out var b); return (a, b); } } }
-public sealed class AudioMixerSnapshot : Asset { public AudioMixer audioMixer { get; internal set; } internal MixerShot shot; public void TransitionTo(float seconds) => audioMixer.TransitionToSnapshots([this], [1], seconds); }
+public sealed class AudioMixerSnapshot : Asset { public AudioMixer audioMixer { get; internal set; } internal MixerShot shot; public void TransitionTo(float timeToReach) => audioMixer.TransitionToSnapshots([this], [1], timeToReach); }
 public sealed unsafe class AudioMixer : Asset {
     public List<MixerStrip> strips = new() { new() { id = 0, name = "Master" } }; public List<MixerShot> snapshots = new() { new() { name = "Snapshot" } }; public List<MixerExposed> exposed = new(); public int startSnapshot; public AudioMixerGroup outputAudioMixerGroup; public AudioMixerUpdateMode updateMode;
     internal static readonly HashSet<AudioMixer> live = new(); readonly Dictionary<int, int> bus = new(); readonly Dictionary<int, AudioMixerGroup> made = new(); readonly Dictionary<string, float> forced = new(); Dictionary<(int, int, int), float> now, from, to; float t, span;
     public MixerStrip Strip(int id) => strips.FirstOrDefault(s => s.id == id); public int NextId() => strips.Count == 0 ? 0 : strips.Max(s => s.id) + 1; internal bool Has(int id) => bus.ContainsKey(id); public AudioMixerGroup Group(int id) { if (made.TryGetValue(id, out var g)) { g.name = Strip(id)?.name ?? g.name; return g; } var s = Strip(id); return s == null ? null : made[id] = new AudioMixerGroup { audioMixer = this, id = id, name = s.name, guid = guid + "#" + id }; } internal Asset Part(string p) => int.TryParse(p, out var i) ? Group(i) : p.StartsWith("Snapshot/") && FindSnapshot(p[9..]) is { } sh ? shots.TryGetValue(p, out var had) ? had : shots[p] = Named(sh, guid + "#" + p) : null; readonly Dictionary<string, AudioMixerSnapshot> shots = new(); static AudioMixerSnapshot Named(AudioMixerSnapshot s, string g) { s.guid = g; return s; }
-    public string PathOf(int id) { var l = new List<string>(); for (var s = Strip(id); s != null && l.Count < 64; s = Strip(s.parent)) l.Insert(0, s.name); return string.Join("/", l); } public AudioMixerGroup[] FindMatchingGroups(string sub) => strips.Where(s => PathOf(s.id).Contains(sub ?? "", StringComparison.OrdinalIgnoreCase)).Select(s => Group(s.id)).ToArray(); public AudioMixerSnapshot FindSnapshot(string n) { var s = snapshots.FirstOrDefault(x => x.name == n); return s == null ? null : new AudioMixerSnapshot { audioMixer = this, shot = s, name = n }; }
+    public string PathOf(int id) { var l = new List<string>(); for (var s = Strip(id); s != null && l.Count < 64; s = Strip(s.parent)) l.Insert(0, s.name); return string.Join("/", l); } public AudioMixerGroup[] FindMatchingGroups(string subPath) => strips.Where(s => PathOf(s.id).Contains(subPath ?? "", StringComparison.OrdinalIgnoreCase)).Select(s => Group(s.id)).ToArray(); public AudioMixerSnapshot FindSnapshot(string n) { var s = snapshots.FirstOrDefault(x => x.name == n); return s == null ? null : new AudioMixerSnapshot { audioMixer = this, shot = s, name = n }; }
     internal int BusOf(int id) { if (bus.TryGetValue(id, out int b)) return b; var s = Strip(id); if (s == null) return bus.Count == 0 && strips.Count == 0 ? 0 : id == strips[0].id ? 0 : BusOf(strips[0].id); live.Add(this); bus[id] = b = Snd.a_bus(Up(s)); foreach (var o in strips) if (!bus.ContainsKey(o.id)) BusOf(o.id); Push(s, b); return b; } int Up(MixerStrip s) => Strip(s.parent) != null && s.parent != s.id ? BusOf(s.parent) : outputAudioMixerGroup != null && !ReferenceEquals(outputAudioMixerGroup.audioMixer, this) ? outputAudioMixerGroup.Bus() : 0; internal void Free() { foreach (var b in bus.Values) Snd.a_bus_free(b); bus.Clear(); live.Remove(this); forced.Clear(); now = from = to = null; }
     /// The saved value of a setting; effect -1 is the volume.
     public float Saved(int g, int e, int p) { var s = Strip(g); return s == null ? 0 : e < 0 ? s.volume : e < s.effects.Count && p < s.effects[e].p.Count ? s.effects[e].p[p] : 0; } Dictionary<(int, int, int), float> Of(MixerShot k) { var d = new Dictionary<(int, int, int), float>(); foreach (var v in k.values) d[(v.group, v.effect, v.param)] = v.value; return d; }
     float Value(int g, int e, int p) { foreach (var x in exposed) if (x.group == g && x.effect == e && x.param == p && forced.TryGetValue(x.name, out var f)) return f; now ??= startSnapshot >= 0 && startSnapshot < snapshots.Count ? Of(snapshots[startSnapshot]) : new(); return now.TryGetValue((g, e, p), out var v) ? v : Saved(g, e, p); }
     void Push(MixerStrip s, int b) { float db = Value(s.id, -1, 0); Snd.a_bus_set(b, Up(s), db <= -79.9f ? 0 : MathF.Pow(10, db / 20), s.mute ? 1 : 0, s.solo ? 1 : 0); float* q = stackalloc float[12]; for (int i = 0; i < s.effects.Count; i++) { var e = s.effects[i]; if (!MixerEffects.All.TryGetValue(e.type, out var m)) continue; for (int k = 0; k < 12; k++) q[k] = k < m.p.Length ? Mathf.Clamp(Value(s.id, i, k), m.p[k].min, m.p[k].max) : 0; if (m.kind is 10 or 13) q[0] = Has((int)q[0]) ? bus[(int)q[0]] : -1; Snd.a_bus_fx(b, i, m.kind, e.on && !s.bypass ? 1 : 0, q); } Snd.a_bus_fxs(b, s.effects.Count); }
     internal static void TickAll(float dt) { foreach (var m in live) m.Tick(m.updateMode == AudioMixerUpdateMode.UnscaledTime ? Time.unscaledDeltaTime : dt); } void Tick(float dt) { if (to != null) { t += dt; float k = span <= 0 ? 1 : Mathf.Clamp01(t / span); var d = new Dictionary<(int, int, int), float>(); foreach (var q in from.Keys.Union(to.Keys)) { float a = from.TryGetValue(q, out var x) ? x : Saved(q.Item1, q.Item2, q.Item3), b = to.TryGetValue(q, out var y) ? y : Saved(q.Item1, q.Item2, q.Item3); d[q] = a + (b - a) * k; } now = d; if (k >= 1) { now = to; to = from = null; } } foreach (var o in strips) if (!bus.ContainsKey(o.id)) BusOf(o.id); foreach (var id in bus.Keys.ToArray()) if (Strip(id) == null) { Snd.a_bus_free(bus[id]); bus.Remove(id); } foreach (var (id, b) in bus) if (Strip(id) is { } s) Push(s, b); }
-    public bool SetFloat(string n, float v) { if (!exposed.Any(e => e.name == n)) { Debug.LogWarning($"The mixer '{name}' has no exposed setting named '{n}'"); return false; } forced[n] = v; return true; } public bool ClearFloat(string n) => forced.Remove(n); public bool GetFloat(string n, out float v) { var e = exposed.FirstOrDefault(x => x.name == n); v = e == null ? 0 : Value(e.group, e.effect, e.param); return e != null; }
-    public void TransitionToSnapshots(AudioMixerSnapshot[] s, float[] w, float seconds) { now ??= new(); from = new(now); var d = new Dictionary<(int, int, int), float>(); float sum = Mathf.Max(1e-6f, w.Sum()); var each = s.Select(x => Of(x.shot)).ToArray(); foreach (var k in each.SelectMany(x => x.Keys).Distinct()) { float v = 0; for (int i = 0; i < each.Length; i++) v += (each[i].TryGetValue(k, out var y) ? y : Saved(k.Item1, k.Item2, k.Item3)) * w[i] / sum; d[k] = v; } to = d; t = 0; span = seconds; if (seconds <= 0) Tick(0); }
+    public bool SetFloat(string n, float value) { if (!exposed.Any(e => e.name == n)) { Debug.LogWarning($"The mixer '{name}' has no exposed setting named '{n}'"); return false; } forced[n] = value; return true; } public bool ClearFloat(string name) => forced.Remove(name); public bool GetFloat(string n, out float value) { var e = exposed.FirstOrDefault(x => x.name == n); value = e == null ? 0 : Value(e.group, e.effect, e.param); return e != null; }
+    public void TransitionToSnapshots(AudioMixerSnapshot[] snapshots, float[] weights, float timeToReach) { now ??= new(); from = new(now); var d = new Dictionary<(int, int, int), float>(); float sum = Mathf.Max(1e-6f, weights.Sum()); var each = snapshots.Select(x => Of(x.shot)).ToArray(); foreach (var k in each.SelectMany(x => x.Keys).Distinct()) { float v = 0; for (int i = 0; i < each.Length; i++) v += (each[i].TryGetValue(k, out var y) ? y : Saved(k.Item1, k.Item2, k.Item3)) * weights[i] / sum; d[k] = v; } to = d; t = 0; span = timeToReach; if (timeToReach <= 0) Tick(0); }
 }
 }
