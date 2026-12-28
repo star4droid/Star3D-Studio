@@ -73,15 +73,16 @@ public static partial class RenderPipeline {
         return a; }
         S3H local(int i, vec3 n, vec3 d) { if (!S3LAMPSHADOW) return 1.0; vec4 f = LT(i, 3); if (f.x < 0.0) return 1.0; int t = int(f.x); if (f.w > 0.0) { vec3 a = abs(d); t += a.x >= a.y && a.x >= a.z ? (d.x < 0.0 ? 0 : 1) : a.y >= a.z ? (d.y < 0.0 ? 2 : 3) : (d.z < 0.0 ? 4 : 5); } vec4 p = mat4(LT(t * 4, 4), LT(t * 4 + 1, 4), LT(t * 4 + 2, 4), LT(t * 4 + 3, 4)) * vec4(vPos + n * length(d) * abs(f.w), 1.0); vec3 s = p.xyz / p.w * 0.5 + 0.5; if (p.w <= 0.0 || s.z > 1.0) return 1.0; vec2 o = vec2(t & 3, t >> 2) * 0.25, lo = o + uLPx * 1.5, hi = o + 0.25 - uLPx * 1.5, u = o + s.xy * 0.25; S3H r; if (f.z < 0.5) r = texture(uLShadow, vec3(clamp(u, lo, hi), s.z)); else r = 0.25 * (texture(uLShadow, vec3(clamp(u + vec2(-0.7, -0.4) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(0.4, -0.7) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(0.7, 0.4) * uLPx, lo, hi), s.z)) + texture(uLShadow, vec3(clamp(u + vec2(-0.4, 0.7) * uLPx, lo, hi), s.z))); return mix(1.0, r, f.y); }
         /* The soft edge is the mean of 3 x 3 smoothed readings. Four readings at the right places between the dots, with the right shares, give the same number. */
-        S3H shadow(vec3 n) { if (S3CASC < 1) return 1.0; float d = dot(vPos - uEye, uFwd), px = uSInfo.y; if (d > uSplit.w) return 1.0; vec3 s; vec4 k;
-        #ifdef S3NEAR
-            if (S3NEAR == 1 || d < uSplit.x) { s = vSun0; k = uSRect[0]; } else { s = vSun1; k = uSRect[1]; } if (s.z > 1.0) return 1.0; vec2 uv = s.xy;
-        #else
-            int c = S3CASC == 1 || d < uSplit.x ? 0 : S3CASC == 2 || d < uSplit.y ? 1 : d < uSplit.z ? 2 : 3; if (c >= S3CASC) return 1.0; k = uSRect[c]; s = (uSM[c] * vec4(vPos + n * k.w, 1.0)).xyz * 0.5 + 0.5; if (s.z > 1.0) return 1.0; vec2 uv = k.xy + s.xy * k.z;
-        #endif
-            uv = clamp(uv, k.xy + px * 2.5, k.xy + k.z - px * 2.5); S3H r;
+        S3H s3Soft(vec3 s, vec4 k, float d) { float px = uSInfo.y; vec2 uv = clamp(s.xy, k.xy + px * 2.5, k.xy + k.z - px * 2.5); S3H r;
             if (!S3SOFT) r = texture(uShadow, vec3(uv, s.z)); else { vec2 g = uv / px - 0.5, i = floor(g); S3H2 f = g - i, w0 = 2.0 - f, w1 = 1.0 + f; vec2 u0 = (i - 0.5 + 1.0 / w0) * px, u1 = (i + 1.5 + f / w1) * px; r = (w0.x * w0.y * texture(uShadow, vec3(u0, s.z)) + w1.x * w0.y * texture(uShadow, vec3(u1.x, u0.y, s.z)) + w0.x * w1.y * texture(uShadow, vec3(u0.x, u1.y, s.z)) + w1.x * w1.y * texture(uShadow, vec3(u1, s.z))) * (1.0 / 9.0); }
             S3H fade = clamp((uSplit.w - d) / (uSplit.w * 0.1), 0.0, 1.0); return mix(1.0, r, uSInfo.z * fade); }
+        /* the shadow at any place */
+        S3H shadowAt(vec3 at, vec3 n) { if (S3CASC < 1) return 1.0; float d = dot(at - uEye, uFwd); if (d > uSplit.w) return 1.0; int c = S3CASC == 1 || d < uSplit.x ? 0 : S3CASC == 2 || d < uSplit.y ? 1 : d < uSplit.z ? 2 : 3; if (c >= S3CASC) return 1.0; vec4 k = uSRect[c]; vec3 s = (uSM[c] * vec4(at + n * k.w, 1.0)).xyz * 0.5 + 0.5; if (s.z > 1.0) return 1.0; s.xy = k.xy + s.xy * k.z; return s3Soft(s, k, d); }
+        #ifdef S3NEAR
+        S3H shadow(vec3 n) { float d = dot(vPos - uEye, uFwd); if (d > uSplit.w) return 1.0; vec3 s; vec4 k; if (S3NEAR == 1 || d < uSplit.x) { s = vSun0; k = uSRect[0]; } else { s = vSun1; k = uSRect[1]; } return s.z > 1.0 ? 1.0 : s3Soft(s, k, d); }
+        #else
+        S3H shadow(vec3 n) { return shadowAt(vPos, n); }
+        #endif
         /* The highlight of Unity's own Lit. The half way direction h is never made: h = (v + l) / |v + l|, so n.h, l.h and |v + l| all follow from n.l, n.v and l.v. */
         S3H3 brdf(vec3 n, vec3 v, vec3 l, S3H3 alb, S3H3 f0, float a2, float k, float nv) { float nl = dot(n, l); if (nl <= 0.0) return vec3(0.0); float hh = max(2.0 + 2.0 * dot(l, v), 1e-4), i = nl + nv;
         if (S3ANISO) { vec3 h = (v + l) * inversesqrt(hh); float a = sqrt(a2), nh = dot(n, h), at = max(a * (1.0 + uCoat.z), 1e-3), ab = max(a * (1.0 - uCoat.z), 1e-3), th = dot(gT, h) / at, bh = dot(gB, h) / ab, q = th * th + bh * bh + nh * nh, V = (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k); return (alb + min(0.25 / (V * at * ab * q * q), 200.0) * f0) * nl; }

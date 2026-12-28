@@ -69,6 +69,7 @@ __glsl float4 _LightColor0 = "s3LC" "light";
 __glsl float4 _MainLightPosition = "s3LP" "light";
 __glsl float4 _MainLightColor = "s3LC" "light";
 __glsl float s3Atten = "s3At" "atten";
+__glsl float s3ShadowAt(float3 at) = "s3ShadeAt" "shadeat";
 __glsl float4 unity_FogColor = "vec4(uFog.rgb, 1.0)" "env";
 __glsl fixed4 unity_AmbientSky = "vec4(s3Amb(vec3(0.0, 1.0, 0.0)), 1.0)" "amb";
 __glsl fixed4 unity_AmbientEquator = "vec4(s3Amb(vec3(1.0, 0.0, 0.0)), 1.0)" "amb";
@@ -146,6 +147,16 @@ SamplerState s3State;
 #define SAMPLE_TEXTURE2D_X(t, s, uv) t.Sample(s, uv)
 #define SAMPLE_TEXTURE2D_X_LOD(t, s, uv, l) t.SampleLevel(s, uv, l)
 #define SAMPLE_TEXTURE2D_ARRAY(t, s, uv, i) t.Sample(s, float3(uv, i))
+#define SAMPLE_TEXTURE2D_ARRAY_LOD(t, s, uv, i, l) t.SampleLevel(s, float3(uv, i), l)
+#define SAMPLE_TEXTURE2D_ARRAY_BIAS(t, s, uv, i, b) t.SampleBias(s, float3(uv, i), b)
+#define SAMPLE_TEXTURE2D_ARRAY_GRAD(t, s, uv, i, x, y) t.SampleGrad(s, float3(uv, i), x, y)
+#define SAMPLE_TEXTURECUBE_BIAS(t, s, d, b) t.SampleBias(s, d, b)
+#define SAMPLE_TEXTURE3D_LOD(t, s, d, l) t.SampleLevel(s, d, l)
+#define LOAD_TEXTURE2D_LOD(t, uv, l) t.Load(int3(uv, l))
+#define LOAD_TEXTURE2D_ARRAY(t, uv, i) t.Load(int4(uv, i, 0))
+#define FRONT_FACE_TYPE bool
+#define FRONT_FACE_SEMANTIC SV_IsFrontFace
+#define IS_FRONT_VFACE(v, a, b) ((v) ? (a) : (b))
 #define SAMPLE_TEXTURECUBE(t, s, d) t.Sample(s, d)
 #define SAMPLE_TEXTURECUBE_LOD(t, s, d, l) t.SampleLevel(s, d, l)
 #define SAMPLE_TEXTURE3D(t, s, d) t.Sample(s, d)
@@ -342,7 +353,7 @@ struct SurfaceData { half3 albedo; half3 specular; half metallic; half smoothnes
 float4x4 GetObjectToWorldMatrix() { return unity_ObjectToWorld; } float4x4 GetWorldToObjectMatrix() { return unity_WorldToObject; } float4x4 GetWorldToHClipMatrix() { return unity_MatrixVP; } float4x4 GetWorldToViewMatrix() { return unity_MatrixV; }
 float3 TransformObjectToWorld(float3 p) { return mul(unity_ObjectToWorld, float4(p, 1.0)).xyz; } float3 TransformWorldToObject(float3 p) { return mul(unity_WorldToObject, float4(p, 1.0)).xyz; }
 float3 TransformWorldToView(float3 p) { return mul(unity_MatrixV, float4(p, 1.0)).xyz; } float4 TransformObjectToHClip(float3 p) { return UnityObjectToClipPos(p); } float4 TransformWorldToHClip(float3 p) { return UnityWorldToClipPos(p); } float4 TransformWViewToHClip(float3 p) { return UnityViewToClipPos(p); }
-float3 TransformObjectToWorldDir(float3 d) { return UnityObjectToWorldDir(d); } float3 TransformObjectToWorldDir(float3 d, bool n) { float3 r = mul((float3x3)unity_ObjectToWorld, d); return n ? normalize(r) : r; } float3 TransformWorldToObjectDir(float3 d) { return UnityWorldToObjectDir(d); } float3 TransformWorldToViewDir(float3 d) { return mul((float3x3)unity_MatrixV, d); }
+float3 TransformObjectToWorldDir(float3 d) { return UnityObjectToWorldDir(d); } float3 TransformObjectToWorldDir(float3 d, bool n) { float3 r = mul((float3x3)unity_ObjectToWorld, d); return n ? normalize(r) : r; } float3 TransformWorldToObjectDir(float3 d) { return UnityWorldToObjectDir(d); } float3 TransformWorldToObjectDir(float3 d, bool n) { float3 r = mul((float3x3)unity_WorldToObject, d); return n ? normalize(r) : r; } half3 UIGammaToLinear(half3 v) { half3 lo = 0.0849710 * v - 0.000163029, hi = v * (v * (v * 0.265885 + 0.736584) - 0.00980184) + 0.00319697; return lerp(hi, lo, step(v, 0.0725490)); } float3 TransformWorldToViewDir(float3 d) { return mul((float3x3)unity_MatrixV, d); }
 float3 TransformObjectToWorldNormal(float3 n) { return UnityObjectToWorldNormal(n); } float3 TransformObjectToWorldNormal(float3 n, bool k) { return UnityObjectToWorldNormal(n); }
 float3 TransformTangentToWorld(float3 d, float3x3 m) { return mul(d, m); } float3 TransformWorldToTangent(float3 d, float3x3 m) { return mul(m, d); } float3x3 CreateTangentToWorld(float3 n, float3 t, float s) { return float3x3(t, cross(n, t) * s, n); } float GetOddNegativeScale() { return 1; }
 VertexPositionInputs GetVertexPositionInputs(float3 p) { VertexPositionInputs o; o.positionWS = TransformObjectToWorld(p); o.positionVS = TransformWorldToView(o.positionWS); o.positionCS = TransformWorldToHClip(o.positionWS); o.positionNDC = ComputeScreenPos(o.positionCS); return o; }
@@ -352,9 +363,9 @@ float3 GetCameraPositionWS() { return _WorldSpaceCameraPos; } float3 GetWorldSpa
 float2 GetNormalizedScreenSpaceUV(float4 p) { return p.xy / _ScreenParams.xy; } float2 GetNormalizedScreenSpaceUV(float2 p) { return p / _ScreenParams.xy; }
 float4 TransformWorldToShadowCoord(float3 p) { return float4(p, 1); } float4 GetShadowCoord(VertexPositionInputs v) { return float4(v.positionWS, 1); }
 Light GetMainLight() { Light l; l.direction = _MainLightPosition.xyz; l.color = _MainLightColor.rgb; l.distanceAttenuation = 1; l.shadowAttenuation = 1; l.layerMask = 1; return l; }
-Light GetMainLight(float4 c) { Light l = GetMainLight(); l.shadowAttenuation = s3Atten; return l; } Light GetMainLight(float4 c, float3 p, half4 m) { return GetMainLight(c); }
+Light GetMainLight(float4 c) { Light l = GetMainLight(); l.shadowAttenuation = s3ShadowAt(c.xyz); return l; } Light GetMainLight(float4 c, float3 p, half4 m) { return GetMainLight(c); }
 int GetAdditionalLightsCount() { return s3LightCount(); } Light GetAdditionalLight(uint i, float3 p) { Light l; float3 d; float3 c; float a; s3Light((int)i, p, d, c, a); l.direction = d; l.color = c; l.distanceAttenuation = a; l.shadowAttenuation = 1; l.layerMask = 1; return l; } Light GetAdditionalLight(uint i, float3 p, half4 m) { return GetAdditionalLight(i, p); }
-half MainLightRealtimeShadow(float4 c) { return s3Atten; } half AdditionalLightRealtimeShadow(int i, float3 p) { return 1; }
+half MainLightRealtimeShadow(float4 c) { return s3ShadowAt(c.xyz); } /* the shadow above already grows weaker with the distance */ half GetMainLightShadowFade(float3 p) { return 0; } half GetAdditionalLightShadowFade(float3 p) { return 0; } half MainLightShadow(float4 c, float3 p, half4 m, half4 o) { return s3ShadowAt(c.xyz); } half AdditionalLightRealtimeShadow(int i, float3 p) { return 1; }
 #define LIGHT_LOOP_BEGIN(n) for (uint lightIndex = 0u; lightIndex < (uint)(n); lightIndex++) {
 #define LIGHT_LOOP_END }
 half3 SampleSH(half3 n) { return s3Ambient(n); } half3 SampleSHVertex(half3 n) { return s3Ambient(n); } half3 SampleSHPixel(half3 s, half3 n) { return s3Ambient(n); } half3 GlossyEnvironmentReflection(half3 r, half rough, half occ) { return s3Mirror(r, rough * 5) * occ; }
