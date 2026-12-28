@@ -239,6 +239,8 @@ public static partial class RenderPipeline {
     /// Where the bones of this body are kept. The parts of one figure (head, arms, clothes) mostly hang on the same bones, so these are worked out once.
     static int Skeleton(SkinnedMeshRenderer r) { int at = boneData.Count / 3; if (r.bones.Length > 0 && r.bones[0] is { } first) { var k = (first, r.BoneCount); if (!boneSets.TryGetValue(k, out var l)) boneSets[k] = l = new(); foreach (var (o, i) in l) if (r.SameBones(o)) return i; l.Add((r, at)); } r.Matrices(boneData); return at; }
      static int boneTex, boneEpoch; static int BoneTex() { if (boneEpoch == GL.epoch) return boneTex; boneEpoch = GL.epoch; boneTex = GL.NewTexture(); GL.BindTexture(5, boneTex); GL.TexImage(0, 0x8814, 1, 1, GL.RGBA, GL.FLOAT, default); foreach (var (k, x) in new[] { (0x2801, 0x2600), (0x2800, 0x2600), (0x2802, 0x812F), (0x2803, 0x812F) }) GL.TexParam(k, x); return boneTex; } static void Bones() { int rows = (boneData.Count + 1022) / 1023; while (boneData.Count < rows * 1023) boneData.Add(default); GL.BindTexture(5, BoneTex()); GL.TexImage(0, 0x8814, 1023, rows, GL.RGBA, GL.FLOAT, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(boneData))); }
+    /// In the first picture of a scene everything is drawn, also what stands behind the camera, so that shaders, pictures and shapes are ready before the game moves on and not when something comes into view.
+    static int look; internal static void Look(int l) { if (l == look) return; look = l; warmed = null; } static bool warming; static Scene warmed; static void Warm(in View v) { warming = false; if (!Runtime.isPlaying || v.cam is null || v.capture || v.only != null || v.cam.targetTexture != null || ReferenceEquals(warmed, SceneManager.current)) return; warmed = SceneManager.current; warming = true; }
     static readonly Plane[] fr = new Plane[6]; static void Frustum(in Matrix4x4 m) { Vector4 a = m.GetRow(3); for (int i = 0; i < 6; i++) { var r = m.GetRow(i / 2); var p = (i & 1) == 0 ? a + r : a - r; Vector3 n = p; float l = n.magnitude; fr[i] = new() { normal = n / l, distance = p.w / l }; } } static bool Inside(in Bounds b, int planes = 6) { for (int i = 0; i < planes; i++) { var n = fr[i].normal; if (Vector3.Dot(n, b.center) + fr[i].distance + MathF.Abs(n.x) * b.extents.x + MathF.Abs(n.y) * b.extents.y + MathF.Abs(n.z) * b.extents.z < 0) return false; } return true; }
     /// One thing of the drawing list where it lies: it is a large record, and copying it for every question costs more than the question.
     static ref Item It(int i) => ref CollectionsMarshal.AsSpan(items)[i];
@@ -1769,7 +1771,7 @@ public static partial class RenderPipeline {
         Matrix4x4 vp = v.proj * v.view;
         items.Clear();
         casters.Clear();
-        boneData.Clear(); boneSets.Clear();
+        Warm(in v); boneData.Clear(); boneSets.Clear();
         Frustum((v.cam?.ownCull).GetValueOrDefault(vp));
         Baked();
         if (!v.capture && v.only == null && VisualEffect.effects.Count > 0)
@@ -1820,7 +1822,7 @@ public static partial class RenderPipeline {
                 }
                 Bounds b2 = flowRenderer.bounds;
                 flowRenderer.asked = Time.frameCount;
-                if (flowRenderer.isVisible = Inside(in b2))
+                if ((flowRenderer.isVisible = Inside(in b2)) | warming)
                 {
                     flowRenderer.drawnAt = Time.frameCount;
                     for (int i = 0; i < flowRenderer.Parts; i++)
@@ -1930,7 +1932,7 @@ public static partial class RenderPipeline {
                 item2.isVisible = false;
                 continue;
             }
-            bool flag6 = (item2.isVisible = Inside(in b6));
+            bool flag6 = (item2.isVisible = Inside(in b6)) | warming;
             int num2 = ((num < 0 && m.determinant < 0f) ? 1 : 0);
             float dist = Depth(in v, b6.center);
             var (probe, probe2, pw) = ((v.capture && !bouncing) || !flag6 || ReflectionProbe.all.Count == 0 || item2.reflectionProbeUsage == ReflectionProbeUsage.Off) ? default : ProbeFor(((object)item2.probeAnchor == null) ? b6 : new Bounds(item2.Anchor(b6.center), Vector3.zero), item2.reflectionProbeUsage);

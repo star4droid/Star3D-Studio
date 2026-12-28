@@ -80,6 +80,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         if (EditorState.Playing && !EditorState.Paused)
         {
             Profiler.Begin("Game");
+            double gameFrom = clock.Elapsed.TotalSeconds;
             bool flag = Dbg.Ready;
             float gdt = num;
             if (!flag && !Dbg.Busy)
@@ -95,7 +96,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
             {
                 VideoPlayer.TickAll();
             }
-            Profiler.End();
+            Profiler.End(); gameMs = (clock.Elapsed.TotalSeconds - gameFrom) * 1000;
         }
         var quality = ViewQuality.Of(EditorState.Playing); limits = quality.Limits(); if (settling && !EditorState.Playing) limits = quality.Still(limits, Cost, gpuCost); limits?.Hold(); Says = quality.Says(RenderPipeline.Shrinks(Game && (EditorState.Playing || Preview?.parts == null)) ? limits : null);
         int s = RenderPipeline.Shrinks(Game && (EditorState.Playing || Preview?.parts == null)) ? 1 : Math.Min(QualitySettings.antiAliasing, GL.maxSamples);
@@ -271,6 +272,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         settle.Stop();
         settle.Start();
     }
+    if (EditorState.Playing && !EditorState.Paused) { double gap = (totalSeconds - lastEnd2) * 1000; double took = (clock.Elapsed.TotalSeconds - totalSeconds) * 1000; if (lastEnd2 > 0 && Math.Max(gap, took) > 90 && hitches.Count < 40) hitches.Add($"at {Star3D.Time.time:0.0} s: {Math.Max(gap, took):0} ms, here {took:0}, game {gameMs:0}, shaders {ShaderProgram.madeCount - madeWas} in {ShaderProgram.madeMs - madeMsWas:0}, memory rounds {GC.CollectionCount(0) - gcWas}"); lastEnd2 = clock.Elapsed.TotalSeconds; } else { lastEnd2 = 0; if (!EditorState.Playing) hitches.Clear(); } (madeWas, madeMsWas, gcWas) = (ShaderProgram.madeCount, ShaderProgram.madeMs, GC.CollectionCount(0));
     bool still = settling; settling = false; Drawn++;
     float cost = (float)(clock.Elapsed.TotalSeconds - totalSeconds) * 1000f;
     Cost = Cost <= 0f || cost > Cost * 4f || cost < Cost / 4f ? cost : Mathf.Lerp(Cost, cost, 0.15f);
@@ -303,6 +305,8 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     RequestNextFrameRendering();
 }
     /// What the slower of the processor and the graphics chip needed for a picture.
+    double lastEnd2, gameMs, madeMsWas; int madeWas, gcWas; /// Moments when a running game stood still, and what went on then.
+    internal readonly List<string> hitches = new();
     public float Work { get; private set; } readonly Ahead next = new(); readonly Beat beat = new(); bool shown, ahead_; float waited, putOn; /// How long the graphics chip worked on the last picture.
     public float ChipMs => gpuNow;
     DispatcherTimer pace; bool paced; RenderLimits limits; float gpuNow, gpuCost; /// How much of the resolution is drawn, for the line of numbers.
