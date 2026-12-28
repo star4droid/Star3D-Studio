@@ -2813,7 +2813,7 @@ public static partial class RenderPipeline {
 
     private static void SpriteState(in Matrix4x4 vp, in View v, SceneRender rs)
     {
-        Env(flat, rs);
+        spriteVp = vp; Env(flat, rs);
         GL.Set(flat["uVP"], in vp);
         GL.Set(flat["uEye"], v.eye);
         bool plain = ReferenceEquals(flat, sprite); GL.Set(flat["uTex"], plain ? 0 : PicUnit); GL.Set(flat["uFwd"], v.forward);
