@@ -2765,6 +2765,7 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
 
     public void Render()
     {
+        if (forPreview) return;
         if (GL.epoch == 0)
         {
             return;

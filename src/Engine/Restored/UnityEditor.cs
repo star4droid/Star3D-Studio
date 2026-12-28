@@ -4506,6 +4506,9 @@ public static partial class EditorHost
 
     public static Func<string, string> words;
 
+    /// Runs something where drawing is allowed.
+    public static Action<Action> drawing;
+
     public static Action redo;
 
     public static Action refresh;
