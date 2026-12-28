@@ -464,6 +464,8 @@ public struct AsyncGPUReadbackRequest
 
     public int height { get; internal set; }
 
+    public readonly int layerCount => 1; public readonly int layerDataSize => d?.Length ?? 0; public readonly int depth => 1; public bool forcePlayerLoopUpdate { get; set; }
+
     public readonly NativeArray<T> GetData<T>(int layer = 0) where T : struct
     {
         return new NativeArray<T>(MemoryMarshal.Cast<byte, T>((Span<byte>)d).ToArray(), Allocator.Temp);

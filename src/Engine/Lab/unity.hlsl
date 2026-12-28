@@ -40,6 +40,8 @@
 #define kDielectricSpec half4(0.04, 0.04, 0.04, 0.96)
 __glsl float4x4 unity_ObjectToWorld = "s3O2W" "o2w";
 __glsl float4x4 unity_WorldToObject = "s3W2O" "w2o";
+__glsl int unity_InstanceID = "s3Id" "iid";
+__glsl bool s3Proc = "s3Pr" "proc";
 __glsl float4x4 unity_MatrixVP = "s3VP" "vp";
 __glsl float4x4 unity_MatrixV = "s3V" "v";
 __glsl float4x4 unity_MatrixInvV = "s3IV" "iv";

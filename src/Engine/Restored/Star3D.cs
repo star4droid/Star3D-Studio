@@ -8242,7 +8242,7 @@ public sealed partial class MaterialPropertyBlock
 
     internal int stamp;
 
-    public bool isEmpty => v.Count == 0;
+    public bool isEmpty => v.Count == 0 && (stores == null || stores.Count == 0);
 
     /// A colour in one number that goes with each copy, so that copies of different colours are drawn together.
     internal static float Pack(Vector4 c)

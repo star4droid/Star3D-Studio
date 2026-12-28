@@ -14,8 +14,9 @@ public sealed partial class Mesh : Asset {
     internal Bounds[] BoneBounds { get { if (boneBox != null) return boneBox; var lo = new Vector3[bindposes.Length]; var hi = new Vector3[bindposes.Length]; for (int i = 0; i < lo.Length; i++) { lo[i] = Vector3.one * float.MaxValue; hi[i] = Vector3.one * float.MinValue; } void Add(int b, float w, Vector3 p) { if (w < .02f || b >= lo.Length) return; p = bindposes[b].MultiplyPoint3x4(p); lo[b] = Vector3.Min(lo[b], p); hi[b] = Vector3.Max(hi[b], p); } for (int i = 0; i < bw.Length; i++) { Add(bw[i].boneIndex0, bw[i].weight0, v[i]); Add(bw[i].boneIndex1, bw[i].weight1, v[i]); Add(bw[i].boneIndex2, bw[i].weight2, v[i]); Add(bw[i].boneIndex3, bw[i].weight3, v[i]); } boneBox = new Bounds[lo.Length]; for (int i = 0; i < lo.Length; i++) { if (lo[i].x > hi[i].x) { boneBox[i].extents = Vector3.one * -1; continue; } boneBox[i].SetMinMax(lo[i], hi[i]); } return boneBox; } }
     /// Writes this mesh with its shapes applied into another one made from it.
     internal void Morph(Mesh into, IReadOnlyList<float> w) { var p = into.v; var q = into.n; Array.Copy(v, p, v.Length); Array.Copy(n, q, Math.Min(n.Length, q.Length)); for (int s = 0; s < shapes.Count && s < w.Count; s++) { float k = w[s] * .01f; if (k == 0) continue; var dv = shapes[s].dv; var dn = shapes[s].dn; for (int i = 0; i < p.Length; i++) p[i] += dv[i] * k; if (dn != null && dn.Length == q.Length) for (int i = 0; i < q.Length; i++) q[i] += dn[i] * k; } into.stamp++; } internal Mesh ForMorph() { if (n.Length != v.Length) RecalculateNormals(); if (tan.Length != v.Length) RecalculateTangents(); var m = new Mesh { name = name, v = (Vector3[])v.Clone(), n = (Vector3[])n.Clone(), uvs = uvs, uv2s = uv2s, tan = tan, col = col, bw = bw, bindposes = bindposes, bounds = bounds }; m.subs.Clear(); m.subs.AddRange(subs); return m; }
-    internal bool Bind()
+    internal Proc how; internal bool Bind()
 {
+    if (how != null) return how.Bind();
     if (v.Length == 0)
     {
         return false;
@@ -136,11 +137,12 @@ public sealed partial class Mesh : Asset {
     internal void DrawWires(int sub) { if (wEpoch != GL.epoch || wSent != stamp) { if (wEpoch != GL.epoch) wbo = GL.NewBuffer(); wEpoch = GL.epoch; wSent = stamp; wFirst = new int[subs.Count]; wCount = new int[subs.Count]; var l = new List<int>(); for (int s = 0; s < subs.Count; s++) { wFirst[s] = l.Count * 4; var had = new HashSet<long>(); var t = subs[s]; for (int i = 0; i + 2 < t.Length; i += 3) for (int e = 0; e < 3; e++) { int a = t[i + e], b = t[i + (e + 1) % 3]; if (had.Add((long)Math.Min(a, b) << 32 | (uint)Math.Max(a, b))) { l.Add(a); l.Add(b); } } wCount[s] = l.Count - wFirst[s] / 4; } GL.BindBuffer(GL.ELEMENT, wbo); GL.Data<int>(GL.ELEMENT, CollectionsMarshal.AsSpan(l), GL.STATIC); } else GL.BindBuffer(GL.ELEMENT, wbo); if (sub < wCount.Length && wCount[sub] > 0) GL.DrawElements(GL.LINES, wCount[sub], wFirst[sub]); GL.BindBuffer(GL.ELEMENT, ebo); }
     internal void Draw(int sub, int instances)
 {
+    if (how != null) { how.Draw(); return; }
     if (sub < count.Length && count[sub] > 0)
     {
         GL.DrawInstanced(count[sub], first[sub], instances, Mode(sub));
     }
-} public int TriangleCount(int s) => s < subs.Count ? subs[s].Length / 3 : 0;
+} public int TriangleCount(int s) => how != null ? how.Triangles : s < subs.Count ? subs[s].Length / 3 : 0;
     /// Nearest hit of a ray given in the mesh's own space.
     public bool Raycast(Ray r, out float best) { best = float.PositiveInfinity; if (!bounds.IntersectRay(r, out _)) return false; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { Vector3 a = v[t[i]], e1 = v[t[i + 1]] - a, e2 = v[t[i + 2]] - a, p = Vector3.Cross(r.direction, e2); float det = Vector3.Dot(e1, p); if (MathF.Abs(det) < 1E-12f) continue; var s = r.origin - a; float u = Vector3.Dot(s, p) / det; if (u < 0 || u > 1) continue; var q = Vector3.Cross(s, e1); float w = Vector3.Dot(r.direction, q) / det; if (w < 0 || u + w > 1) continue; float d = Vector3.Dot(e2, q) / det; if (d > 0 && d < best) best = d; } return best < float.PositiveInfinity; }
     static readonly Mesh[] prim = new Mesh[6]; public static Mesh Builtin(PrimitiveType t) => prim[(int)t] ??= Make(t);
@@ -542,7 +544,7 @@ public sealed partial class Mesh : Asset {
         vertices = l.GetRange(start, n).ToArray();
     }
 
-    private int Mode(int s)
+    internal int Mode(int s)
     {
         return GetTopology(s) switch
         {
@@ -742,7 +744,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
     (width, height, px) = tuple4.GetValueOrDefault();
     stamp++;
     return true;
-} public void SetPixel(int x, int y, Color c) { int i = (y * width + x) * 4; if (x < 0 || y < 0 || x >= width || y >= height) return; px[i] = B(c.r); px[i + 1] = B(c.g); px[i + 2] = B(c.b); px[i + 3] = B(c.a); } static byte B(float f) => (byte)(Mathf.Clamp01(f) * 255 + .5f); public void SetPixels(Color[] c) { for (int i = 0; i < c.Length && i < width * height; i++) SetPixel(i % width, i / width, c[i]); } public Color[] GetPixels() { var c = new Color[width * height]; for (int i = 0; i < c.Length; i++) c[i] = GetPixel(i % width, i / width); return c; } public Color GetPixel(int x, int y) { int i = (Mathf.Clamp(y, 0, height - 1) * width + Mathf.Clamp(x, 0, width - 1)) * 4; if (half != null) return new((float)half[i], (float)half[i + 1], (float)half[i + 2], 1); return new(px[i] / 255f, px[i + 1] / 255f, px[i + 2] / 255f, px[i + 3] / 255f); } public void Apply() => stamp++; public byte[] Raw => px;
+} public void SetPixel(int x, int y, Color c) { int i = (y * width + x) * 4; if (x < 0 || y < 0 || x >= width || y >= height) return; px[i] = B(c.r); px[i + 1] = B(c.g); px[i + 2] = B(c.b); px[i + 3] = B(c.a); if (half != null) { half[i] = (Half)c.r; half[i + 1] = (Half)c.g; half[i + 2] = (Half)c.b; half[i + 3] = (Half)c.a; } } static byte B(float f) => (byte)(Mathf.Clamp01(f) * 255 + .5f); public void SetPixels(Color[] c) { for (int i = 0; i < c.Length && i < width * height; i++) SetPixel(i % width, i / width, c[i]); } public Color[] GetPixels() { var c = new Color[width * height]; for (int i = 0; i < c.Length; i++) c[i] = GetPixel(i % width, i / width); return c; } public Color GetPixel(int x, int y) { int i = (Mathf.Clamp(y, 0, height - 1) * width + Mathf.Clamp(x, 0, width - 1)) * 4; if (half != null) return new((float)half[i], (float)half[i + 1], (float)half[i + 2], ownHalf ? (float)half[i + 3] : 1); return new(px[i] / 255f, px[i + 1] / 255f, px[i + 2] / 255f, px[i + 3] / 255f); } public void Apply() { TakeBack(); stamp++; } public byte[] Raw => px;
     internal override int Handle()
 {
     if (epoch == GL.epoch && sent == stamp && limited == QualitySettings.globalTextureMipmapLimit)
@@ -826,17 +828,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
 
     internal bool isLinear => lin;
 
-    public TextureFormat format
-    {
-        get
-        {
-            if (half == null)
-            {
-                return TextureFormat.RGBA32;
-            }
-            return TextureFormat.RGBAHalf;
-        }
-    }
+    TextureFormat asked = TextureFormat.RGBA32; public TextureFormat format => half != null ? asked is TextureFormat.RHalf or TextureFormat.RFloat or TextureFormat.RGHalf or TextureFormat.RGFloat or TextureFormat.RGBAFloat ? asked : TextureFormat.RGBAHalf : asked is TextureFormat.RHalf or TextureFormat.RFloat or TextureFormat.RGHalf or TextureFormat.RGFloat or TextureFormat.RGBAFloat or TextureFormat.RGBAHalf ? TextureFormat.RGBA32 : asked;
 
     public int mipmapCount
     {
@@ -883,10 +875,12 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
     public Texture2D(int w, int h, TextureFormat f, bool mipChain, bool linear = false)
         : this(w, h, linear || f == TextureFormat.RGBAHalf || f == TextureFormat.RGBAFloat)
     {
-        mipmaps = mipChain;
+        mipmaps = mipChain; asked = f is TextureFormat.R8 or TextureFormat.Alpha8 or TextureFormat.R16 or TextureFormat.RG16 or TextureFormat.RGB24 or TextureFormat.ARGB32 or TextureFormat.BGRA32 or TextureFormat.RGB565 or TextureFormat.RGBA4444 or TextureFormat.ARGB4444 or TextureFormat.RHalf or TextureFormat.RFloat or TextureFormat.RGHalf or TextureFormat.RGFloat or TextureFormat.RGBAFloat or TextureFormat.RGBAHalf ? f : TextureFormat.RGBA32;
         bool flag;
         switch (f)
         {
+        case TextureFormat.RGHalf:
+        case TextureFormat.RGFloat:
         case TextureFormat.RHalf:
         case TextureFormat.RGBAHalf:
         case TextureFormat.RFloat:
@@ -899,21 +893,28 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         }
         if (flag)
         {
-            half = new Half[w * h * 4];
+            half = new Half[w * h * 4]; ownHalf = true;
         }
-    }
+    } bool ownHalf;
 
     internal int Changes => stamp;
 
     public void Apply(bool mips, bool noLongerReadable = false)
     {
+        TakeBack();
         stamp++;
     }
 
     public void ReadPixels(Rect r, int x, int y, bool mips = true)
     {
         int num = (int)r.width;
-        int num2 = (int)r.height;
+        int num2 = (int)r.height; bool wide = RenderTexture.active is { } from && from != null && from.Wide;
+        if (half != null || wide)
+        {
+            float[] f; if (wide) { GL.BindFbo(RenderTexture.active.Fbo()); f = GL.ReadFloats((int)r.x, (int)r.y, num, num2); GL.BindFbo(0); } else { var raw = RenderPipeline.Read((int)r.x, (int)r.y, num, num2); f = new float[raw.Length]; for (int i = 0; i < f.Length; i++) f[i] = raw[i] / 255f; }
+            for (int i = 0; i < num2; i++) for (int j = 0; j < num; j++) { int X = x + j, Y = y + i; if (X < 0 || Y < 0 || X >= width || Y >= height) continue; int o = (Y * width + X) * 4, q = (i * num + j) * 4; for (int k = 0; k < 4; k++) if (half != null) half[o + k] = (Half)f[q + k]; else px[o + k] = (byte)(Mathf.Clamp01(f[q + k]) * 255 + .5f); }
+            return;
+        }
         byte[] src = RenderPipeline.Read((int)r.x, (int)r.y, num, num2);
         for (int i = 0; i < num2 && y + i < height; i++)
         {
@@ -926,12 +927,13 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
 
     public Color32[] GetPixels32()
     {
+        if (half != null) { var o = new Color32[width * height]; for (int i = 0; i < o.Length; i++) o[i] = GetPixel(i % width, i / width); return o; }
         return MemoryMarshal.Cast<byte, Color32>((Span<byte>)px).ToArray();
     }
 
     public void SetPixels32(Color32[] c)
     {
-        MemoryMarshal.AsBytes((Span<Color32>)c).CopyTo(px);
+        MemoryMarshal.AsBytes((Span<Color32>)c).CopyTo(px); if (half != null) for (int i = 0; i < Math.Min(half.Length, c.Length * 4); i++) half[i] = (Half)(px[i] / 255f);
     }
 
     public Color[] GetPixels(int x, int y, int w, int h)
@@ -955,15 +957,9 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         }
     }
 
-    public byte[] GetRawTextureData()
-    {
-        return (byte[])px.Clone();
-    }
 
-    public void LoadRawTextureData(byte[] d)
-    {
-        Buffer.BlockCopy(d, 0, px, 0, Math.Min(d.Length, px.Length));
-    }
+
+
 
     public bool Reinitialize(int w, int h)
     {
@@ -1089,24 +1085,9 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
         return GetPixels32();
     }
 
-    public NativeArray<T> GetPixelData<T>(int mip) where T : unmanaged
-    {
-        if (mip != 0)
-        {
-            throw new ArgumentException("Only the full picture can be read");
-        }
-        return new NativeArray<T>(MemoryMarshal.Cast<byte, T>((Span<byte>)px).ToArray(), Allocator.Temp);
-    }
 
-    public void SetPixelData<T>(T[] d, int mip, int start = 0) where T : unmanaged
-    {
-        if (mip != 0)
-        {
-            throw new ArgumentException("Only the full picture can be written");
-        }
-        Span<byte> span = MemoryMarshal.AsBytes(d.AsSpan(start));
-        span.Slice(0, Math.Min(span.Length, px.Length)).CopyTo(px);
-    }
+
+
 
     public static Texture2D CreateExternalTexture(int w, int h, TextureFormat f, bool mip, bool linear, nint native)
     {
@@ -1312,28 +1293,27 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
     fbo = GL.NewFbo();
     color = GL.NewTexture();
     zb = GL.NewRbo();
+    var (kind, order, unit) = GL.Kind(format, enableRandomWrite); bool deepOnly = order == 0x1902;
     GL.BindTexture(20, color);
-    if (enableRandomWrite && GL.CanCompute)
+    if (enableRandomWrite && GL.CanCompute && !deepOnly)
     {
-        GL.TexStorage(Deep ? 34842 : 32856, width, height);
-    }
-    else if (Deep)
-    {
-        GL.TexRaw(3553, 0, 34842, width, height, 6408, 5131);
+        GL.TexStorage(kind, width, height);
     }
     else
     {
-        GL.TexImage(0, 32856, width, height, 6408, 5121, default);
+        GL.TexRaw(3553, 0, kind, width, height, order, unit);
     }
-    GL.TexParam(10241, 9729);
-    GL.TexParam(10240, 9729);
+    int soft = GL.Smooth(kind) ? 9729 : 9728;
+    GL.TexParam(10241, soft);
+    GL.TexParam(10240, soft);
     GL.TexParam(10242, 33071);
     GL.TexParam(10243, 33071);
     GL.BindFbo(fbo);
+    if (deepOnly) { GL.FboTexture(GL.DEPTH_ATT, color); GL.NoColor(); return fbo; }
     GL.FboTexture(36064, color);
     GL.Rbo(33306, zb, 35056, width, height, 1);
     return fbo;
-} internal override int Handle() { Fbo(); var look = (filterMode, wrapModeU, wrapModeV, color); if (look != seen) { seen = look; GL.BindTexture(20, color); int f = filterMode == FilterMode.Point ? 0x2600 : 0x2601; GL.TexParam(0x2801, f); GL.TexParam(0x2800, f); GL.TexParam(0x2802, Side(wrapModeU)); GL.TexParam(0x2803, Side(wrapModeV)); GL.BindTexture(20, 0); } return color; } (FilterMode, TextureWrapMode, TextureWrapMode, int) seen = (FilterMode.Bilinear, TextureWrapMode.Clamp, TextureWrapMode.Clamp, -1); static int Side(TextureWrapMode w) => w switch { TextureWrapMode.Repeat => 0x2901, TextureWrapMode.Mirror => 0x8370, _ => 0x812F };
+} internal override int Handle() { Fbo(); var look = (filterMode, wrapModeU, wrapModeV, color); if (look != seen) { seen = look; GL.BindTexture(20, color); int f = filterMode == FilterMode.Point || !GL.Smooth(GL.Kind(format, enableRandomWrite).fmt) ? 0x2600 : 0x2601; GL.TexParam(0x2801, f); GL.TexParam(0x2800, f); GL.TexParam(0x2802, Side(wrapModeU)); GL.TexParam(0x2803, Side(wrapModeV)); GL.BindTexture(20, 0); } return color; } (FilterMode, TextureWrapMode, TextureWrapMode, int) seen = (FilterMode.Bilinear, TextureWrapMode.Clamp, TextureWrapMode.Clamp, -1); static int Side(TextureWrapMode w) => w switch { TextureWrapMode.Repeat => 0x2901, TextureWrapMode.Mirror => 0x8370, _ => 0x812F };
     private static readonly List<(RenderTexture t, int at)> idle = new List<(RenderTexture, int)>();
 
     private int zb;
