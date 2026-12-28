@@ -3,17 +3,17 @@ namespace Star3D;
 public sealed partial class Mesh : Asset {
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Vert { public Vector3 p, n; public Vector4 t; public Vector2 uv; public Color c; }
     Vector3[] v = [], n = []; Vector2[] uvs = [], uv2s = []; Vector4[] tan = []; Color[] col = []; readonly List<int[]> subs = new() { Array.Empty<int>() }; int vao, vbo, ebo, uvbo2, epoch, stamp = 1, sent; int[] first = [0], count = [0]; public Bounds bounds { get; set; }
-    public Vector3[] vertices { get => v; set { v = value ?? []; stamp++; if (bounds.extents == Vector3.zero) RecalculateBounds(); } } public Vector3[] normals { get => n; set { n = value ?? []; stamp++; } } public Vector2[] uv { get => uvs; set { uvs = value ?? []; stamp++; } } public Vector2[] uv2 { get => uv2s; set { uv2s = value ?? []; stamp++; } } public Vector4[] tangents { get => tan; set { tan = value ?? []; stamp++; } } public Color[] colors { get => col; set { col = value ?? []; stamp++; } } public int[] triangles { get => subs.SelectMany(s => s).ToArray(); set { subs.Clear(); subs.Add(value ?? []); stamp++; RecalculateBounds(); } } public int vertexCount => v.Length; public int subMeshCount { get => subs.Count; set { while (subs.Count < value) subs.Add([]); while (subs.Count > Math.Max(1, value)) subs.RemoveAt(subs.Count - 1); stamp++; } } public void SetTriangles(int[] t, int s) { if (s >= subs.Count) subMeshCount = s + 1; subs[s] = t; stamp++; RecalculateBounds(); } public void SetTriangles(List<int> t, int s) => SetTriangles(t.ToArray(), s); public int[] GetTriangles(int s) => subs[s]; public void SetVertices(List<Vector3> l) => vertices = l.ToArray(); public void SetNormals(List<Vector3> l) => normals = l.ToArray(); public void SetUVs(int ch, List<Vector2> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector2[] l) { if (ch < 0 || ch > 7) throw new ArgumentOutOfRangeException(nameof(ch), "Channels go from 0 to 7"); xs[ch] = ch > 1 ? Array.ConvertAll(l, u => new Vector4(u.x, u.y, 0, 0)) : null; if (ch == 0) uv = l; else if (ch == 1) uv2 = l; stamp++; } public void SetUVs(int ch, List<Vector3> l) => SetUVs(ch, l.ConvertAll(u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, Vector3[] l) => SetUVs(ch, Array.ConvertAll(l, u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, List<Vector4> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector4[] l) { SetUVs(ch, Array.ConvertAll(l, u => new Vector2(u.x, u.y))); xs[ch] = l; } readonly Vector4[][] xs = new Vector4[8][]; readonly int[] xbo = new int[4]; Vector2[] Far(int ch) => xs[ch] is { } a ? Array.ConvertAll(a, u => new Vector2(u.x, u.y)) : []; public Vector2[] uv3 { get => Far(2); set => SetUVs(2, value ?? []); } public Vector2[] uv4 { get => Far(3); set => SetUVs(3, value ?? []); } public Vector2[] uv5 { get => Far(4); set => SetUVs(4, value ?? []); } public Vector2[] uv6 { get => Far(5); set => SetUVs(5, value ?? []); } public Vector2[] uv7 { get => Far(6); set => SetUVs(6, value ?? []); } public Vector2[] uv8 { get => Far(7); set => SetUVs(7, value ?? []); } public void GetUVs(int ch, List<Vector4> l) { l.Clear(); if (xs[ch] is { } a) l.AddRange(a); else l.AddRange((ch == 0 ? uvs : ch == 1 ? uv2s : []).Select(u => new Vector4(u.x, u.y, 0, 0))); } public void GetUVs(int ch, List<Vector3> l) { var a = new List<Vector4>(); GetUVs(ch, a); l.Clear(); l.AddRange(a.Select(u => (Vector3)u)); } public void Clear() { v = []; n = []; uvs = []; uv2s = []; Array.Clear(xs); tan = []; col = []; subs.Clear(); subs.Add([]); stamp++; bounds = default; }
+    public Vector3[] vertices { get => (Vector3[])rawVertices?.Clone(); set => rawVertices = (Vector3[])value?.Clone(); } public Vector3[] rawVertices { get => v; set { v = value ?? []; stamp++; if (bounds.extents == Vector3.zero) RecalculateBounds(); } } public Vector3[] normals { get => (Vector3[])rawNormals?.Clone(); set => rawNormals = (Vector3[])value?.Clone(); } public Vector3[] rawNormals { get => n; set { n = value ?? []; stamp++; } } public Vector2[] uv { get => (Vector2[])rawUv?.Clone(); set => rawUv = (Vector2[])value?.Clone(); } public Vector2[] rawUv { get => uvs; set { uvs = value ?? []; stamp++; } } public Vector2[] uv2 { get => (Vector2[])rawUv2?.Clone(); set => rawUv2 = (Vector2[])value?.Clone(); } public Vector2[] rawUv2 { get => uv2s; set { uv2s = value ?? []; stamp++; } } public Vector4[] tangents { get => (Vector4[])rawTangents?.Clone(); set => rawTangents = (Vector4[])value?.Clone(); } public Vector4[] rawTangents { get => tan; set { tan = value ?? []; stamp++; } } public Color[] colors { get => (Color[])rawColors?.Clone(); set => rawColors = (Color[])value?.Clone(); } public Color[] rawColors { get => col; set { col = value ?? []; stamp++; } } public int[] triangles { get => subs.SelectMany(s => s).ToArray(); set { subs.Clear(); subs.Add(value ?? []); stamp++; RecalculateBounds(); } } public int vertexCount => v.Length; public int subMeshCount { get => subs.Count; set { while (subs.Count < value) subs.Add([]); while (subs.Count > Math.Max(1, value)) subs.RemoveAt(subs.Count - 1); stamp++; } } public void SetTriangles(int[] t, int s) { if (s >= subs.Count) subMeshCount = s + 1; subs[s] = t; stamp++; RecalculateBounds(); } public void SetTriangles(List<int> t, int s) => SetTriangles(t.ToArray(), s); public int[] GetTriangles(int s) => subs[s]; public void SetVertices(List<Vector3> l) => rawVertices = l.ToArray(); public void SetNormals(List<Vector3> l) => rawNormals = l.ToArray(); public void SetUVs(int ch, List<Vector2> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector2[] l) { if (ch < 0 || ch > 7) throw new ArgumentOutOfRangeException(nameof(ch), "Channels go from 0 to 7"); xs[ch] = ch > 1 ? Array.ConvertAll(l, u => new Vector4(u.x, u.y, 0, 0)) : null; if (ch == 0) rawUv = l; else if (ch == 1) rawUv2 = l; stamp++; } public void SetUVs(int ch, List<Vector3> l) => SetUVs(ch, l.ConvertAll(u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, Vector3[] l) => SetUVs(ch, Array.ConvertAll(l, u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int ch, List<Vector4> l) => SetUVs(ch, l.ToArray()); public void SetUVs(int ch, Vector4[] l) { SetUVs(ch, Array.ConvertAll(l, u => new Vector2(u.x, u.y))); xs[ch] = l; } readonly Vector4[][] xs = new Vector4[8][]; readonly int[] xbo = new int[4]; Vector2[] Far(int ch) => xs[ch] is { } a ? Array.ConvertAll(a, u => new Vector2(u.x, u.y)) : []; public Vector2[] uv3 { get => Far(2); set => SetUVs(2, value ?? []); } public Vector2[] uv4 { get => Far(3); set => SetUVs(3, value ?? []); } public Vector2[] uv5 { get => Far(4); set => SetUVs(4, value ?? []); } public Vector2[] uv6 { get => Far(5); set => SetUVs(5, value ?? []); } public Vector2[] uv7 { get => Far(6); set => SetUVs(6, value ?? []); } public Vector2[] uv8 { get => Far(7); set => SetUVs(7, value ?? []); } public void GetUVs(int ch, List<Vector4> l) { l.Clear(); if (xs[ch] is { } a) l.AddRange(a); else l.AddRange((ch == 0 ? uvs : ch == 1 ? uv2s : []).Select(u => new Vector4(u.x, u.y, 0, 0))); } public void GetUVs(int ch, List<Vector3> l) { var a = new List<Vector4>(); GetUVs(ch, a); l.Clear(); l.AddRange(a.Select(u => (Vector3)u)); } public void Clear() { v = []; n = []; uvs = []; uv2s = []; Array.Clear(xs); tan = []; col = []; subs.Clear(); subs.Add([]); stamp++; bounds = default; }
     public void RecalculateBounds() { if (v.Length == 0) { bounds = default; return; } Vector3 a = v[0], b = v[0]; foreach (var p in v) { a = Vector3.Min(a, p); b = Vector3.Max(b, p); } var r = new Bounds(); r.SetMinMax(a, b); bounds = r; }
-    public void RecalculateNormals() { var r = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { var f = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]); r[t[i]] += f; r[t[i + 1]] += f; r[t[i + 2]] += f; } for (int i = 0; i < r.Length; i++) r[i] = r[i].normalized; normals = r; }
-    public void RecalculateTangents() { if (uvs.Length != v.Length || n.Length != v.Length) return; var a = new Vector3[v.Length]; var b = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { int x = t[i], y = t[i + 1], z = t[i + 2]; Vector3 e1 = v[y] - v[x], e2 = v[z] - v[x]; Vector2 d1 = uvs[y] - uvs[x], d2 = uvs[z] - uvs[x]; float r = d1.x * d2.y - d2.x * d1.y; if (MathF.Abs(r) < 1E-12f) continue; r = 1 / r; var s = (e1 * d2.y - e2 * d1.y) * r; var q = (e2 * d1.x - e1 * d2.x) * r; a[x] += s; a[y] += s; a[z] += s; b[x] += q; b[y] += q; b[z] += q; } var o = new Vector4[v.Length]; for (int i = 0; i < o.Length; i++) { var t = (a[i] - n[i] * Vector3.Dot(n[i], a[i])).normalized; if (t == Vector3.zero) t = Vector3.Cross(n[i], MathF.Abs(n[i].y) < .9f ? Vector3.up : Vector3.right).normalized; o[i] = new(t.x, t.y, t.z, Vector3.Dot(Vector3.Cross(n[i], t), b[i]) < 0 ? -1 : 1); } tangents = o; }
+    public void RecalculateNormals() { var r = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { var f = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]); r[t[i]] += f; r[t[i + 1]] += f; r[t[i + 2]] += f; } for (int i = 0; i < r.Length; i++) r[i] = r[i].normalized; rawNormals = r; }
+    public void RecalculateTangents() { if (uvs.Length != v.Length || n.Length != v.Length) return; var a = new Vector3[v.Length]; var b = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { int x = t[i], y = t[i + 1], z = t[i + 2]; Vector3 e1 = v[y] - v[x], e2 = v[z] - v[x]; Vector2 d1 = uvs[y] - uvs[x], d2 = uvs[z] - uvs[x]; float r = d1.x * d2.y - d2.x * d1.y; if (MathF.Abs(r) < 1E-12f) continue; r = 1 / r; var s = (e1 * d2.y - e2 * d1.y) * r; var q = (e2 * d1.x - e1 * d2.x) * r; a[x] += s; a[y] += s; a[z] += s; b[x] += q; b[y] += q; b[z] += q; } var o = new Vector4[v.Length]; for (int i = 0; i < o.Length; i++) { var t = (a[i] - n[i] * Vector3.Dot(n[i], a[i])).normalized; if (t == Vector3.zero) t = Vector3.Cross(n[i], MathF.Abs(n[i].y) < .9f ? Vector3.up : Vector3.right).normalized; o[i] = new(t.x, t.y, t.z, Vector3.Dot(Vector3.Cross(n[i], t), b[i]) < 0 ? -1 : 1); } rawTangents = o; }
     internal int Stamp => stamp;
     // skin and shapes
-    BoneWeight[] bw = []; public Matrix4x4[] bindposes { get; set; } = []; public BoneWeight[] boneWeights { get => bw; set { bw = value ?? []; boneBox = null; skinSent = 0; stamp++; } } public bool isSkinned => bw.Length == v.Length && bw.Length > 0 && bindposes.Length > 0; int svbo, skinSent; Bounds[] boneBox; sealed class Shape { public string name; public Vector3[] dv, dn; } readonly List<Shape> shapes = new(); public int blendShapeCount => shapes.Count; public string GetBlendShapeName(int i) => shapes[i].name; public int GetBlendShapeIndex(string n) => shapes.FindIndex(s => s.name == n); public void AddBlendShapeFrame(string n, float weight, Vector3[] dv, Vector3[] dn, Vector3[] dt) => shapes.Add(new() { name = n, dv = dv, dn = dn }); public void ClearBlendShapes() => shapes.Clear();
+    BoneWeight[] bw = []; public Matrix4x4[] bindposes { get => (Matrix4x4[])rawBindposes.Clone(); set => rawBindposes = (Matrix4x4[])value?.Clone() ?? []; } public Matrix4x4[] rawBindposes { get; set; } = []; public BoneWeight[] boneWeights { get => (BoneWeight[])rawBoneWeights.Clone(); set => rawBoneWeights = (BoneWeight[])value?.Clone(); } public BoneWeight[] rawBoneWeights { get => bw; set { bw = value ?? []; boneBox = null; skinSent = 0; stamp++; } } public bool isSkinned => bw.Length == v.Length && bw.Length > 0 && rawBindposes.Length > 0; int svbo, skinSent; Bounds[] boneBox; sealed class Shape { public string name; public Vector3[] dv, dn; } readonly List<Shape> shapes = new(); public int blendShapeCount => shapes.Count; public string GetBlendShapeName(int i) => shapes[i].name; public int GetBlendShapeIndex(string n) => shapes.FindIndex(s => s.name == n); public void AddBlendShapeFrame(string n, float weight, Vector3[] dv, Vector3[] dn, Vector3[] dt) => shapes.Add(new() { name = n, dv = dv, dn = dn }); public void ClearBlendShapes() => shapes.Clear();
     /// The room each bone's vertices need, in that bone's own space.
-    internal Bounds[] BoneBounds { get { if (boneBox != null) return boneBox; var lo = new Vector3[bindposes.Length]; var hi = new Vector3[bindposes.Length]; for (int i = 0; i < lo.Length; i++) { lo[i] = Vector3.one * float.MaxValue; hi[i] = Vector3.one * float.MinValue; } void Add(int b, float w, Vector3 p) { if (w < .02f || b >= lo.Length) return; p = bindposes[b].MultiplyPoint3x4(p); lo[b] = Vector3.Min(lo[b], p); hi[b] = Vector3.Max(hi[b], p); } for (int i = 0; i < bw.Length; i++) { Add(bw[i].boneIndex0, bw[i].weight0, v[i]); Add(bw[i].boneIndex1, bw[i].weight1, v[i]); Add(bw[i].boneIndex2, bw[i].weight2, v[i]); Add(bw[i].boneIndex3, bw[i].weight3, v[i]); } boneBox = new Bounds[lo.Length]; for (int i = 0; i < lo.Length; i++) { if (lo[i].x > hi[i].x) { boneBox[i].extents = Vector3.one * -1; continue; } boneBox[i].SetMinMax(lo[i], hi[i]); } return boneBox; } }
+    internal Bounds[] BoneBounds { get { if (boneBox != null) return boneBox; var lo = new Vector3[rawBindposes.Length]; var hi = new Vector3[rawBindposes.Length]; for (int i = 0; i < lo.Length; i++) { lo[i] = Vector3.one * float.MaxValue; hi[i] = Vector3.one * float.MinValue; } void Add(int b, float w, Vector3 p) { if (w < .02f || b >= lo.Length) return; p = rawBindposes[b].MultiplyPoint3x4(p); lo[b] = Vector3.Min(lo[b], p); hi[b] = Vector3.Max(hi[b], p); } for (int i = 0; i < bw.Length; i++) { Add(bw[i].boneIndex0, bw[i].weight0, v[i]); Add(bw[i].boneIndex1, bw[i].weight1, v[i]); Add(bw[i].boneIndex2, bw[i].weight2, v[i]); Add(bw[i].boneIndex3, bw[i].weight3, v[i]); } boneBox = new Bounds[lo.Length]; for (int i = 0; i < lo.Length; i++) { if (lo[i].x > hi[i].x) { boneBox[i].extents = Vector3.one * -1; continue; } boneBox[i].SetMinMax(lo[i], hi[i]); } return boneBox; } }
     /// Writes this mesh with its shapes applied into another one made from it.
-    internal void Morph(Mesh into, IReadOnlyList<float> w) { var p = into.v; var q = into.n; Array.Copy(v, p, v.Length); Array.Copy(n, q, Math.Min(n.Length, q.Length)); for (int s = 0; s < shapes.Count && s < w.Count; s++) { float k = w[s] * .01f; if (k == 0) continue; var dv = shapes[s].dv; var dn = shapes[s].dn; for (int i = 0; i < p.Length; i++) p[i] += dv[i] * k; if (dn != null && dn.Length == q.Length) for (int i = 0; i < q.Length; i++) q[i] += dn[i] * k; } into.stamp++; } internal Mesh ForMorph() { if (n.Length != v.Length) RecalculateNormals(); if (tan.Length != v.Length) RecalculateTangents(); var m = new Mesh { name = name, v = (Vector3[])v.Clone(), n = (Vector3[])n.Clone(), uvs = uvs, uv2s = uv2s, tan = tan, col = col, bw = bw, bindposes = bindposes, bounds = bounds }; m.subs.Clear(); m.subs.AddRange(subs); return m; }
+    internal void Morph(Mesh into, IReadOnlyList<float> w) { var p = into.v; var q = into.n; Array.Copy(v, p, v.Length); Array.Copy(n, q, Math.Min(n.Length, q.Length)); for (int s = 0; s < shapes.Count && s < w.Count; s++) { float k = w[s] * .01f; if (k == 0) continue; var dv = shapes[s].dv; var dn = shapes[s].dn; for (int i = 0; i < p.Length; i++) p[i] += dv[i] * k; if (dn != null && dn.Length == q.Length) for (int i = 0; i < q.Length; i++) q[i] += dn[i] * k; } into.stamp++; } internal Mesh ForMorph() { if (n.Length != v.Length) RecalculateNormals(); if (tan.Length != v.Length) RecalculateTangents(); var m = new Mesh { name = name, v = (Vector3[])v.Clone(), n = (Vector3[])n.Clone(), uvs = uvs, uv2s = uv2s, tan = tan, col = col, bw = bw, rawBindposes = rawBindposes, bounds = bounds }; m.subs.Clear(); m.subs.AddRange(subs); return m; }
     internal Proc how; internal bool Bind()
 {
     if (how != null) return how.Bind();
@@ -171,7 +171,7 @@ public sealed partial class Mesh : Asset {
         }
         set
         {
-            colors = value?.Select((Func<Color32, Color>)((Color32 c) => c)).ToArray();
+            rawColors = value?.Select((Func<Color32, Color>)((Color32 c) => c)).ToArray();
         }
     }
 
@@ -269,12 +269,12 @@ public sealed partial class Mesh : Asset {
             num2 += mesh.v.Length;
         }
         Clear();
-        vertices = array2;
-        normals = array3;
-        uv = array4;
-        uv2 = array5;
-        tangents = array6;
-        colors = array7;
+        rawVertices = array2;
+        rawNormals = array3;
+        rawUv = array4;
+        rawUv2 = array5;
+        rawTangents = array6;
+        rawColors = array7;
         if (list.Count > 0)
         {
             subs.Clear();
@@ -301,22 +301,22 @@ public sealed partial class Mesh : Asset {
 
     public void SetColors(List<Color> l)
     {
-        colors = l.ToArray();
+        rawColors = l.ToArray();
     }
 
     public void SetTangents(List<Vector4> l)
     {
-        tangents = l.ToArray();
+        rawTangents = l.ToArray();
     }
 
     public void SetVertices(Vector3[] a)
     {
-        vertices = a;
+        rawVertices = a;
     }
 
     public void SetNormals(Vector3[] a)
     {
-        normals = a;
+        rawNormals = a;
     }
 
     public void GetVertices(List<Vector3> l)
@@ -344,7 +344,7 @@ public sealed partial class Mesh : Asset {
 
     public void SetColors(Color[] l)
     {
-        colors = l;
+        rawColors = l;
     }
 
     public void SetColors(Color32[] l)
@@ -541,7 +541,7 @@ public sealed partial class Mesh : Asset {
 
     public void SetVertices(List<Vector3> l, int start, int n)
     {
-        vertices = l.GetRange(start, n).ToArray();
+        rawVertices = l.GetRange(start, n).ToArray();
     }
 
     internal int Mode(int s)
@@ -2150,9 +2150,9 @@ public abstract partial class Renderer : Component { internal bool tooFar; inter
 [DisallowMultipleComponent] public sealed partial class SkinnedMeshRenderer : Renderer {
     Mesh m, morph; bool stale = true; List<float> ws = new(); int morphOf; [Show] public Mesh sharedMesh { get => m; set { m = value; morph = null; stale = true; } } [Show] public Transform rootBone { get; set; } [Show] public Transform[] bones { get; set; } = []; [Show] public float[] blendShapeWeights { get => ws.ToArray(); set { ws = value?.ToList() ?? new(); stale = true; } } public float GetBlendShapeWeight(int i) => i < ws.Count ? ws[i] : 0; public void SetBlendShapeWeight(int i, float v) { while (ws.Count <= i) ws.Add(0); if (ws[i] == v) return; ws[i] = v; stale = true; } public bool updateWhenOffscreen { get; set; }
     internal override Mesh DrawMesh { get { if (m == null || m.blendShapeCount == 0) return m; if (!stale && morphOf == m.Stamp) return morph ?? m; stale = false; morphOf = m.Stamp; if (morph == null) { if (ws.All(w => w == 0)) return m; morph = m.ForMorph(); } m.Morph(morph, ws); return morph; } }
-    internal int BoneCount => m != null && m.isSkinned ? m.bindposes.Length : 0; internal void Matrices(List<Vector4> to)
+    internal int BoneCount => m != null && m.isSkinned ? m.rawBindposes.Length : 0; internal void Matrices(List<Vector4> to)
 {
-    Matrix4x4[] bindposes = m.bindposes;
+    Matrix4x4[] bindposes = m.rawBindposes;
     Matrix4x4 matrix4x = base.transform.localToWorldMatrix;
     for (int i = 0; i < bindposes.Length; i++)
     {
@@ -2227,7 +2227,7 @@ public abstract partial class Renderer : Component { internal bool tooFar; inter
     }
 }
     /// Copies the mesh as it looks now into another mesh, in this object's space.
-    public void BakeMesh(Mesh to) { var s = DrawMesh; if (s == null) return; var v = s.vertices; var n = s.normals; var o = new Vector3[v.Length]; var q = new Vector3[n.Length]; if (!s.isSkinned) { o = (Vector3[])v.Clone(); q = (Vector3[])n.Clone(); } else { var inv = transform.worldToLocalMatrix; var mt = s.bindposes.Select((b, i) => i < bones.Length && bones[i] is { destroyed: false } t ? inv * t.localToWorldMatrix * b : Matrix4x4.identity).ToArray(); var w = s.boneWeights; for (int i = 0; i < v.Length; i++) { var k = w[i]; o[i] = mt[k.boneIndex0].MultiplyPoint3x4(v[i]) * k.weight0 + mt[k.boneIndex1].MultiplyPoint3x4(v[i]) * k.weight1 + mt[k.boneIndex2].MultiplyPoint3x4(v[i]) * k.weight2 + mt[k.boneIndex3].MultiplyPoint3x4(v[i]) * k.weight3; if (i < q.Length) q[i] = (mt[k.boneIndex0].MultiplyVector(n[i]) * k.weight0 + mt[k.boneIndex1].MultiplyVector(n[i]) * k.weight1 + mt[k.boneIndex2].MultiplyVector(n[i]) * k.weight2 + mt[k.boneIndex3].MultiplyVector(n[i]) * k.weight3).normalized; } } to.Clear(); to.vertices = o; to.normals = q; to.uv = s.uv; to.subMeshCount = s.subMeshCount; for (int i = 0; i < s.subMeshCount; i++) to.SetTriangles(s.GetTriangles(i), i); }
+    public void BakeMesh(Mesh to) { var s = DrawMesh; if (s == null) return; var v = s.rawVertices; var n = s.rawNormals; var o = new Vector3[v.Length]; var q = new Vector3[n.Length]; if (!s.isSkinned) { o = (Vector3[])v.Clone(); q = (Vector3[])n.Clone(); } else { var inv = transform.worldToLocalMatrix; var mt = s.rawBindposes.Select((b, i) => i < bones.Length && bones[i] is { destroyed: false } t ? inv * t.localToWorldMatrix * b : Matrix4x4.identity).ToArray(); var w = s.rawBoneWeights; for (int i = 0; i < v.Length; i++) { var k = w[i]; o[i] = mt[k.boneIndex0].MultiplyPoint3x4(v[i]) * k.weight0 + mt[k.boneIndex1].MultiplyPoint3x4(v[i]) * k.weight1 + mt[k.boneIndex2].MultiplyPoint3x4(v[i]) * k.weight2 + mt[k.boneIndex3].MultiplyPoint3x4(v[i]) * k.weight3; if (i < q.Length) q[i] = (mt[k.boneIndex0].MultiplyVector(n[i]) * k.weight0 + mt[k.boneIndex1].MultiplyVector(n[i]) * k.weight1 + mt[k.boneIndex2].MultiplyVector(n[i]) * k.weight2 + mt[k.boneIndex3].MultiplyVector(n[i]) * k.weight3).normalized; } } to.Clear(); to.rawVertices = o; to.rawNormals = q; to.rawUv = s.rawUv; to.subMeshCount = s.subMeshCount; for (int i = 0; i < s.subMeshCount; i++) to.SetTriangles(s.GetTriangles(i), i); }
 }
  public enum LightType
 {

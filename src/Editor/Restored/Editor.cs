@@ -1786,7 +1786,7 @@ internal sealed class AvatarPanel : UserControl, IShaper, ISceneTool
         SkinnedMeshRenderer[] componentsInChildren = dummy.GetComponentsInChildren<SkinnedMeshRenderer>(inactive: true);
         foreach (SkinnedMeshRenderer skinnedMeshRenderer in componentsInChildren)
         {
-            Matrix4x4[] array = skinnedMeshRenderer.sharedMesh?.bindposes;
+            Matrix4x4[] array = skinnedMeshRenderer.sharedMesh?.rawBindposes;
             if (array == null)
             {
                 continue;

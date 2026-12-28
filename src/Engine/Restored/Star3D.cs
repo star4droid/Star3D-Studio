@@ -3086,22 +3086,22 @@ public sealed partial class BillboardRenderer : Renderer
                 vector4 = ((normalized.y < 0f) ? (-normalized) : normalized);
             }
             Vector3 vector5 = Vector3.up * bottom;
-            quad.vertices = new Vector3[4]
+            quad.rawVertices = new Vector3[4]
             {
                 vector5 - vector3,
                 vector5 + vector3,
                 vector5 + vector3 + vector4 * height,
                 vector5 - vector3 + vector4 * height
             };
-            quad.normals = new Vector3[4] { vector2, vector2, vector2, vector2 };
-            quad.tangents = new Vector4[4]
+            quad.rawNormals = new Vector3[4] { vector2, vector2, vector2, vector2 };
+            quad.rawTangents = new Vector4[4]
             {
                 new Vector4(vector3.x, 0f, vector3.z, 1f),
                 new Vector4(vector3.x, 0f, vector3.z, 1f),
                 new Vector4(vector3.x, 0f, vector3.z, 1f),
                 new Vector4(vector3.x, 0f, vector3.z, 1f)
             };
-            quad.uv = new Vector2[4]
+            quad.rawUv = new Vector2[4]
             {
                 new Vector2((float)num3 / (float)num, 0f),
                 new Vector2(((float)num3 + 1f) / (float)num, 0f),

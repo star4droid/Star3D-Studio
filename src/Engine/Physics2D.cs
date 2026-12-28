@@ -583,7 +583,7 @@ public abstract unsafe partial class Collider2D : Behaviour {
         }
         Mesh mesh = new Mesh();
         mesh.name = "Collider";
-        mesh.vertices = list.ToArray();
+        mesh.rawVertices = list.ToArray();
         mesh.triangles = list2.ToArray();
         mesh.RecalculateNormals();
         return mesh;

@@ -529,9 +529,9 @@ public static unsafe partial class GL {
                     return 0.005f;
                 }
             }
-            mesh.vertices = list2.ToArray();
-            mesh.colors = list3.ToArray();
-            mesh.uv = new Vector2[list2.Count];
+            mesh.rawVertices = list2.ToArray();
+            mesh.rawColors = list3.ToArray();
+            mesh.rawUv = new Vector2[list2.Count];
         }
         else
         {
@@ -592,9 +592,9 @@ public static unsafe partial class GL {
                     num2 += 3;
                 }
             }
-            mesh.vertices = vs.ToArray();
-            mesh.colors = cs.ToArray();
-            mesh.uv = us.ToArray();
+            mesh.rawVertices = vs.ToArray();
+            mesh.rawColors = cs.ToArray();
+            mesh.rawUv = us.ToArray();
         }
         mesh.SetTriangles(list, 0);
         mesh.RecalculateNormals();

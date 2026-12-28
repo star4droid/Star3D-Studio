@@ -826,7 +826,7 @@ public sealed class ModelAsset : PrefabAsset {
         SkinnedMeshRenderer[] componentsInChildren = root.GetComponentsInChildren<SkinnedMeshRenderer>(inactive: true);
         foreach (SkinnedMeshRenderer skinnedMeshRenderer2 in componentsInChildren)
         {
-            HashSet<int> hashSet = skinnedMeshRenderer2.sharedMesh?.boneWeights?.SelectMany((BoneWeight q) => new int[4]
+            HashSet<int> hashSet = skinnedMeshRenderer2.sharedMesh?.rawBoneWeights?.SelectMany((BoneWeight q) => new int[4]
             {
                 (q.weight0 > 0f) ? q.boneIndex0 : (-1),
                 (q.weight1 > 0f) ? q.boneIndex1 : (-1),
@@ -990,12 +990,12 @@ public sealed class ModelAsset : PrefabAsset {
     {
         ModelData.Geo geo2 = new ModelData.Geo
         {
-            v = m.vertices,
-            n = m.normals,
-            uv = ((m.uv.Length != 0) ? m.uv : null),
-            uv2 = ((m.uv2.Length != 0) ? m.uv2 : null),
-            col = ((m.colors.Length != 0) ? m.colors : null),
-            w = ((m.boneWeights.Length != 0) ? m.boneWeights : null)
+            v = m.rawVertices,
+            n = m.rawNormals,
+            uv = ((m.rawUv.Length != 0) ? m.rawUv : null),
+            uv2 = ((m.rawUv2.Length != 0) ? m.rawUv2 : null),
+            col = ((m.rawColors.Length != 0) ? m.rawColors : null),
+            w = ((m.rawBoneWeights.Length != 0) ? m.rawBoneWeights : null)
         };
         for (int j = 0; j < m.subMeshCount; j++)
         {
@@ -1020,25 +1020,25 @@ public sealed class ModelAsset : PrefabAsset {
                 Mesh mesh2 = new Mesh
                 {
                     name = $"{m.name} LOD{num7}",
-                    vertices = geo3.v,
-                    normals = geo3.n,
-                    bindposes = m.bindposes
+                    rawVertices = geo3.v,
+                    rawNormals = geo3.n,
+                    rawBindposes = m.rawBindposes
                 };
                 if (geo3.uv != null)
                 {
-                    mesh2.uv = geo3.uv;
+                    mesh2.rawUv = geo3.uv;
                 }
                 if (geo3.uv2 != null)
                 {
-                    mesh2.uv2 = geo3.uv2;
+                    mesh2.rawUv2 = geo3.uv2;
                 }
                 if (geo3.col != null)
                 {
-                    mesh2.colors = geo3.col;
+                    mesh2.rawColors = geo3.col;
                 }
                 if (geo3.w != null)
                 {
-                    mesh2.boneWeights = geo3.w;
+                    mesh2.rawBoneWeights = geo3.w;
                 }
                 mesh2.subMeshCount = m.subMeshCount;
                 for (int num9 = 0; num9 < geo3.parts.Count; num9++)
@@ -1093,7 +1093,7 @@ public sealed class ModelAsset : PrefabAsset {
         ModelData.Geo geo2 = Ready(num5);
         Mesh mesh2 = new Mesh
         {
-            vertices = ((k == 1f) ? geo2.v : geo2.v.Select((Vector3 v) => v * k).ToArray()),
+            rawVertices = ((k == 1f) ? geo2.v : geo2.v.Select((Vector3 v) => v * k).ToArray()),
             subMeshCount = Math.Max(1, geo2.parts.Count)
         };
         for (int num6 = 0; num6 < geo2.parts.Count; num6++)
@@ -1102,7 +1102,7 @@ public sealed class ModelAsset : PrefabAsset {
         }
         if (geo2.n != null)
         {
-            mesh2.normals = geo2.n;
+            mesh2.rawNormals = geo2.n;
         }
         else
         {
@@ -1110,23 +1110,23 @@ public sealed class ModelAsset : PrefabAsset {
         }
         if (geo2.uv != null)
         {
-            mesh2.uv = geo2.uv;
+            mesh2.rawUv = geo2.uv;
         }
         if (geo2.uv2 != null)
         {
-            mesh2.uv2 = geo2.uv2;
+            mesh2.rawUv2 = geo2.uv2;
         }
         if (geo2.col != null)
         {
-            mesh2.colors = geo2.col;
+            mesh2.rawColors = geo2.col;
         }
         if (st.tangents == ModelTangents.None)
         {
-            mesh2.tangents = Enumerable.Repeat(new Vector4(1f, 0f, 0f, 1f), geo2.v.Length).ToArray();
+            mesh2.rawTangents = Enumerable.Repeat(new Vector4(1f, 0f, 0f, 1f), geo2.v.Length).ToArray();
         }
         else if (geo2.tan != null && st.tangents == ModelTangents.Import)
         {
-            mesh2.tangents = geo2.tan;
+            mesh2.rawTangents = geo2.tan;
         }
         if (st.importBlendShapes)
         {
@@ -1137,8 +1137,8 @@ public sealed class ModelAsset : PrefabAsset {
         }
         if (sk != null && geo2.w != null)
         {
-            mesh2.boneWeights = Weights(geo2.w, st);
-            mesh2.bindposes = sk.bind.Select((Matrix4x4 b) =>
+            mesh2.rawBoneWeights = Weights(geo2.w, st);
+            mesh2.rawBindposes = sk.bind.Select((Matrix4x4 b) =>
             {
                 b.m03 *= k;
                 b.m13 *= k;
@@ -1152,12 +1152,12 @@ public sealed class ModelAsset : PrefabAsset {
             if (tuple.HasValue)
             {
                 (Vector3[], Vector3[], Vector2[], Vector2[], int[][]) valueOrDefault2 = tuple.GetValueOrDefault();
-                mesh2.vertices = valueOrDefault2.Item1;
-                mesh2.normals = valueOrDefault2.Item2;
-                mesh2.uv = valueOrDefault2.Item3;
-                mesh2.uv2 = valueOrDefault2.Item4;
-                mesh2.tangents = Array.Empty<Vector4>();
-                mesh2.colors = Array.Empty<Color>();
+                mesh2.rawVertices = valueOrDefault2.Item1;
+                mesh2.rawNormals = valueOrDefault2.Item2;
+                mesh2.rawUv = valueOrDefault2.Item3;
+                mesh2.rawUv2 = valueOrDefault2.Item4;
+                mesh2.rawTangents = Array.Empty<Vector4>();
+                mesh2.rawColors = Array.Empty<Color>();
                 mesh2.subMeshCount = valueOrDefault2.Item5.Length;
                 for (int num7 = 0; num7 < valueOrDefault2.Item5.Length; num7++)
                 {

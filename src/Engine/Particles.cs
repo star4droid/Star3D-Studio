@@ -675,13 +675,13 @@ sealed class FlowMesh { public FlowV[] v = new FlowV[1024]; public int[] i = new
     public void Give(Mesh m, Matrix4x4 to)
     {
         m.Clear();
-        m.vertices = (from q in v.AsSpan(0, nv).ToArray()
+        m.rawVertices = (from q in v.AsSpan(0, nv).ToArray()
             select to.MultiplyPoint3x4(q.p)).ToArray();
-        m.normals = (from q in v.AsSpan(0, nv).ToArray()
+        m.rawNormals = (from q in v.AsSpan(0, nv).ToArray()
             select to.MultiplyVector(q.n).normalized).ToArray();
-        m.uv = (from q in v.AsSpan(0, nv).ToArray()
+        m.rawUv = (from q in v.AsSpan(0, nv).ToArray()
             select q.uv).ToArray();
-        m.colors = (from q in v.AsSpan(0, nv).ToArray()
+        m.rawColors = (from q in v.AsSpan(0, nv).ToArray()
             select q.c).ToArray();
         if (extra) { m.SetUVs(0, v.AsSpan(0, nv).ToArray().Select((q, k) => new Vector4(q.uv.x, q.uv.y, x0[k].z, x0[k].w)).ToList()); m.SetUVs(1, x1.AsSpan(0, nv).ToArray()); m.SetUVs(2, x2.AsSpan(0, nv).ToArray()); m.SetUVs(3, x3.AsSpan(0, nv).ToArray()); }
         m.triangles = i.AsSpan(0, ni).ToArray();

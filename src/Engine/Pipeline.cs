@@ -41,7 +41,7 @@ public static partial class Gizmos {
         }
         Matrix4x4 matrix4x = matrix;
         matrix *= Matrix4x4.TRS(p, r, s);
-        Vector3[] vertices = m.vertices;
+        Vector3[] vertices = m.rawVertices;
         HashSet<long> hashSet = new HashSet<long>();
         for (int i = 0; i < m.subMeshCount; i++)
         {

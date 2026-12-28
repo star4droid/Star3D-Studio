@@ -13,14 +13,14 @@ public class PhysicsMaterial : Asset {
 public partial struct RaycastHit {
     internal ulong id; public Vector3 point { get; set; } public Vector3 normal { get; set; } public float distance { get; set; } public int triangleIndex { get; internal set; } internal float u, v; public Vector3 barycentricCoordinate => new(1 - u - v, u, v);
     public readonly Collider collider => World.Col(id); public readonly int colliderInstanceID => (int)id; public readonly Rigidbody rigidbody => collider?.attachedRigidbody; public readonly Transform transform => collider is { } c && c != null ? c.attachedRigidbody is { } r && r != null ? r.transform : c.transform : null;
-    public readonly Vector2 textureCoord { get { if (collider is not MeshCollider { sharedMesh: { } m } || triangleIndex < 0) return default; var t = m.triangles; var q = m.uv; int i = triangleIndex * 3; if (i + 2 >= t.Length || q.Length == 0) return default; return q[t[i]] * (1 - u - v) + q[t[i + 1]] * u + q[t[i + 2]] * v; } }
+    public readonly Vector2 textureCoord { get { if (collider is not MeshCollider { sharedMesh: { } m } || triangleIndex < 0) return default; var t = m.triangles; var q = m.rawUv; int i = triangleIndex * 3; if (i + 2 >= t.Length || q.Length == 0) return default; return q[t[i]] * (1 - u - v) + q[t[i + 1]] * u + q[t[i + 2]] * v; } }
     internal RaycastHit(in Px.Hit h) { id = h.id; point = h.p; normal = h.n; distance = h.d; triangleIndex = h.face; u = h.u; v = h.v; }
 
     public Vector2 textureCoord2
     {
         get
         {
-            if (!(collider is MeshCollider { sharedMesh: { } sharedMesh }) || sharedMesh.uv2.Length != sharedMesh.vertexCount || triangleIndex < 0)
+            if (!(collider is MeshCollider { sharedMesh: { } sharedMesh }) || sharedMesh.rawUv2.Length != sharedMesh.vertexCount || triangleIndex < 0)
             {
                 return default;
             }
@@ -31,7 +31,7 @@ public partial struct RaycastHit {
                 return default;
             }
             Vector3 vector = barycentricCoordinate;
-            Vector2[] uv = sharedMesh.uv2;
+            Vector2[] uv = sharedMesh.rawUv2;
             return uv[triangles[num]] * vector.x + uv[triangles[num + 1]] * vector.y + uv[triangles[num + 2]] * vector.z;
         }
     }

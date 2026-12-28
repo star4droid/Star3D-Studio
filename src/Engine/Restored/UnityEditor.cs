@@ -414,7 +414,7 @@ public static partial class Handles
             array[num] = item;
             num++;
         }
-        mesh2.vertices = array;
+        mesh2.rawVertices = array;
         List<int> list = new List<int>();
         for (int i = 1; i < p.Count; i++)
         {
