@@ -2546,6 +2546,7 @@ internal static class Scripted
                 Dispatcher.UIThread.Post(p.Scan);
             }
         };
+        EditorHost.withPicture = (Action a) => { if (!m.View.IsEffectivelyVisible || m.View.Bounds.Width < 1) return false; m.View.Later(a); return true; };
         EditorHost.repaint = () =>
         {
             Dispatcher.UIThread.Post(() =>
@@ -2696,9 +2697,10 @@ internal static class Scripted
         };
         timer.Tick += (object? _, EventArgs _) =>
         {
-            if (EditorApplication.Busy)
+            // where the game is drawn, so that tools can draw with cameras of their own and read the picture
+            if (EditorApplication.Busy && !waits)
             {
-                EditorApplication.Tick();
+                waits = true; if (EditorHost.withPicture?.Invoke(() => { waits = false; EditorApplication.Tick(); }) != true) { waits = false; EditorApplication.Tick(); }
             }
             foreach (EditorWindow item2 in EditorWindow.Opened)
             {
@@ -2711,9 +2713,12 @@ internal static class Scripted
         timer.Start();
     }
 
+    static bool waits;
+
     public static void Stop()
     {
         timer?.Stop();
+        waits = false;
     }
 
     private static void Fresh()

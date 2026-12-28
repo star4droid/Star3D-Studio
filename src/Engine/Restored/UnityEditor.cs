@@ -4516,6 +4516,9 @@ public static partial class EditorHost
 
     public static Action repaint;
 
+    /// Runs something where cameras can draw. False when nothing is drawn now.
+    public static Func<Action, bool> withPicture;
+
     public static Action dirty;
 
     public static Action<EditorWindow> show;
