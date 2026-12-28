@@ -26,6 +26,14 @@ public static unsafe partial class GL {
     internal static bool Takes(int f) => !many.Contains((epoch, f)) || twins.ContainsKey((epoch, f));
     internal static void MsTexture(int att, int tex, int samples) { if (texMsExt != null && !phone) texMsExt(FBO, att, TEX2D, tex, 0, samples); else fboTex(FBO, att, TEX2D, tex, 0); if (att != COLOR0) return; int f = into; Many(true); int p = NewFbo(); BindFbo(p); fboTex(FBO, att, TEX2D, tex, 0); BindFbo(f); twins[(epoch, f)] = p; }
     internal static void MsRbo(int att, int rb, int fmt, int w, int h, int samples) { bindRbo(RBO, rb); if (rbMsExt != null && !phone) rbMsExt(RBO, samples, fmt, w, h); else rbStorage(RBO, fmt, w, h); fboRb(FBO, att, RBO, rb); }
+    /// Memory for what changes with every picture. Each piece gets a buffer that no picture still on its way to the screen can be reading: writing into one that is being read
+    /// makes a phone's driver stop, or copy all of it, once for every drawing. Four turns are kept, one more than pictures can wait.
+    static readonly List<(int id, int room)>[] turns = [new(), new(), new(), new()]; static int turn, used_, turnEpoch = -1; public static int uploads; public static long uploaded;
+    /// A new picture begins.
+    internal static void Turn() { turn = (turn + 1) & 3; used_ = 0; }
+    /// Puts the data into fresh memory and leaves that buffer bound to the target. Returns the buffer.
+    internal static int Fresh<T>(int target, ReadOnlySpan<T> d) where T : unmanaged { if (turnEpoch != epoch) { turnEpoch = epoch; foreach (var l in turns) l.Clear(); used_ = 0; } if (used_ >= 2048) Turn(); /* many small pictures were made and none was shown */ var t = turns[turn]; int n = d.Length * sizeof(T); if (used_ == t.Count) t.Add((NewBuffer(), 0)); var (id, room) = t[used_]; bindBuffer(target, id); if (room < n) { room = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(n, 1024)); bufferData(target, room, null, DYNAMIC); t[used_] = (id, room); } used_++; if (n > 0) fixed (T* p = d) bufferSub(target, 0, n, p); uploads++; uploaded += n; return id; }
+    const int DYNAMIC = 0x88E8;
     static delegate* unmanaged<int, nint, nint, int, void*> mapPart; static delegate* unmanaged<int, byte> unmapIt; const int Room = 1 << 20; static readonly Dictionary<(int, int), int> streams = new();
     /// Adds a few bytes behind the ones that earlier draws still read, instead of asking the driver for new memory every time, and tells where they are. The buffer stays bound.
     internal static nint Stream(int buffer, ReadOnlySpan<byte> d) { More(); bindBuffer(ARRAY, buffer); var k = (epoch, buffer); if (d.Length > Room / 4 || mapPart == null || unmapIt == null) { streams.Remove(k); fixed (byte* p = d) bufferData(ARRAY, d.Length, p, STREAM); return 0; }

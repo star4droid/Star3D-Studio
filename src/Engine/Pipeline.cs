@@ -238,7 +238,11 @@ public static partial class RenderPipeline {
     static readonly List<Vector4> boneData = new(); static readonly Dictionary<(Transform, int), List<(SkinnedMeshRenderer r, int at)>> boneSets = new();
     /// Where the bones of this body are kept. The parts of one figure (head, arms, clothes) mostly hang on the same bones, so these are worked out once.
     static int Skeleton(SkinnedMeshRenderer r) { int at = boneData.Count / 3; if (r.bones.Length > 0 && r.bones[0] is { } first) { var k = (first, r.BoneCount); if (!boneSets.TryGetValue(k, out var l)) boneSets[k] = l = new(); foreach (var (o, i) in l) if (r.SameBones(o)) return i; l.Add((r, at)); } r.Matrices(boneData); return at; }
-     static int boneTex, boneEpoch; static int BoneTex() { if (boneEpoch == GL.epoch) return boneTex; boneEpoch = GL.epoch; boneTex = GL.NewTexture(); GL.BindTexture(5, boneTex); GL.TexImage(0, 0x8814, 1, 1, GL.RGBA, GL.FLOAT, default); foreach (var (k, x) in new[] { (0x2801, 0x2600), (0x2800, 0x2600), (0x2802, 0x812F), (0x2803, 0x812F) }) GL.TexParam(k, x); return boneTex; } static void Bones() { int rows = (boneData.Count + 1022) / 1023; while (boneData.Count < rows * 1023) boneData.Add(default); GL.BindTexture(5, BoneTex()); GL.TexImage(0, 0x8814, 1023, rows, GL.RGBA, GL.FLOAT, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(boneData))); }
+    /// A small picture of numbers that is written anew for every picture. Four take turns, so that none is written while the chip still reads it.
+    sealed class Numbers(int unit) { readonly int[] id = new int[4], w = new int[4], h = new int[4]; int at, epoch = -1; public int Now { get { if (epoch != GL.epoch) Make(); return id[at]; } }
+        void Make() { epoch = GL.epoch; at = 0; for (int i = 0; i < 4; i++) { id[i] = GL.NewTexture(); GL.BindTexture(unit, id[i]); (w[i], h[i]) = (1, 1); GL.TexImage(0, 0x8814, 1, 1, GL.RGBA, GL.FLOAT, default); foreach (var (k, x) in new[] { (0x2801, 0x2600), (0x2800, 0x2600), (0x2802, 0x812F), (0x2803, 0x812F) }) GL.TexParam(k, x); } }
+        public void Put(int nw, int nh, ReadOnlySpan<byte> d) { if (epoch != GL.epoch) Make(); at = (at + 1) & 3; GL.BindTexture(unit, id[at]); if (w[at] != nw || h[at] < nh) { (w[at], h[at]) = (nw, nh); GL.TexImage(0, 0x8814, nw, nh, GL.RGBA, GL.FLOAT, d); } else GL.TexPart(0, 0, nw, nh, GL.RGBA, GL.FLOAT, d); GL.uploads++; GL.uploaded += d.Length; } }
+    static readonly Numbers bones_ = new(5), lamps_ = new(16); static int BoneTex() => bones_.Now; static void Bones() { int rows = (boneData.Count + 1022) / 1023; while (boneData.Count < rows * 1023) boneData.Add(default); bones_.Put(1023, rows, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(boneData))); }
     /// In the first picture of a scene everything is drawn, also what stands behind the camera, so that shaders, pictures and shapes are ready before the game moves on and not when something comes into view.
     static int look; internal static void Look(int l) { if (l == look) return; look = l; warmed = null; } static bool warming; static Scene warmed; static void Warm(in View v) { warming = false; if (!Runtime.isPlaying || v.cam is null || v.capture || v.only != null || v.cam.targetTexture != null || ReferenceEquals(warmed, SceneManager.current)) return; warmed = SceneManager.current; warming = true; }
     static readonly Plane[] fr = new Plane[6]; static void Frustum(in Matrix4x4 m) { Vector4 a = m.GetRow(3); for (int i = 0; i < 6; i++) { var r = m.GetRow(i / 2); var p = (i & 1) == 0 ? a + r : a - r; Vector3 n = p; float l = n.magnitude; fr[i] = new() { normal = n / l, distance = p.w / l }; } } static bool Inside(in Bounds b, int planes = 6) { for (int i = 0; i < planes; i++) { var n = fr[i].normal; if (Vector3.Dot(n, b.center) + fr[i].distance + MathF.Abs(n.x) * b.extents.x + MathF.Abs(n.y) * b.extents.y + MathF.Abs(n.z) * b.extents.z < 0) return false; } return true; }
@@ -247,7 +251,7 @@ public static partial class RenderPipeline {
     static Item[] lying = []; static int[] order = []; static Comparison<int> inOrder, inShadow;
     /// Puts the list in order by moving numbers around instead of the records themselves, each of which is moved once.
     static void Arrange(List<Item> l, Comparison<int> by) { int n = l.Count; if (n < 2) return; if (lying.Length < n) { lying = new Item[n * 3 / 2 + 16]; order = new int[lying.Length]; } l.CopyTo(lying); for (int i = 0; i < n; i++) order[i] = i; var o = order.AsSpan(0, n); o.Sort(by); var to = CollectionsMarshal.AsSpan(l); for (int i = 0; i < n; i++) to[i] = lying[o[i]]; Array.Clear(lying, 0, n); }
-    static int InShadow(in Item a, in Item b) { int c = (a.bone < 0).CompareTo(b.bone < 0); if (c != 0) return c; c = a.mesh.GetInstanceID().CompareTo(b.mesh.GetInstanceID()); if (c != 0) return c; c = a.sub.CompareTo(b.sub); if (c == 0) c = a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); return c != 0 ? c : a.bone.CompareTo(b.bone); }
+    static int InShadow(in Item a, in Item b) { bool x = Bare(a.mat), y = Bare(b.mat); int c = y.CompareTo(x); if (c != 0) return c; c = (a.bone < 0).CompareTo(b.bone < 0); if (c != 0) return c; c = a.mesh.GetInstanceID().CompareTo(b.mesh.GetInstanceID()); if (c != 0) return c; c = a.sub.CompareTo(b.sub); if (c == 0 && !x) c = a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); return c != 0 ? c : a.bone.CompareTo(b.bone); }
     static int InOrder(in Item a, in Item b7)
     {
         bool late = a.Late;
@@ -342,7 +346,11 @@ public static partial class RenderPipeline {
         num12 = (((object)a.lm != null) ? a.lm.GetInstanceID() : 0).CompareTo(((object)b7.lm != null) ? b7.lm.GetInstanceID() : 0);
         if (num12 == 0) num12 = a.fade.CompareTo(b7.fade); if (num12 == 0 && (object)a.probe == b7.probe) num12 = a.pw.CompareTo(b7.pw); if (num12 == 0 && (object)a.probe == b7.probe && (object)a.probe2 != b7.probe2) num12 = (a.probe2?.GetInstanceID() ?? 0).CompareTo(b7.probe2?.GetInstanceID() ?? 0); return (num12 == 0 && !(a.probe == b7.probe)) ? (((object)a.probe != null) ? a.probe.GetInstanceID() : 0).CompareTo(((object)b7.probe != null) ? b7.probe.GetInstanceID() : 0) : num12;
     }
-    static void Instances(List<Matrix4x4> l) { nint at = GL.Stream(ibo, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(l))); for (int i = 0; i < 4; i++) GL.Attrib(8 + i, 4, GL.FLOAT, false, 64, (int)at + i * 16, 1); }
+    static void Instances(List<Matrix4x4> l) { GL.Fresh<Matrix4x4>(GL.ARRAY, CollectionsMarshal.AsSpan(l)); Stand(0); }
+    static void Stand(int first) { for (int i = 0; i < 4; i++) GL.Attrib(8 + i, 4, GL.FLOAT, false, 64, first * 64 + i * 16, 1); }
+    /// Where everything of a pass stands, worked out before the first drawing and handed to the chip in one go.
+    static readonly List<Matrix4x4> stands = new(); static (int next, int first, int count)[] runs = new (int, int, int)[256];
+    static void Room(int n) { stands.Clear(); if (runs.Length < n) runs = new (int, int, int)[n * 2]; }
     internal static void Texture(int unit, Texture t, Texture2D fallback) => GL.BindTexture(unit, (t == null ? fallback : t).Handle() is var h && h != 0 ? h : fallback.Handle());
     /// Draws one camera into the framebuffer. Sizes are in pixels.
     
@@ -423,7 +431,7 @@ public static partial class RenderPipeline {
 }
     private static void LightUniforms()
 {
-    TableTex();
+    GL.BindTexture(16, lamps_.Now);
     GL.Set(cur["uLT"], 16);
     GL.Set(cur["uLPx"], 1f / (float)Math.Max(1, localSize));
     GL.Set(cur["uLShadow"], 9);
@@ -641,11 +649,19 @@ public static partial class RenderPipeline {
 }
     static int ShadowTexture() { int want = QualitySettings.shadowResolution; if (shadowSize == want) return shadowTex; if (shadowSize != 0) { GL.DelTexture(shadowTex); GL.DelFbo(shadowFbo); } shadowSize = want; (shadowTex, shadowFbo) = DepthPicture(want, 4); return shadowTex; }
     static (int, int) DepthPicture(int size, int unit) { int t = GL.NewTexture(); GL.BindTexture(unit, t); GL.TexImage(0, GL.DEPTH24, size, size, GL.DEPTH_COMP, GL.UINT, default); GL.TexParam(0x2801, 0x2601); GL.TexParam(0x2800, 0x2601); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); GL.TexParam(0x884C, 0x884E); GL.TexParam(0x884D, 0x203); int f = GL.NewFbo(); GL.BindFbo(f); GL.FboTexture(GL.DEPTH_ATT, t); GL.NoColor(); GL.Clear(Color.black, false); return (t, f); }
-    static bool DepthState(int size) { GL.Enable(GL.SCISSOR, false); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Viewport(0, 0, size, size); GL.Clear(Color.black, false); if (!depth.Use()) return false; GL.Set(depth["uTex"], 0); GL.Set(depth["uBones"], 5); GL.BindTexture(5, BoneTex()); GL.Enable(GL.POLY_OFFSET); GL.PolygonOffset(1.5f, 2); GL.Enable(GL.CULL, false); Arrange(casters, inShadow ??= (x, y) => InShadow(in lying[x], in lying[y])); return true; }
+    static bool DepthState(int size) { GL.Enable(GL.SCISSOR, false); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Viewport(0, 0, size, size); GL.Clear(Color.black, false); if (!depth.Use()) return false; GL.BindTexture(5, BoneTex()); GL.Enable(GL.POLY_OFFSET); GL.PolygonOffset(1.5f, 2); GL.Enable(GL.CULL, false); Arrange(casters, inShadow ??= (x, y) => InShadow(in lying[x], in lying[y])); return true; }
     /// Bodies with bones that share mesh and material are drawn together: their place comes from the bones, so the free corner of the matrix tells where each one's bones begin.
     internal static bool together = true; static bool Alike(Material m) => together && (m.customShader is null || m.customShader == null); static Matrix4x4 Boned(Matrix4x4 m, int bone) { m.m00 = bone; return m; }
-    static void Cast(in Matrix4x4 m) { GL.Set(depth["uVP"], m); Frustum(m);
-            for (int i = 0; i < casters.Count;) { var it = casters[i]; batch.Clear(); int j = i; if (it.crowd is { } cw) { var one = it.mesh.bounds; cw.Seen(in one, fr, batch, false); j++; } else while (j < casters.Count && casters[j].crowd is null && casters[j].mesh == it.mesh && casters[j].sub == it.sub && casters[j].mat == it.mat && (it.bone < 0 ? casters[j].bone < 0 : casters[j].bone == it.bone && j == i || casters[j].bone >= 0 && Alike(it.mat)) && batch.Count < 1023) { if (Inside(casters[j].b)) batch.Add(it.bone >= 0 && Alike(it.mat) ? Boned(casters[j].m, casters[j].bone) : casters[j].m); j++; } i = j; if (batch.Count == 0 || !it.mesh.Bind()) continue; if (it.mat.customShader is { } cs && cs != null && (cs.lab != null ? cs.lab.Caster(it.mat) : cs.Caster(it.mat.surface == SurfaceType.Cutout)) is { } dp && dp.Use()) { GL.Set(dp["uVP"], m); GL.Set(dp["uProc"], it.mesh.how != null ? 1 : 0); GL.Set(dp["uTime"], Clock()); GL.Set(dp["uBones"], 5); GL.Set(dp["uBone"], it.bone); GL.Set(dp["uPbr"], new Vector4(it.mat.metallic, it.mat.smoothness, it.mat.cutoff, it.mat.normalScale)); GL.Set(dp["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); cs.Feed(dp, it.mat); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.shadowBatches++; depth.Use(); continue; } GL.Set(depth["uBone"], it.bone >= 0 && Alike(it.mat) ? 1 << 20 : it.bone); bool cut = it.mat.surface == SurfaceType.Cutout; GL.Set(depth["uCut"], cut ? new Vector2(it.mat.cutoff, it.mat.color.a) : Vector2.zero); GL.Set(depth["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); if (cut) Texture(0, it.mat.mainTexture, Texture2D.whiteTexture); Instances(batch); it.mesh.Draw(it.sub, batch.Count); stats.shadowBatches++; } }
+    /// Throws a shadow by its shape alone: then the material does not matter, shapes that differ only in it are drawn together, and the chip need not look at a single dot.
+    static bool Bare(Material m) => m.surface != SurfaceType.Cutout && (m.customShader is null || m.customShader == null); static readonly ShaderProgram depthBare = new("Depth only", depth.VertexText, "void main() { }");
+    static void Cast(in Matrix4x4 m) { Frustum(m); Room(casters.Count); int n = 0; var cs_ = CollectionsMarshal.AsSpan(casters);
+            for (int i = 0; i < cs_.Length;) { ref var it = ref cs_[i]; int first = stands.Count, j = i; if (it.crowd is { } cw) { var one = it.mesh.bounds; batch.Clear(); cw.Seen(in one, fr, batch, false); stands.AddRange(batch); j++; } else { bool bare = Bare(it.mat), join = it.bone >= 0 && Alike(it.mat); while (j < cs_.Length && cs_[j].crowd is null && cs_[j].mesh == it.mesh && cs_[j].sub == it.sub && (cs_[j].mat == it.mat || bare && Bare(cs_[j].mat)) && (it.bone < 0 ? cs_[j].bone < 0 : join && cs_[j].bone >= 0 || j == i) && stands.Count - first < 1023) { if (Inside(cs_[j].b)) stands.Add(join ? Boned(cs_[j].m, cs_[j].bone) : cs_[j].m); j++; } } if (stands.Count > first) runs[n++] = (i, first, stands.Count - first); i = j; }
+            if (n == 0) return; int store = GL.Fresh<Matrix4x4>(GL.ARRAY, CollectionsMarshal.AsSpan(stands)); ShaderProgram on = null;
+            for (int q = 0; q < n; q++) { var (i, first, count) = runs[q]; ref var it = ref cs_[i]; if (!it.mesh.Bind()) continue; GL.BindBuffer(GL.ARRAY, store); Stand(first); int bone = it.bone >= 0 && Alike(it.mat) ? 1 << 20 : it.bone;
+                if (it.mat.customShader is { } cs && cs != null && (cs.lab != null ? cs.lab.Caster(it.mat) : cs.Caster(it.mat.surface == SurfaceType.Cutout)) is { } dp && dp.Use()) { on = null; GL.Set(dp["uVP"], m); GL.Set(dp["uProc"], it.mesh.how != null ? 1 : 0); GL.Set(dp["uTime"], Clock()); GL.Set(dp["uBones"], 5); GL.Set(dp["uBone"], it.bone); GL.Set(dp["uPbr"], new Vector4(it.mat.metallic, it.mat.smoothness, it.mat.cutoff, it.mat.normalScale)); GL.Set(dp["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); cs.Feed(dp, it.mat); if (it.mesh.Bind()) { GL.BindBuffer(GL.ARRAY, store); Stand(first); it.mesh.Draw(it.sub, count); stats.shadowBatches++; } continue; }
+                bool cut = it.mat.surface == SurfaceType.Cutout; var p = cut ? depth : depthBare; if (on != p) { if (!p.Use()) { p = depth; if (!p.Use()) return; } on = p; GL.Set(p["uVP"], m); GL.Set(p["uTex"], 0); GL.Set(p["uBones"], 5); }
+                GL.Set(p["uBone"], bone); if (p == depth) { GL.Set(p["uCut"], cut ? new Vector2(it.mat.cutoff, it.mat.color.a) : Vector2.zero); GL.Set(p["uST"], new Vector4(it.mat.tiling.x, it.mat.tiling.y, it.mat.offset.x, it.mat.offset.y)); if (cut) Texture(0, it.mat.mainTexture, Texture2D.whiteTexture); }
+                it.mesh.Draw(it.sub, count); stats.shadowBatches++; } }
     private static void Shadows(Light sun, in View v, in Matrix4x4 vp)
 {
     ShadowTexture();
@@ -890,10 +906,6 @@ public static partial class RenderPipeline {
     private static readonly Vector4[] table = new Vector4[320];
 
     internal static Vector3? eyeNow;
-
-    private static int tableTex;
-
-    private static int tableEpoch;
 
     private static bool special;
 
@@ -2378,6 +2390,7 @@ public static partial class RenderPipeline {
         void Pass(int a, int num10)
         {
             cur = null;
+            int store = Places(a, num10, in view);
             int num9 = a;
             while (num9 < num10)
             {
@@ -2413,37 +2426,45 @@ public static partial class RenderPipeline {
                 }
                 else
                 {
-                    batch.Clear();
-                    int l;
-                    if (it6.crowd is { } cw) { var one = it6.mesh.bounds; Frustum((view.cam?.ownCull).GetValueOrDefault(view.proj * view.view)); cw.Seen(in one, fr, batch, true); l = num9 + 1; } else for (l = num9; l < num10 && It(l).crowd is null && !It(l).Flat && (object)It(l).canvas == null && (object)It(l).flow == null && (object)It(l).decal == null && (object)It(l).fx == null && It(l).mat == it6.mat && It(l).mesh == it6.mesh && It(l).sub == it6.sub && It(l).flip == it6.flip && It(l).receive == it6.receive && (object)It(l).probe == it6.probe && (object)It(l).probe2 == it6.probe2 && It(l).pw == it6.pw && It(l).fade == it6.fade && (object)It(l).lm == it6.lm && It(l).sh == it6.sh && It(l).lkey == it6.lkey && (it6.bone < 0 ? It(l).bone < 0 : l == num9 || It(l).bone >= 0 && Alike(it6.mat)); l++)
-                    {
-                        if (batch.Count >= 1023)
-                        {
-                            break;
-                        }
-                        Matrix4x4 m2 = It(l).m;
-                        if ((object)it6.lm != null && it6.mesh != null)
-                        {
-                            m2.m30 = (float)It(l).lx / (float)it6.lm.width;
-                            m2.m31 = (float)It(l).ly / (float)it6.ls;
-                        }
-                        m2.m32 = It(l).tint;
-                        batch.Add(it6.bone >= 0 && Alike(it6.mat) ? Boned(m2, It(l).bone) : m2);
-                    }
-                    if (it6.mat.customShader is { lab: not null } ls && ls != null && DrawLab(in it6, ls, batch, it6.Late)) { } else if (Choose(it6.mat, in it6, true) && it6.mesh.Bind())
+                    var (l, first, count) = runs[num9 - a];
+                    if (count == 0) { num9 = l; continue; } if (it6.mat.customShader is { lab: not null } ls && ls != null && DrawLab(in it6, ls, Part(first, count), it6.Late)) { } else if (Choose(it6.mat, in it6, true) && it6.mesh.Bind())
                     {
                         Setup(in it6);
                         GL.Set(cur["uBone"], it6.bone >= 0 && Alike(it6.mat) ? 1 << 20 : it6.bone);
-                        Instances(batch);
-                        it6.mesh.Draw(it6.sub, batch.Count);
+                        GL.BindBuffer(GL.ARRAY, store); Stand(first);
+                        it6.mesh.Draw(it6.sub, count);
                         stats.batches++;
-                        stats.instances += batch.Count;
-                        stats.triangles += it6.mesh.TriangleCount(it6.sub) * batch.Count;
+                        stats.instances += count;
+                        stats.triangles += it6.mesh.TriangleCount(it6.sub) * count;
                     }
                     num9 = l;
                 }
             }
         }
+    }
+
+    static List<Matrix4x4> Part(int first, int count) { batch.Clear(); batch.AddRange(CollectionsMarshal.AsSpan(stands).Slice(first, count)); return batch; }
+    static bool Solid(in Item i) => i.crowd is null && !i.Flat && i.canvas is null && i.flow is null && i.decal is null && i.fx is null;
+    /// Finds what can be drawn together between two places of the list, and gives the chip where all of it stands.
+    static int Places(int a, int b, in View view)
+    {
+        Room(b - a); var all = CollectionsMarshal.AsSpan(items); bool framed = false;
+        for (int i = a; i < b;)
+        {
+            ref var it = ref all[i]; int first = stands.Count, l = i + 1;
+            if (it.crowd is { } cw) { if (!framed) { framed = true; Frustum((view.cam?.ownCull).GetValueOrDefault(view.proj * view.view)); } var one = it.mesh.bounds; batch.Clear(); cw.Seen(in one, fr, batch, true); stands.AddRange(batch); }
+            else if (Solid(in it))
+            {
+                bool join = it.bone >= 0 && Alike(it.mat);
+                for (l = i; l < b && l - i < 1023; l++)
+                {
+                    ref var x = ref all[l]; if (l > i && !(Solid(in x) && x.mat == it.mat && x.mesh == it.mesh && x.sub == it.sub && x.flip == it.flip && x.receive == it.receive && (object)x.probe == it.probe && (object)x.probe2 == it.probe2 && x.pw == it.pw && x.fade == it.fade && (object)x.lm == it.lm && x.sh == it.sh && x.lkey == it.lkey && (it.bone < 0 ? x.bone < 0 : join && x.bone >= 0))) break;
+                    var m = x.m; if (it.lm is not null && it.mesh != null) { m.m30 = (float)x.lx / it.lm.width; m.m31 = (float)x.ly / it.ls; } m.m32 = x.tint; stands.Add(join ? Boned(m, x.bone) : m);
+                }
+            }
+            runs[i - a] = (l, first, stands.Count - first); i = l;
+        }
+        return stands.Count > 0 ? GL.Fresh<Matrix4x4>(GL.ARRAY, CollectionsMarshal.AsSpan(stands)) : 0;
     }
 
     private static void Env(ShaderProgram p, SceneRender r)
@@ -2517,35 +2538,7 @@ public static partial class RenderPipeline {
                 table[256 + i * 4 + j] = lsm[i].GetColumn(j);
             }
         }
-        TableTex();
-        GL.TexImage(0, 34836, 64, 5, 6408, 5126, MemoryMarshal.AsBytes((Span<Vector4>)table));
-    }
-
-    private static void TableTex()
-    {
-        if (tableEpoch != GL.epoch)
-        {
-            tableEpoch = GL.epoch;
-            tableTex = GL.NewTexture();
-            GL.BindTexture(16, tableTex);
-            GL.TexImage(0, 34836, 64, 5, 6408, 5126, MemoryMarshal.AsBytes((Span<Vector4>)table));
-            (int, int)[] array = new (int, int)[4]
-            {
-                (10241, 9728),
-                (10240, 9728),
-                (10242, 33071),
-                (10243, 33071)
-            };
-            for (int i = 0; i < array.Length; i++)
-            {
-                var (n, v) = array[i];
-                GL.TexParam(n, v);
-            }
-        }
-        else
-        {
-            GL.BindTexture(16, tableTex);
-        }
+        lamps_.Put(64, 5, MemoryMarshal.AsBytes((Span<Vector4>)table));
     }
 
     private static void UseLights(long key)
