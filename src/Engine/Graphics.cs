@@ -1277,7 +1277,7 @@ public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> agai
     }
 }
 /// A picture that cameras and videos draw into.
-public partial class RenderTexture : Texture { [Show] public Vector2Int size { get => new(width, height); set { width = Mathf.Clamp(value.x, 1, 4096); height = Mathf.Clamp(value.y, 1, 4096); } } public RenderTexture() : this(512, 512) { } ~RenderTexture() { if (fbo == 0) return; GL.Throw(epoch, 3, fbo); GL.Throw(epoch, 2, color); GL.Throw(epoch, 4, zb); } public void Release()
+public partial class RenderTexture : Texture { [Show] public Vector2Int size { get => new(width, height); set { width = Mathf.Clamp(value.x, 1, 4096); height = Mathf.Clamp(value.y, 1, 4096); } } public RenderTexture() : this(512, 512) { } GL.Owned own; public void Release()
 {
     if (fbo != 0 && epoch == GL.epoch)
     {
@@ -1297,9 +1297,9 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
     epoch = GL.epoch;
     w0 = width;
     h0 = height;
-    fbo = GL.NewFbo();
-    color = GL.NewTexture();
-    zb = GL.NewRbo();
+    own = null; fbo = GL.NewFbo(ref own);
+    color = GL.NewTexture(ref own);
+    zb = GL.NewRbo(ref own);
     var (kind, order, unit) = GL.Kind(format, enableRandomWrite); bool deepOnly = order == 0x1902;
     GL.BindTexture(20, color);
     if (enableRandomWrite && GL.CanCompute && !deepOnly)

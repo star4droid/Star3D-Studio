@@ -240,6 +240,106 @@ public static partial class RenderPipeline {
     static int Skeleton(SkinnedMeshRenderer r) { int at = boneData.Count / 3; if (r.bones.Length > 0 && r.bones[0] is { } first) { var k = (first, r.BoneCount); if (!boneSets.TryGetValue(k, out var l)) boneSets[k] = l = new(); foreach (var (o, i) in l) if (r.SameBones(o)) return i; l.Add((r, at)); } r.Matrices(boneData); return at; }
      static int boneTex, boneEpoch; static int BoneTex() { if (boneEpoch == GL.epoch) return boneTex; boneEpoch = GL.epoch; boneTex = GL.NewTexture(); GL.BindTexture(5, boneTex); GL.TexImage(0, 0x8814, 1, 1, GL.RGBA, GL.FLOAT, default); foreach (var (k, x) in new[] { (0x2801, 0x2600), (0x2800, 0x2600), (0x2802, 0x812F), (0x2803, 0x812F) }) GL.TexParam(k, x); return boneTex; } static void Bones() { int rows = (boneData.Count + 1022) / 1023; while (boneData.Count < rows * 1023) boneData.Add(default); GL.BindTexture(5, BoneTex()); GL.TexImage(0, 0x8814, 1023, rows, GL.RGBA, GL.FLOAT, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(boneData))); }
     static readonly Plane[] fr = new Plane[6]; static void Frustum(in Matrix4x4 m) { Vector4 a = m.GetRow(3); for (int i = 0; i < 6; i++) { var r = m.GetRow(i / 2); var p = (i & 1) == 0 ? a + r : a - r; Vector3 n = p; float l = n.magnitude; fr[i] = new() { normal = n / l, distance = p.w / l }; } } static bool Inside(in Bounds b, int planes = 6) { for (int i = 0; i < planes; i++) { var n = fr[i].normal; if (Vector3.Dot(n, b.center) + fr[i].distance + MathF.Abs(n.x) * b.extents.x + MathF.Abs(n.y) * b.extents.y + MathF.Abs(n.z) * b.extents.z < 0) return false; } return true; }
+    /// One thing of the drawing list where it lies: it is a large record, and copying it for every question costs more than the question.
+    static ref Item It(int i) => ref CollectionsMarshal.AsSpan(items)[i];
+    static Item[] lying = []; static int[] order = []; static Comparison<int> inOrder, inShadow;
+    /// Puts the list in order by moving numbers around instead of the records themselves, each of which is moved once.
+    static void Arrange(List<Item> l, Comparison<int> by) { int n = l.Count; if (n < 2) return; if (lying.Length < n) { lying = new Item[n * 3 / 2 + 16]; order = new int[lying.Length]; } l.CopyTo(lying); for (int i = 0; i < n; i++) order[i] = i; var o = order.AsSpan(0, n); o.Sort(by); var to = CollectionsMarshal.AsSpan(l); for (int i = 0; i < n; i++) to[i] = lying[o[i]]; Array.Clear(lying, 0, n); }
+    static int InShadow(in Item a, in Item b) { int c = (a.bone < 0).CompareTo(b.bone < 0); if (c != 0) return c; c = a.mesh.GetInstanceID().CompareTo(b.mesh.GetInstanceID()); if (c != 0) return c; c = a.sub.CompareTo(b.sub); if (c == 0) c = a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); return c != 0 ? c : a.bone.CompareTo(b.bone); }
+    static int InOrder(in Item a, in Item b7)
+    {
+        bool late = a.Late;
+        bool late2 = b7.Late;
+        if (late != late2)
+        {
+            if (!late)
+            {
+                return -1;
+            }
+            return 1;
+        }
+        if (late)
+        {
+            int num9;
+            if (a.group != 0L && a.group == b7.group)
+            {
+                num9 = a.key.CompareTo(b7.key);
+                if (num9 == 0)
+                {
+                    int num10 = b7.dist.CompareTo(a.dist);
+                    if (num10 == 0)
+                    {
+                        return Tie(in a, in b7);
+                    }
+                    return num10;
+                }
+                return num9;
+            }
+            long num11 = ((a.group != 0L) ? a.gkey : a.key);
+            long value = ((b7.group != 0L) ? b7.gkey : b7.key);
+            num9 = num11.CompareTo(value);
+            if (num9 != 0)
+            {
+                return num9;
+            }
+            if ((object)a.mat != null && (object)b7.mat != null)
+            {
+                num9 = Queue(a.mat).CompareTo(Queue(b7.mat));
+                if (num9 != 0)
+                {
+                    return num9;
+                }
+            }
+            float value2 = ((a.group != 0L) ? a.gdist : a.dist);
+            num9 = ((b7.group != 0L) ? b7.gdist : b7.dist).CompareTo(value2);
+            if (num9 != 0)
+            {
+                return num9;
+            }
+            if (a.group != b7.group)
+            {
+                return a.group.CompareTo(b7.group);
+            }
+            return Tie(in a, in b7);
+        }
+        int num12 = Queue(a.mat).CompareTo(Queue(b7.mat));
+        if (num12 != 0)
+        {
+            return num12;
+        }
+        num12 = a.mat.GetInstanceID().CompareTo(b7.mat.GetInstanceID());
+        if (num12 != 0)
+        {
+            return num12;
+        }
+        num12 = a.mesh.GetInstanceID().CompareTo(b7.mesh.GetInstanceID());
+        if (num12 != 0)
+        {
+            return num12;
+        }
+        num12 = a.sub.CompareTo(b7.sub);
+        if (num12 != 0)
+        {
+            return num12;
+        }
+        num12 = a.flip.CompareTo(b7.flip);
+        if (num12 != 0)
+        {
+            return num12;
+        }
+        num12 = a.receive.CompareTo(b7.receive);
+        if (num12 != 0)
+        {
+            return num12;
+        }
+        num12 = a.lkey.CompareTo(b7.lkey);
+        if (num12 != 0)
+        {
+            return num12;
+        }
+        num12 = (((object)a.lm != null) ? a.lm.GetInstanceID() : 0).CompareTo(((object)b7.lm != null) ? b7.lm.GetInstanceID() : 0);
+        if (num12 == 0) num12 = a.fade.CompareTo(b7.fade); if (num12 == 0 && (object)a.probe == b7.probe) num12 = a.pw.CompareTo(b7.pw); if (num12 == 0 && (object)a.probe == b7.probe && (object)a.probe2 != b7.probe2) num12 = (a.probe2?.GetInstanceID() ?? 0).CompareTo(b7.probe2?.GetInstanceID() ?? 0); return (num12 == 0 && !(a.probe == b7.probe)) ? (((object)a.probe != null) ? a.probe.GetInstanceID() : 0).CompareTo(((object)b7.probe != null) ? b7.probe.GetInstanceID() : 0) : num12;
+    }
     static void Instances(List<Matrix4x4> l) { nint at = GL.Stream(ibo, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(l))); for (int i = 0; i < 4; i++) GL.Attrib(8 + i, 4, GL.FLOAT, false, 64, (int)at + i * 16, 1); }
     internal static void Texture(int unit, Texture t, Texture2D fallback) => GL.BindTexture(unit, (t == null ? fallback : t).Handle() is var h && h != 0 ? h : fallback.Handle());
     /// Draws one camera into the framebuffer. Sizes are in pixels.
@@ -536,7 +636,7 @@ public static partial class RenderPipeline {
 }
     static int ShadowTexture() { int want = QualitySettings.shadowResolution; if (shadowSize == want) return shadowTex; if (shadowSize != 0) { GL.DelTexture(shadowTex); GL.DelFbo(shadowFbo); } shadowSize = want; (shadowTex, shadowFbo) = DepthPicture(want, 4); return shadowTex; }
     static (int, int) DepthPicture(int size, int unit) { int t = GL.NewTexture(); GL.BindTexture(unit, t); GL.TexImage(0, GL.DEPTH24, size, size, GL.DEPTH_COMP, GL.UINT, default); GL.TexParam(0x2801, 0x2601); GL.TexParam(0x2800, 0x2601); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); GL.TexParam(0x884C, 0x884E); GL.TexParam(0x884D, 0x203); int f = GL.NewFbo(); GL.BindFbo(f); GL.FboTexture(GL.DEPTH_ATT, t); GL.NoColor(); GL.Clear(Color.black, false); return (t, f); }
-    static bool DepthState(int size) { GL.Enable(GL.SCISSOR, false); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Viewport(0, 0, size, size); GL.Clear(Color.black, false); if (!depth.Use()) return false; GL.Set(depth["uTex"], 0); GL.Set(depth["uBones"], 5); GL.BindTexture(5, BoneTex()); GL.Enable(GL.POLY_OFFSET); GL.PolygonOffset(1.5f, 2); GL.Enable(GL.CULL, false); casters.Sort(static (a, b) => { int c = (a.bone < 0).CompareTo(b.bone < 0); if (c != 0) return c; c = a.mesh.GetInstanceID().CompareTo(b.mesh.GetInstanceID()); if (c != 0) return c; c = a.sub.CompareTo(b.sub); if (c == 0) c = a.mat.GetInstanceID().CompareTo(b.mat.GetInstanceID()); return c != 0 ? c : a.bone.CompareTo(b.bone); }); return true; }
+    static bool DepthState(int size) { GL.Enable(GL.SCISSOR, false); GL.Enable(GL.DEPTH_TEST); GL.DepthFunc(0x203); GL.DepthMask(true); GL.Enable(GL.BLEND, false); GL.Viewport(0, 0, size, size); GL.Clear(Color.black, false); if (!depth.Use()) return false; GL.Set(depth["uTex"], 0); GL.Set(depth["uBones"], 5); GL.BindTexture(5, BoneTex()); GL.Enable(GL.POLY_OFFSET); GL.PolygonOffset(1.5f, 2); GL.Enable(GL.CULL, false); Arrange(casters, inShadow ??= (x, y) => InShadow(in lying[x], in lying[y])); return true; }
     /// Bodies with bones that share mesh and material are drawn together: their place comes from the bones, so the free corner of the matrix tells where each one's bones begin.
     internal static bool together = true; static bool Alike(Material m) => together && (m.customShader is null || m.customShader == null); static Matrix4x4 Boned(Matrix4x4 m, int bone) { m.m00 = bone; return m; }
     static void Cast(in Matrix4x4 m) { GL.Set(depth["uVP"], m); Frustum(m);
@@ -2085,100 +2185,7 @@ public static partial class RenderPipeline {
         {
             GL.Clear(flag10 ? v.back.linear : v.back, v.clear != CameraClearFlags.Depth);
         }
-        items.Sort((Item a, Item b7) =>
-        {
-            bool late = a.Late;
-            bool late2 = b7.Late;
-            if (late != late2)
-            {
-                if (!late)
-                {
-                    return -1;
-                }
-                return 1;
-            }
-            if (late)
-            {
-                int num9;
-                if (a.group != 0L && a.group == b7.group)
-                {
-                    num9 = a.key.CompareTo(b7.key);
-                    if (num9 == 0)
-                    {
-                        int num10 = b7.dist.CompareTo(a.dist);
-                        if (num10 == 0)
-                        {
-                            return Tie(in a, in b7);
-                        }
-                        return num10;
-                    }
-                    return num9;
-                }
-                long num11 = ((a.group != 0L) ? a.gkey : a.key);
-                long value = ((b7.group != 0L) ? b7.gkey : b7.key);
-                num9 = num11.CompareTo(value);
-                if (num9 != 0)
-                {
-                    return num9;
-                }
-                if ((object)a.mat != null && (object)b7.mat != null)
-                {
-                    num9 = Queue(a.mat).CompareTo(Queue(b7.mat));
-                    if (num9 != 0)
-                    {
-                        return num9;
-                    }
-                }
-                float value2 = ((a.group != 0L) ? a.gdist : a.dist);
-                num9 = ((b7.group != 0L) ? b7.gdist : b7.dist).CompareTo(value2);
-                if (num9 != 0)
-                {
-                    return num9;
-                }
-                if (a.group != b7.group)
-                {
-                    return a.group.CompareTo(b7.group);
-                }
-                return Tie(in a, in b7);
-            }
-            int num12 = Queue(a.mat).CompareTo(Queue(b7.mat));
-            if (num12 != 0)
-            {
-                return num12;
-            }
-            num12 = a.mat.GetInstanceID().CompareTo(b7.mat.GetInstanceID());
-            if (num12 != 0)
-            {
-                return num12;
-            }
-            num12 = a.mesh.GetInstanceID().CompareTo(b7.mesh.GetInstanceID());
-            if (num12 != 0)
-            {
-                return num12;
-            }
-            num12 = a.sub.CompareTo(b7.sub);
-            if (num12 != 0)
-            {
-                return num12;
-            }
-            num12 = a.flip.CompareTo(b7.flip);
-            if (num12 != 0)
-            {
-                return num12;
-            }
-            num12 = a.receive.CompareTo(b7.receive);
-            if (num12 != 0)
-            {
-                return num12;
-            }
-            num12 = a.lkey.CompareTo(b7.lkey);
-            if (num12 != 0)
-            {
-                return num12;
-            }
-            num12 = (((object)a.lm != null) ? a.lm.GetInstanceID() : 0).CompareTo(((object)b7.lm != null) ? b7.lm.GetInstanceID() : 0);
-            if (num12 == 0) num12 = a.fade.CompareTo(b7.fade); if (num12 == 0 && (object)a.probe == b7.probe) num12 = a.pw.CompareTo(b7.pw); if (num12 == 0 && (object)a.probe == b7.probe && (object)a.probe2 != b7.probe2) num12 = (a.probe2?.GetInstanceID() ?? 0).CompareTo(b7.probe2?.GetInstanceID() ?? 0); return (num12 == 0 && !(a.probe == b7.probe)) ? (((object)a.probe != null) ? a.probe.GetInstanceID() : 0).CompareTo(((object)b7.probe != null) ? b7.probe.GetInstanceID() : 0) : num12;
-        });
+        Arrange(items, inOrder ??= (x, y) => InOrder(in lying[x], in lying[y]));
         int num7 = items.FindIndex((Item item) => item.Late);
         if (num7 < 0)
         {
@@ -2369,7 +2376,7 @@ public static partial class RenderPipeline {
             int num9 = a;
             while (num9 < num10)
             {
-                Item it6 = items[num9];
+                ref readonly Item it6 = ref It(num9);
                 if ((object)it6.canvas != null)
                 {
                     it6.canvas.Draw(in vp, (exposure < 0f) ? (-1f / Mathf.Max(rs.exposure, 0.001f)) : 1f, depth: true);
@@ -2403,20 +2410,20 @@ public static partial class RenderPipeline {
                 {
                     batch.Clear();
                     int l;
-                    if (it6.crowd is { } cw) { var one = it6.mesh.bounds; Frustum((view.cam?.ownCull).GetValueOrDefault(view.proj * view.view)); cw.Seen(in one, fr, batch, true); l = num9 + 1; } else for (l = num9; l < num10 && items[l].crowd is null && !items[l].Flat && (object)items[l].canvas == null && (object)items[l].flow == null && (object)items[l].decal == null && (object)items[l].fx == null && items[l].mat == it6.mat && items[l].mesh == it6.mesh && items[l].sub == it6.sub && items[l].flip == it6.flip && items[l].receive == it6.receive && (object)items[l].probe == it6.probe && (object)items[l].probe2 == it6.probe2 && items[l].pw == it6.pw && items[l].fade == it6.fade && (object)items[l].lm == it6.lm && items[l].sh == it6.sh && items[l].lkey == it6.lkey && (it6.bone < 0 ? items[l].bone < 0 : l == num9 || items[l].bone >= 0 && Alike(it6.mat)); l++)
+                    if (it6.crowd is { } cw) { var one = it6.mesh.bounds; Frustum((view.cam?.ownCull).GetValueOrDefault(view.proj * view.view)); cw.Seen(in one, fr, batch, true); l = num9 + 1; } else for (l = num9; l < num10 && It(l).crowd is null && !It(l).Flat && (object)It(l).canvas == null && (object)It(l).flow == null && (object)It(l).decal == null && (object)It(l).fx == null && It(l).mat == it6.mat && It(l).mesh == it6.mesh && It(l).sub == it6.sub && It(l).flip == it6.flip && It(l).receive == it6.receive && (object)It(l).probe == it6.probe && (object)It(l).probe2 == it6.probe2 && It(l).pw == it6.pw && It(l).fade == it6.fade && (object)It(l).lm == it6.lm && It(l).sh == it6.sh && It(l).lkey == it6.lkey && (it6.bone < 0 ? It(l).bone < 0 : l == num9 || It(l).bone >= 0 && Alike(it6.mat)); l++)
                     {
                         if (batch.Count >= 1023)
                         {
                             break;
                         }
-                        Matrix4x4 m2 = items[l].m;
+                        Matrix4x4 m2 = It(l).m;
                         if ((object)it6.lm != null && it6.mesh != null)
                         {
-                            m2.m30 = (float)items[l].lx / (float)it6.lm.width;
-                            m2.m31 = (float)items[l].ly / (float)it6.ls;
+                            m2.m30 = (float)It(l).lx / (float)it6.lm.width;
+                            m2.m31 = (float)It(l).ly / (float)it6.ls;
                         }
-                        m2.m32 = items[l].tint;
-                        batch.Add(it6.bone >= 0 && Alike(it6.mat) ? Boned(m2, items[l].bone) : m2);
+                        m2.m32 = It(l).tint;
+                        batch.Add(it6.bone >= 0 && Alike(it6.mat) ? Boned(m2, It(l).bone) : m2);
                     }
                     if (it6.mat.customShader is { lab: not null } ls && ls != null && DrawLab(in it6, ls, batch, it6.Late)) { } else if (Choose(it6.mat, in it6, true) && it6.mesh.Bind())
                     {
@@ -2858,7 +2865,7 @@ public static partial class RenderPipeline {
     {
         if (!sprite.Use())
         {
-            while (i < end && items[i].Flat)
+            while (i < end && It(i).Flat)
             {
                 i++;
             }
@@ -2870,9 +2877,9 @@ public static partial class RenderPipeline {
         SpriteMaskInteraction spriteMaskInteraction = SpriteMaskInteraction.None;
         Material material = null;
         svn = (sin = 0);
-        while (i < end && items[i].Flat)
+        while (i < end && It(i).Flat)
         {
-            Item it = items[i];
+            ref readonly Item it = ref It(i);
             SpriteRenderer spriteRenderer = it.sprite;
             Texture2D texture2D = (((object)spriteRenderer == null) ? tex : spriteRenderer.sprite.texture);
             var want = it.mat.customShader is { } own && own != null && own.Flat(false, it.mat) is { } op && op.Use() ? op : sprite;
