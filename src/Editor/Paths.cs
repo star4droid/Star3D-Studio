@@ -376,7 +376,7 @@ sealed partial class InspectorPanel {
         {
             return L.T(Nice(x.ToString()));
         }
-        return inspectorNameAttribute.displayName;
+        return L.T(inspectorNameAttribute.displayName);
     }
 
     public static int ShapeOf(object o)
