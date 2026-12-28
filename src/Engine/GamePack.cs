@@ -184,6 +184,8 @@ public static class GameContents {
         }
     }
     Scan(Encoding.UTF8.GetBytes(settings.ToJsonString()));
+    /* shaders that scripts look for by name */
+    foreach (string item4 in list) if (item4.EndsWith(".cs") && !item4.Contains("/Editor/")) foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(g.Text(item4), "\"([^\"\\n]{3,80})\"")) if (m.Groups[1].Value.Contains('/') && g.Text(item4).Contains("Shader.Find")) Take(g.ShaderFile(m.Groups[1].Value));
     }
     string result;
     while (todo.TryDequeue(out result))
@@ -213,6 +215,13 @@ public static class GameContents {
         else
         {
             Scan(array2);
+            /* a shader names the files it includes, and the shaders it falls back to */
+            if (Path.GetExtension(result).ToLowerInvariant() is ".shader" or ".compute" or ".hlsl" or ".cginc" or ".glslinc" or ".raytrace")
+            {
+                string code = Encoding.UTF8.GetString(array2);
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(code, "#[ \\t]*include(?:_with_pragmas)?[ \\t]+[\"<]([^\">\\n]+)[\">]")) Take(g.IncludedPath(m.Groups[1].Value, result) ?? (Path.GetFileName(m.Groups[1].Value) is { } only && result.Contains('/') && g.Has(result[..(result.LastIndexOf('/') + 1)] + only) ? result[..(result.LastIndexOf('/') + 1)] + only : null));
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(code, "(?i)\\b(?:fallback|usepass|dependency\\s+\"[^\"]*\"\\s*=)\\s*\"([^\"\\n]+)\"")) { var n = m.Groups[1].Value; Take(g.ShaderFile(n) ?? (n.Contains('/') ? g.ShaderFile(n[..n.LastIndexOf('/')]) : null)); }
+            }
         }
     }
     return list.Where(got.Contains).ToList();

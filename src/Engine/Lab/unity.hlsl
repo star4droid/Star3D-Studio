@@ -245,6 +245,9 @@ float3 UnityObjectToViewPos(float4 p) { return UnityObjectToViewPos(p.xyz); }
 float3 UnityWorldToViewPos(float3 p) { return mul(unity_MatrixV, float4(p, 1.0)).xyz; }
 float4 UnityApplyLinearShadowBias(float4 p) { return p; }
 float4 UnityClipSpaceShadowCasterPos(float4 v, float3 n) { return UnityObjectToClipPos(v); }
+/* the shadow map moves its depths by itself, so these leave the place as it is */
+float3 ApplyShadowBias(float3 positionWS, float3 normalWS, float3 lightDirection) { return positionWS; }
+float4 ApplyShadowClamping(float4 positionCS) { positionCS.z = max(positionCS.z, -positionCS.w); return positionCS; }
 float4 UnityPixelSnap(float4 p) { float2 h = _ScreenParams.xy * 0.5; p.xy = round(p.xy / p.w * h) / h * p.w; return p; }
 float3 UnityObjectToWorldDir(float3 d) { return normalize(mul((float3x3)unity_ObjectToWorld, d)); }
 float3 UnityWorldToObjectDir(float3 d) { return normalize(mul((float3x3)unity_WorldToObject, d)); }
