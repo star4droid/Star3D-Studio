@@ -10,6 +10,7 @@ public static unsafe partial class GL {
     static delegate* unmanaged<int, int, int, int, int, int, int, int, int, void*, void> tex3; static delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void*, void> texSub3; public const int ARRAY2D = 0x8C1A; public static void TexArray(int w, int h, int n, int ifmt) => tex3(ARRAY2D, 0, ifmt, w, h, n, 0, RGBA, UBYTE, null); public static void TexLayer(int i, int w, int h, ReadOnlySpan<byte> d) { fixed (byte* p = d) texSub3(ARRAY2D, 0, 0, 0, i, w, h, 1, RGBA, UBYTE, p); }
     public unsafe static void Load(Func<string, nint> get)
 {
+    finder = get;
     LoadMore(get);
     packTex = (delegate* unmanaged<int, int, int, int, int, int, int, void*, void>)G("CompressedTexImage2D");
     tex3 = (delegate* unmanaged<int, int, int, int, int, int, int, int, int, void*, void>)G("TexImage3D");
@@ -139,7 +140,7 @@ public static unsafe partial class GL {
     public const int STENCIL = 0xB90, DS = 0x88F0, DS_ATT = 0x821A; static delegate* unmanaged<int, int, int, void> stencilFunc, stencilOp; static delegate* unmanaged<byte, byte, byte, byte, void> colorMask; public static void StencilFunc(int f, int r, uint m) => stencilFunc(f, r, (int)m); public static void StencilOp(int pass) => stencilOp(0x1E00, 0x1E00, pass); public static void StencilOps(int a, int b, int c) => stencilOp(a, b, c); public static void ClearStencil() => clear(0x400); public static void ColorMask(bool on) { byte b = on ? (byte)1 : (byte)0; colorMask(b, b, b, b); }
     /// Sends some rows of a one channel picture.
     public static void TexRows(int y, int w, int h, ReadOnlySpan<byte> d) { fixed (byte* p = d) texSub(TEX2D, 0, 0, y, w, h, 0x1903, UBYTE, p); }
-    public const int CUBE = 0x8513, RGBA16F = 0x881A, HALF = 0x140B;
+    public const int CUBE = 0x8513, RGBA16F = 0x881A, SLIM = 0x8C3A, HALF = 0x140B;
     /// A picture made by the phone's video chip, which has a target of its own.
     public static void BindOutside(int unit, int t) { activeTexture(TEX0 + unit); bindTexture(0x8D65, t); }
     public static void BindTex(int unit, int target, int t) { activeTexture(TEX0 + unit); bindTexture(target, t); } public static void TexRaw(int target, int level, int ifmt, int w, int h, int fmt, int type) => texImage(target, level, ifmt, w, h, 0, fmt, type, null); public static void TexHalf(int w, int h, ReadOnlySpan<Half> d) { fixed (Half* p = d) texImage(TEX2D, 0, RGBA16F, w, h, 0, RGBA, HALF, p); } public static void Param(int target, int n, int v) => texParam(target, n, v); public static void MipmapOf(int target) => genMip(target); public static void FboPart(int att, int target, int tex, int level) => fboTex(FBO, att, target, tex, level); public static void BlitDepth(int w, int h) => blit(0, 0, w, h, 0, 0, w, h, 0x100, 0x2600); public static void BlendMultiply() => blendFunc(0, 0x300);

@@ -2,12 +2,16 @@ using Star3D.Rendering; using System; using System.Collections.Generic; using Sy
 namespace Star3D;
 /// Pictures the effects are drawn into. They are shared, and dropped when nothing used them for a while.
 sealed class Target { public int fbo, tex, color, depth, w, h, fmt, samples, epoch; public bool used2; long used; static readonly Dictionary<(string, int, int), Target> pool = new(); static long frame; static int lastEpoch;
-    public static Target Get(string name, int w, int h, int fmt = GL.RGBA8, int samples = 1, bool z = false, bool linear = true, bool depthTex = false) {
-        if (lastEpoch != GL.epoch) { pool.Clear(); lastEpoch = GL.epoch; } if (pool.TryGetValue((name, w, h), out var t) && t.fmt == fmt && t.samples == samples) { t.used = frame; return t; } t?.Drop();
-        t = new() { w = w, h = h, fmt = fmt, samples = samples, epoch = GL.epoch, used = frame, fbo = GL.NewFbo() }; pool[(name, w, h)] = t; GL.BindFbo(t.fbo);
-        if (samples > 1) { t.color = GL.NewRbo(); GL.Rbo(GL.COLOR0, t.color, fmt, w, h, samples); } else if (!depthTex) { t.tex = GL.NewTexture(); GL.BindTexture(0, t.tex); GL.TexRaw(GL.TEX2D, 0, fmt, w, h, GL.RGBA, fmt == GL.RGBA16F ? GL.HALF : GL.UBYTE); Clamp(linear); GL.FboTexture(GL.COLOR0, t.tex); }
+    public static Target Get(string name, int w, int h, int fmt = GL.RGBA8, int samples = 1, bool z = false, bool linear = true, bool depthTex = false, bool inside = false) { inside &= samples > 1 && GL.Implicit;
+        if (lastEpoch != GL.epoch) { pool.Clear(); lastEpoch = GL.epoch; } if (pool.TryGetValue((name, w, h), out var t) && t.fmt == fmt && t.samples == samples && t.inside == inside) { t.used = frame; return t; } t?.Drop();
+        t = new() { inside = inside, w = w, h = h, fmt = fmt, samples = samples, epoch = GL.epoch, used = frame, fbo = GL.NewFbo() }; pool[(name, w, h)] = t; GL.BindFbo(t.fbo);
+        if (inside) { t.tex = GL.NewTexture(); GL.BindTexture(0, t.tex); Raw(fmt, w, h); Clamp(linear); GL.MsTexture(GL.COLOR0, t.tex, samples); if (z) { t.depth = GL.NewRbo(); GL.MsRbo(GL.DS_ATT, t.depth, GL.DS, w, h, samples); } if (GL.FboOk()) return t; GL.Error(); t.Drop(); pool.Remove((name, w, h)); GL.NoImplicit(); return Get(name, w, h, fmt, samples, z, linear, depthTex); }
+        if (samples > 1) { t.color = GL.NewRbo(); GL.Rbo(GL.COLOR0, t.color, fmt, w, h, samples); } else if (!depthTex) { t.tex = GL.NewTexture(); GL.BindTexture(0, t.tex); Raw(fmt, w, h); Clamp(linear); GL.FboTexture(GL.COLOR0, t.tex); }
         if (depthTex) { t.tex = GL.NewTexture(); GL.BindTexture(0, t.tex); GL.TexRaw(GL.TEX2D, 0, GL.DS, w, h, 0x84F9, 0x84FA); Clamp(false); GL.FboTexture(GL.DS_ATT, t.tex); GL.NoColor(); }
         if (z) { t.depth = GL.NewRbo(); GL.Rbo(GL.DS_ATT, t.depth, GL.DS, w, h, samples); } return t; }
+    static void Raw(int fmt, int w, int h) => GL.TexRaw(GL.TEX2D, 0, fmt, w, h, fmt == GL.SLIM ? 0x1907 : GL.RGBA, fmt is GL.RGBA16F or GL.SLIM ? GL.HALF : GL.UBYTE);
+    /// Edges are smoothed inside the chip, so the texture can be read as it is.
+    public bool inside;
     static void Clamp(bool linear) { GL.TexParam(0x2801, linear ? 0x2601 : 0x2600); GL.TexParam(0x2800, linear ? 0x2601 : 0x2600); GL.TexParam(0x2802, 0x812F); GL.TexParam(0x2803, 0x812F); }
     void Drop() { if (epoch != GL.epoch) return; GL.DelFbo(fbo); if (tex != 0) GL.DelTexture(tex); if (color != 0) GL.DelRbo(color); if (depth != 0) GL.DelRbo(depth); }
     /// Once per picture shown: lets go of what the last sixty did not need.

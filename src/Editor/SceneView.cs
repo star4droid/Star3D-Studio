@@ -35,7 +35,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         return;
     }
     double totalSeconds = clock.Elapsed.TotalSeconds;
-    float num = (float)Math.Min(totalSeconds - last, 0.25);
+    float num = EditorState.Playing ? beat.Next(totalSeconds, 1 / Math.Max(30.0, Host.refresh)) : (float)Math.Min(totalSeconds - last, 0.25); if (!EditorState.Playing) beat.Reset();
     last = totalSeconds;
     float num2 = (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0);
     int num3 = Math.Max(1, (int)(Bounds.Width * (double)num2));
@@ -75,6 +75,8 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     try
     {
         Profiler.Open();
+        bool ahead = Game && EditorState.Playing && !EditorState.Paused && GL.Fences; if (!ahead) next.Forget();
+        if (ahead) { var (fx, fy, _, _) = Frame_(num3, num4); Profiler.Begin("Waiting for graphics"); shown = next.Show(fb, num3, num4, fx, fy); if (shown) GL.Finish(); Profiler.End(); }
         if (EditorState.Playing && !EditorState.Paused)
         {
             Profiler.Begin("Game");
@@ -97,7 +99,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         }
         var quality = ViewQuality.Of(EditorState.Playing); limits = quality.Limits(); if (settling && !EditorState.Playing) limits = quality.Still(limits, Cost, gpuCost); limits?.Hold(); Says = quality.Says(RenderPipeline.Shrinks(Game && (EditorState.Playing || Preview?.parts == null)) ? limits : null);
         int s = RenderPipeline.Shrinks(Game && (EditorState.Playing || Preview?.parts == null)) ? 1 : Math.Min(QualitySettings.antiAliasing, GL.maxSamples);
-        int num5 = Target(num3, num4, s);
+        int num5 = ahead ? 0 : Target(num3, num4, s); if (!ahead) GpuClock.Start();
         bool flag2 = false;
         Show_ preview = Preview;
         if (preview != null && preview.parts != null && !EditorState.Playing)
@@ -149,7 +151,12 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         else if (Game)
         {
             var (x, y, num7, num8) = Frame_(num3, num4);
-            if (num7 == num3 && num8 == num4)
+            if (ahead)
+            {
+                NoCamera = !next.Draw(num7, num8, RenderPipeline.effectsUsed ? 1 : s, RenderPipeline.RenderGame); flag2 = true;
+                if (!shown) { next.Show(fb, num3, num4, x, y); GL.Finish(); }
+            }
+            else if (num7 == num3 && num8 == num4)
             {
                 NoCamera = !RenderPipeline.RenderGame(num5, num7, num8);
             }
@@ -229,7 +236,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         }
         if (Game && NoCamera)
         {
-            GL.BindFbo(num5);
+            GL.BindFbo(ahead ? fb : num5);
             GL.Clear(new Color(0.09f, 0.1f, 0.12f));
         }
         if (!flag2)
@@ -241,7 +248,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         }
         GL.BindFbo(fb);
         Profiler.Begin("Waiting for graphics");
-        double fromGpu = clock.Elapsed.TotalSeconds; GL.Finish(); gpuNow = (float)(clock.Elapsed.TotalSeconds - fromGpu) * 1000;
+        GpuClock.Stop(); double fromGpu = clock.Elapsed.TotalSeconds; if (!ahead) { GL.Finish(); gpuNow = (float)(clock.Elapsed.TotalSeconds - fromGpu) * 1000; } else gpuNow = next.Gpu; waited = ahead ? next.Waited : 0; ahead_ = ahead;
         Profiler.End();
         Profiler.Close(RenderPipeline.stats);
     }
@@ -267,7 +274,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     bool still = settling; settling = false; Drawn++;
     float cost = (float)(clock.Elapsed.TotalSeconds - totalSeconds) * 1000f;
     Cost = Cost <= 0f || cost > Cost * 4f || cost < Cost / 4f ? cost : Mathf.Lerp(Cost, cost, 0.15f);
-    gpuCost = gpuNow; if (!still) ViewQuality.Of(EditorState.Playing).Took(cost, gpuNow);
+    gpuCost = gpuNow; Work = ahead_ ? Math.Max(cost - waited, gpuNow) : cost; if (!still) ViewQuality.Of(EditorState.Playing).Took(ahead_ ? cost - waited : Math.Max(0, cost - gpuNow), gpuNow, ahead_);
     if (totalSeconds - lastEnd > 0.25)
     {
         frames = 0;
@@ -291,9 +298,12 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
             return;
         }
     }
-    if (ViewQuality.Of(EditorState.Playing).Frames is > 0 and var cap && 1.0 / cap - (clock.Elapsed.TotalSeconds - totalSeconds) is > .004 and var rest) { pace ??= new(); pace.Stop(); pace.Interval = TimeSpan.FromSeconds(rest - .002); if (!paced) { paced = true; pace.Tick += (_, _) => { pace.Stop(); RequestNextFrameRendering(); }; } pace.Start(); return; }
+    if (ViewQuality.Of(EditorState.Playing).Frames is > 0 and var cap && 1.0 / cap - (clock.Elapsed.TotalSeconds - totalSeconds) is > .004 and var rest && !EditorState.Playing) { pace ??= new(); pace.Stop(); pace.Interval = TimeSpan.FromSeconds(rest - .002); if (!paced) { paced = true; pace.Tick += (_, _) => { pace.Stop(); RequestNextFrameRendering(); }; } pace.Start(); return; }
+    if (EditorState.Playing && !EditorState.Paused) { double turn = 1 / Math.Max(30.0, Host.refresh); var q = ViewQuality.Play; int n = q.Turns(turn); if (q.Frames > 0) n = Math.Max(n, (int)Math.Round(1 / turn / q.Frames)); if (n > 1 && TopLevel.GetTopLevel(this) is { } top) { int left = n - 1 - Math.Min(n - 1, (int)((clock.Elapsed.TotalSeconds - totalSeconds) / turn)); void Turn(TimeSpan _) { if (left-- <= 0) RequestNextFrameRendering(); else top.RequestAnimationFrame(Turn); } if (left > 0) { left--; top.RequestAnimationFrame(Turn); return; } } }
     RequestNextFrameRendering();
 }
+    /// What the slower of the processor and the graphics chip needed for a picture.
+    public float Work { get; private set; } readonly Ahead next = new(); readonly Beat beat = new(); bool shown, ahead_; float waited;
     DispatcherTimer pace; bool paced; RenderLimits limits; float gpuNow, gpuCost; /// How much of the resolution is drawn, for the line of numbers.
     public string Says { get; private set; } = "";
     double lastEnd; /// How long the last pictures took, in thousandths of a second.

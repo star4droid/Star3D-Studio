@@ -27,6 +27,7 @@ public class MainActivity : AvaloniaMainActivity {
         return (x: (float)Screen.width / (float)Math.Max(1, decorView.Width), y: (float)Screen.height / (float)Math.Max(1, decorView.Height), w: decorView.Width, h: decorView.Height);
     });
     Host.turns = null;
+    Host.refresh = WindowManager?.DefaultDisplay?.RefreshRate ?? 60f;
     Publish.Kit = () => ((Context)(object)this).Assets.Open("player.kit");
     Publish.Own = () => File.OpenRead(((Context)(object)this).ApplicationInfo.SourceDir);
     Publish.KeysDir = Path.Combine(((Context)(object)this).FilesDir.AbsolutePath, "keys");
