@@ -5,7 +5,7 @@ public sealed class GamePack : GameFiles {
     const string Magic = "S3DGAME1"; sealed class Item { public string guid; public long at; public int size, raw; public JsonObject info; } readonly Dictionary<string, Item> items = new(); readonly Dictionary<string, string> byGuid = new(); readonly SafeFileHandle file; readonly long start, data; public JsonObject Settings { get; } public byte[] Code { get; }
     public GamePack(SafeFileHandle f, long at = 0) { file = f; start = at; var h = Get(0, 16); if (Encoding.ASCII.GetString(h, 0, 8) != Magic) throw new InvalidDataException("This is not a Star3D game file"); int n = BitConverter.ToInt32(h, 8), raw = BitConverter.ToInt32(h, 12); var j = JsonNode.Parse(Open(Get(16, n), raw)).AsObject(); data = start + (16 + n + 15 & ~15); Settings = j["settings"].AsObject(); foreach (var x in j["files"].AsArray()) { var i = new Item { guid = (string)x["g"], at = (long)x["o"], size = (int)x["l"], raw = (int)x["n"], info = x["m"] as JsonObject }; var p = (string)x["p"]; items[p] = i; if (i.guid != null) byGuid[i.guid] = p; } Code = items.Remove("//code", out var c) ? Bytes(c) : null; foreach (var k in items.Keys.Where(k => k.StartsWith("//lib/")).ToArray()) if (items.Remove(k, out var l)) Libs[k[6..]] = Bytes(l); } /// Compiled libraries by name.
     public Dictionary<string, byte[]> Libs { get; } = new();
-    internal void Close() => file.Dispose();
+    internal void Close() => file.Dispose(); public override byte[] Kept(string guid) => guid != null && items.TryGetValue("//kept/" + guid, out var i) ? Bytes(i) : null;
     byte[] Get(long at, int n) => Raw(start + at, n); byte[] Raw(long at, int n) { var b = new byte[n]; int got = 0; while (got < n) { int k = RandomAccess.Read(file, b.AsSpan(got), at + got); if (k <= 0) throw new EndOfStreamException("The game file is cut short"); got += k; } return b; } static byte[] Open(byte[] b, int raw) { if (raw == 0) return b; var o = new byte[raw]; if (!BrotliDecoder.TryDecompress(b, o, out int w) || w != raw) throw new InvalidDataException("A part of the game file is damaged"); return o; } byte[] Bytes(Item i) => Open(Raw(data + i.at, i.size), i.raw);
     public override byte[] Read(string rel) => items.TryGetValue(rel, out var i) ? Bytes(i) : throw new FileNotFoundException(rel); public override bool Has(string rel) => items.ContainsKey(rel); public override string PathOf(string guid) => guid != null ? byGuid.GetValueOrDefault(guid) : null; public override string GuidOf(string rel) => items.GetValueOrDefault(rel)?.guid; public override JsonObject Info(string rel) => items.GetValueOrDefault(rel)?.info; public override IEnumerable<string> All => items.Keys.Where((string k) => !k.StartsWith("//"));
     /// Videos and raw files are copied out once, because the phone's player wants a real file.
@@ -195,6 +195,7 @@ public static class GameContents {
         {
             Scan(Encoding.UTF8.GetBytes(jsonObject2.ToJsonString()));
         }
+        if (ModelData.Is(result) && g.Kept(g.GuidOf(result)) is { } post) Scan(Encoding.UTF8.GetBytes(ModelChanges.Json(post)));
         if (GameFiles.IsImage(result) || GameFiles.IsSound(result) || GameFiles.IsVideo(result) || GameFiles.IsFont(result))
         {
             continue;

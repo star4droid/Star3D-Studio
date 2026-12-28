@@ -68,7 +68,7 @@ public struct HumanBone { public HumanLimit limit; public string boneName { get;
 public struct HumanDescription { public HumanBone[] human; public SkeletonBone[] skeleton; public float upperArmTwist { get; set; } public float lowerArmTwist { get; set; } public float upperLegTwist { get; set; } public float lowerLegTwist { get; set; } public float armStretch { get; set; } public float legStretch { get; set; } public float feetSpacing { get; set; } public bool hasTranslationDoF { get; set; } }
 public static class AvatarBuilder {
     /// Unity writes finger names apart ("Left Thumb Proximal"); here they are the bone's own name.
-    static string Bone(string h) => (h ?? "").Replace(" ", "");
+    internal static string Bone(string h) => (h ?? "").Replace(" ", "");
     public static Avatar BuildGenericAvatar(GameObject go, string rootMotionTransformName) { ArgumentNullException.ThrowIfNull(go); var a = new Avatar { name = go.name }; a.Learn(go.transform); if (!string.IsNullOrEmpty(rootMotionTransformName)) a.root = a.bones.Find(b => b.path == rootMotionTransformName || b.path.EndsWith("/" + rootMotionTransformName))?.path ?? throw new ArgumentException($"'{rootMotionTransformName}' is not below {go.name}"); return a; }
     public static Avatar BuildHumanAvatar(GameObject go, HumanDescription humanDescription) {
         ArgumentNullException.ThrowIfNull(go); var a = new Avatar { name = go.name }; a.Learn(go.transform); foreach (var s in humanDescription.skeleton ?? []) if (a.bones.Find(b => b.path == s.name || b.path.EndsWith("/" + s.name)) is { } b) { b.p = s.position; b.r = s.rotation; b.s = s.scale; }

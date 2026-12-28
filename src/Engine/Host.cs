@@ -349,7 +349,7 @@ public static partial class QualitySettings { /// How a picture drawn with fewer
 public enum GameTurn { AnyDirection, Portrait, Landscape, PortraitOnly, LandscapeOnly }
 /// What a finished game is called and how it opens.
 [Serializable] public sealed class GameSettings { public static GameSettings now = new();
-    public string productName = "", companyName = "MyCompany", packageName = ""; public string version = "1.0"; [Min(1)] public int versionCode = 1; public Texture2D icon; [Tooltip("Shown around the icon by phones that cut icons to a shape")] public Color iconBackground = new(.13f, .15f, .18f);
+    public string productName = "", companyName = "MyCompany", packageName = ""; public string version = "1.0"; [Min(1)] public int versionCode = 1; public Texture2D icon; [Tooltip("Shown around the icon by phones that cut icons to a shape")] public Color iconBackground = new(.13f, .15f, .18f); [Tooltip("The front of an icon with two layers. Phones cut its edges to their shape, so keep the picture in the middle two thirds")] public Texture2D iconFront; [Tooltip("The picture behind the front one")] public Texture2D iconBack;
     public GameTurn turning = GameTurn.AnyDirection; public bool fullScreen = true, keepScreenOn = true; [Tooltip("Uses the space beside the camera hole")] public bool useCutout = true;
     public Color splashColor = new(.08f, .09f, .11f); public Texture2D splashPicture; [Range(0, 5)] public float splashSeconds = .5f; public bool madeWith = true;
     [Range(26, 37)] public int minAndroid = 26; public bool internet = true, vibration = true, microphone, development; [Tooltip("Off leaves out files that nothing uses")] public bool everyFile; 

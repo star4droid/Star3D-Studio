@@ -597,7 +597,8 @@ public sealed class ModelAsset : PrefabAsset {
     internal void Wear(ModelSettings full) { settings = full; if (!Built) return; before = new(parts); Unbuild(); _ = Root; before = null; }
     public Asset Part(string key) { _ = Root; return parts.GetValueOrDefault(key); } static long Id(string s) { ulong h = 14695981039346656037; foreach (var c in s) h = (h ^ c) * 1099511628211; return (long)(h >> 14) + 1; }
     T Add<T>(string kind, string name, T a) where T : Asset { var k = kind + "/" + name; for (int i = 1; parts.ContainsKey(k); i++) k = $"{kind}/{name} {i}"; if (a is Texture2D && before != null && before.TryGetValue(k, out var had) && had is T given) { parts[k] = had; return given; } a.name = k[(kind.Length + 1)..]; a.guid = guid + "#" + k; a.assetPath = assetPath; parts[k] = a; return a; }
-    protected override GameObject Load() { try { return Build(); } catch (Exception e) { problem = e.Message; Debug.LogError($"{assetPath}: {e.Message}"); parts.Clear(); return new GameObject(name, (Scene)null) { assetGuid = guid }; } }
+    /// What import scripts of the project changed.
+    internal byte[] after; protected override GameObject Load() { try { var made = Build(); return after == null ? made : ModelChanges.Put(this, made, after); } catch (Exception e) { problem = e.Message; Debug.LogError($"{assetPath}: {e.Message}"); parts.Clear(); return new GameObject(name, (Scene)null) { assetGuid = guid }; } }
     private GameObject Build()
 {
     Animation animation = null;
@@ -867,7 +868,7 @@ public sealed class ModelAsset : PrefabAsset {
             root = st.rootBone
         };
         Add("avatar", (name ?? "Model") + "Avatar", avatar);
-        avatar.Learn(root.transform);
+        avatar.Learn(root.transform, true);
         if (st.avatarFrom == AvatarSource.CopyFromOtherAvatar)
         {
             Avatar sourceAvatar = st.sourceAvatar;

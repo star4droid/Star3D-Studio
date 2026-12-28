@@ -152,8 +152,11 @@ public sealed partial class AnimationClip : Motion {
         additiveTime = additiveTime
     };
     HashSet<string> hashSet = new HashSet<string>(av.human.Values);
+    /* the object itself and what stands above the hips belong to the walk of the whole body, never to another model */
+    string hipsAt = av.human.GetValueOrDefault("Hips") ?? "";
     foreach (Track track2 in tracks)
     {
+        if (track2.kind != TrackKind.Float && (track2.path == "" || hipsAt.StartsWith(track2.path + "/"))) continue;
         if (track2.kind == TrackKind.Float || (!hashSet.Contains(track2.path) && !av.Between(track2.path)))
         {
             animationClip.tracks.Add(track2);
@@ -582,14 +585,16 @@ public sealed class Avatar : Asset {
     public float humanScale { get; private set; } = 1; internal float humanLegs { get; private set; } = 1; HumanRig rig;
     public static readonly HumanBodyBones[] Needed = [HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Head, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot];
     internal static HumanBodyBones ParentOf(HumanBodyBones b) => b switch { HumanBodyBones.Hips => HumanBodyBones.LastBone, HumanBodyBones.LeftUpperLeg or HumanBodyBones.RightUpperLeg or HumanBodyBones.Spine => HumanBodyBones.Hips, HumanBodyBones.LeftLowerLeg => HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightLowerLeg => HumanBodyBones.RightUpperLeg, HumanBodyBones.LeftFoot => HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightFoot => HumanBodyBones.RightLowerLeg, HumanBodyBones.LeftToes => HumanBodyBones.LeftFoot, HumanBodyBones.RightToes => HumanBodyBones.RightFoot, HumanBodyBones.Chest => HumanBodyBones.Spine, HumanBodyBones.UpperChest => HumanBodyBones.Chest, HumanBodyBones.Neck or HumanBodyBones.LeftShoulder or HumanBodyBones.RightShoulder => HumanBodyBones.UpperChest, HumanBodyBones.Head => HumanBodyBones.Neck, HumanBodyBones.LeftEye or HumanBodyBones.RightEye or HumanBodyBones.Jaw => HumanBodyBones.Head, HumanBodyBones.LeftUpperArm => HumanBodyBones.LeftShoulder, HumanBodyBones.RightUpperArm => HumanBodyBones.RightShoulder, HumanBodyBones.LeftLowerArm => HumanBodyBones.LeftUpperArm, HumanBodyBones.RightLowerArm => HumanBodyBones.RightUpperArm, HumanBodyBones.LeftHand => HumanBodyBones.LeftLowerArm, HumanBodyBones.RightHand => HumanBodyBones.RightLowerArm, >= HumanBodyBones.LeftThumbProximal and <= HumanBodyBones.RightLittleDistal => ((int)b - (int)HumanBodyBones.LeftThumbProximal) % 3 != 0 ? b - 1 : b < HumanBodyBones.RightThumbProximal ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand, _ => HumanBodyBones.LastBone };
-    static string PathOf(Transform t, Transform root) { var l = new List<string>(); for (; !ReferenceEquals(t, root); t = t.parentRaw) l.Insert(0, t.name); return string.Join("/", l); } internal void Learn(Transform r) { bones.Clear(); index.Clear(); rig = null; void Go(Transform t) { if (!ReferenceEquals(t, r)) { var p = PathOf(t, r); index[p] = bones.Count; bones.Add(new() { path = p, parent = ReferenceEquals(t.parentRaw, r) ? "" : PathOf(t.parentRaw, r), p = t.localPosition, r = t.localRotation, s = t.localScale }); } foreach (var k in t.kids) Go(k); } Go(r); }
+    static string PathOf(Transform t, Transform root) { var l = new List<string>(); for (; !ReferenceEquals(t, root); t = t.parentRaw) l.Insert(0, t.name); return string.Join("/", l); } /// How the top object of the file itself is turned and scaled. A file with one top object keeps that on the model's own object, and the body stands in the space around it.
+    internal Quaternion seatR = Quaternion.identity; internal Vector3 seatS = Vector3.one;
+    internal void Learn(Transform r, bool file = false) { bones.Clear(); index.Clear(); rig = null; seatR = file ? r.localRotation.normalized : Quaternion.identity; seatS = file && r.localScale is var ss && ss.x * ss.y * ss.z != 0 ? ss : Vector3.one; void Go(Transform t) { if (!ReferenceEquals(t, r)) { var p = PathOf(t, r); index[p] = bones.Count; bones.Add(new() { path = p, parent = ReferenceEquals(t.parentRaw, r) ? "" : PathOf(t.parentRaw, r), p = t.localPosition, r = t.localRotation, s = t.localScale }); } foreach (var k in t.kids) Go(k); } Go(r); }
     /// Files of Unity name a bone without its place in the tree; here the place is looked up.
     internal string Whole(string bone) => index.ContainsKey(bone) ? bone : bones.Find(b => b.path.EndsWith(bone) && b.path.Length > bone.Length && b.path[^(bone.Length + 1)] == '/')?.path ?? bone;
     internal HumanSettings Whole(HumanSettings h) { if (h.pose.Count == 0 || h.pose.All(p => index.ContainsKey(p.bone))) return h; var tail = bones.GroupBy(b => b.path[(b.path.LastIndexOf('/') + 1)..]).ToDictionary(g => g.Key, g => g.First().path); return h.With(h.pose.Select(p => index.ContainsKey(p.bone) ? p : tail.TryGetValue(p.bone, out var w) ? new PosePick { bone = w, rotation = p.rotation } : null).Where(p => p != null).ToList()); }
     internal bool Between(string path) { if (!isHuman || !human.TryGetValue("Hips", out var h)) return false; return path == h || human.Values.Any(v => v.StartsWith(path + "/")); }
     /// Finds the parts of the body by the names and the tree of the bones, or takes the given choice.
     
-    Vector3 World(Bone b) { Vector3 p = b.p; for (var k = b; k.parent != ""; ) { k = bones[index[k.parent]]; p = k.p + k.r * Vector3.Scale(k.s, p); } return p; }
+    Vector3 World(Bone b) { Vector3 p = b.p; for (var k = b; k.parent != ""; ) { k = bones[index[k.parent]]; p = k.p + k.r * Vector3.Scale(k.s, p); } return seatR * Vector3.Scale(seatS, p); }
     /// The rest pose turned into a clean T: arms straight out to the sides, legs straight down.
     private void TPose()
 {
@@ -663,7 +668,7 @@ public sealed class Avatar : Asset {
             if (!(a2.sqrMagnitude < 1E-10f))
             {
                 Quaternion quaternion = Quaternion.FromToRotation(a2, b2);
-                Quaternion q = ((bones[num2].parent == "") ? Quaternion.identity : rig.wr[index[bones[num2].parent]]);
+                Quaternion q = ((bones[num2].parent == "") ? seatR : rig.wr[index[bones[num2].parent]]);
                 rig.lr[num2] = (Quaternion.Inverse(q) * (quaternion * rig.wr[num2])).normalized;
                 rig.Solve();
             }
@@ -821,11 +826,11 @@ sealed class HumanRig {
     internal HumanRig(Avatar a, Quaternion[] t) { av = a; tp = t; index = a.index; int n = a.bones.Count; lp = new Vector3[n]; wp = new Vector3[n]; ls = new Vector3[n]; lr = new Quaternion[n]; wr = new Quaternion[n]; par = a.bones.Select(b => b.parent == "" ? -1 : a.index[b.parent]).ToArray(); bones = Enum.GetValues<HumanBodyBones>().OrderBy(Depth).Select(b => b.ToString()).Where(a.human.ContainsKey).ToArray(); at = bones.Select(b => a.index[a.human[b]]).ToArray(); up = bones.Select(b => { var p = Avatar.ParentOf(Enum.Parse<HumanBodyBones>(b)); while (p != HumanBodyBones.LastBone && !a.human.ContainsKey(p.ToString())) p = Avatar.ParentOf(p); return Array.IndexOf(bones, p.ToString()); }).ToArray(); norm = new Quaternion[bones.Length]; delta = new Quaternion[bones.Length]; scale = a.humanLegs; role = new int[n]; Array.Fill(role, -1); for (int i = 0; i < at.Length; i++) role[at[i]] = i; Reset(); }
     static int Depth(HumanBodyBones b) { int d = 0; while (b != HumanBodyBones.LastBone && d < 20) { b = Avatar.ParentOf(b); d++; } return d; }
     /// The axes of the bones of this body, taken from its T-pose.
-    internal BodyAxes Measure() { Reset(); for (int i = 0; i < lp.Length; i++) lr[i] = par[i] < 0 ? tp[i] : (Quaternion.Inverse(tp[par[i]]) * tp[i]).normalized; Solve(); var a = new BodyAxes(av, bones, up, at.Select(k => av.ToBody(wp[k])).ToArray()); Reset(); return a; }
+    internal BodyAxes Measure() { Reset(); for (int i = 0; i < lp.Length; i++) lr[i] = par[i] < 0 ? (Quaternion.Inverse(av.seatR) * tp[i]).normalized : (Quaternion.Inverse(tp[par[i]]) * tp[i]).normalized; Solve(); var a = new BodyAxes(av, bones, up, at.Select(k => av.ToBody(wp[k])).ToArray()); Reset(); return a; }
     /// Where the middle of the mass of the body is and which way it looks, and its muscles, as Unity gives them. Ask after Normalise. And the way back.
     internal (Vector3 p, Quaternion q) Muscles(Span<float> m) { var t = (Quaternion[])norm.Clone(); av.Axes.Share(t, av.set, false); for (int i = 1; i < bones.Length; i++) av.Axes.To(i, t[i], m); return av.Axes.Body(at.Select(k => wp[k]).ToArray(), delta); }
     internal void Flex(ReadOnlySpan<float> m, Vector3 p, Quaternion q) { var t = new Quaternion[bones.Length]; av.Axes.Pose(m, p, q, t, out var h); Pose(i => t[i], h / scale, move: true); }
-    internal void Reset() { for (int i = 0; i < lp.Length; i++) { var b = av.bones[i]; lp[i] = b.p; lr[i] = b.r; ls[i] = b.s; } } internal void Solve() { for (int i = 0; i < lp.Length; i++) { int p = par[i]; if (p < 0) { wp[i] = lp[i]; wr[i] = lr[i]; } else { wr[i] = (wr[p] * lr[i]).normalized; wp[i] = wp[p] + wr[p] * Vector3.Scale(Full(p), lp[i]); } } } Vector3 Full(int i) { var s = ls[i]; for (int p = par[i]; p >= 0; p = par[p]) s = Vector3.Scale(s, ls[p]); return s; }
+    internal void Reset() { for (int i = 0; i < lp.Length; i++) { var b = av.bones[i]; lp[i] = b.p; lr[i] = b.r; ls[i] = b.s; } } internal void Solve() { for (int i = 0; i < lp.Length; i++) { int p = par[i]; if (p < 0) { wp[i] = av.seatR * Vector3.Scale(av.seatS, lp[i]); wr[i] = (av.seatR * lr[i]).normalized; } else { wr[i] = (wr[p] * lr[i]).normalized; wp[i] = wp[p] + wr[p] * Vector3.Scale(Full(p), lp[i]); } } } Vector3 Full(int i) { var s = ls[i]; for (int p = par[i]; p >= 0; p = par[p]) s = Vector3.Scale(s, ls[p]); return Vector3.Scale(s, av.seatS); }
     internal void Normalise()
 {
     for (int i = 0; i < at.Length; i++)
@@ -909,18 +914,18 @@ sealed class HumanRig {
             {
                 delta[num3] = ((up[num3] < 0) ? func(num3) : (delta[up[num3]] * func(num3)).normalized);
                 wr[num] = (delta[num3] * tp[num]).normalized;
-                lr[num] = ((num2 < 0) ? wr[num] : (Quaternion.Inverse(wr[num2]) * wr[num]).normalized);
+                lr[num] = ((num2 < 0) ? (Quaternion.Inverse(av.seatR) * wr[num]).normalized : (Quaternion.Inverse(wr[num2]) * wr[num]).normalized);
                 if ((num3 == 0) & move)
                 {
                     Vector3 vector = hip * scale;
-                    lp[num] = ((num2 < 0) ? vector : Div(Quaternion.Inverse(wr[num2]) * (vector - wp[num2]), Full(num2)));
+                    lp[num] = ((num2 < 0) ? Div(Quaternion.Inverse(av.seatR) * vector, av.seatS) : Div(Quaternion.Inverse(wr[num2]) * (vector - wp[num2]), Full(num2)));
                 }
             }
             else
             {
-                wr[num] = ((num2 < 0) ? lr[num] : (wr[num2] * lr[num]).normalized);
+                wr[num] = ((num2 < 0) ? (av.seatR * lr[num]).normalized : (wr[num2] * lr[num]).normalized);
             }
-            wp[num] = ((num2 < 0) ? lp[num] : (wp[num2] + wr[num2] * Vector3.Scale(Full(num2), lp[num])));
+            wp[num] = ((num2 < 0) ? av.seatR * Vector3.Scale(av.seatS, lp[num]) : (wp[num2] + wr[num2] * Vector3.Scale(Full(num2), lp[num])));
         }
     }
 }

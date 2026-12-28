@@ -136,7 +136,7 @@ static class PostProcess {
     }
     Matrix4x4 value = v.proj * v.view;
     Camera cam2 = v.cam;
-    if ((object)cam2 != null && cam2.antialiasing == AntialiasingMode.TAA && z != null)
+    if ((object)cam2 != null && cam2.antialiasing == AntialiasingMode.TemporalAntiAliasing && z != null)
     {
         string text = "taa" + cam2.GetInstanceID();
         Target target7 = Target.Get(text + "a", w, h, fmt);
@@ -348,7 +348,7 @@ static class PostProcess {
     if (smooth)
     {
         Camera cam3 = v.cam;
-        if ((object)cam3 != null && cam3.antialiasing == AntialiasingMode.SMAA)
+        if ((object)cam3 != null && cam3.antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing)
         {
             Target target18 = Target.Get("edges", w, h);
             Target target19 = Target.Get("stairs", w, h, 32856, 1, z: false, linear: false);

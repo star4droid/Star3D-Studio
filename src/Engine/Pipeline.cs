@@ -748,7 +748,7 @@ public static partial class RenderPipeline {
         noPost = !c.renderPostProcessing
     };
     AntialiasingMode antialiasing = c.antialiasing;
-    result.smooth = (antialiasing == AntialiasingMode.FXAA || antialiasing == AntialiasingMode.SMAA) && c.targetTexture == null;
+    result.smooth = (antialiasing == AntialiasingMode.FastApproximateAntialiasing || antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing) && c.targetTexture == null;
     return result;
 }
     /// The game picture: every camera, lowest depth first. Returns false when there is no camera to draw.
@@ -811,7 +811,7 @@ public static partial class RenderPipeline {
             }
         }
         if (camera.targetTexture == null) lastEffects = false; View v = From(camera);
-        if (camera.antialiasing == AntialiasingMode.TAA)
+        if (camera.antialiasing == AntialiasingMode.TemporalAntiAliasing)
         {
             v.still = v.proj;
             v.frame = tick;
@@ -832,6 +832,8 @@ public static partial class RenderPipeline {
     if (small != null) { Spread(small, fbo, 0, 0, w, h); GL.Viewport(0, 0, w, h); GL.ClearDepth(); }
     effectsUsed = effects; GpuClock.Mark("Interface"); RenderPipelineManager.Frame(true);
     screen = default;
+    /* an interface over the whole screen needs no camera, it lies on black then */
+    if (!result && Canvas.all.Any(c => c.Overlay && c.isRootCanvas)) { result = true; GL.BindFbo(fbo); GL.Viewport(0, 0, w, h); GL.Enable(GL.SCISSOR, false); GL.Clear(Color.black); }
     Overlay(fbo, w, h);
     Target.Tidy();
     RenderTexture.Tidy();
@@ -2158,7 +2160,7 @@ public static partial class RenderPipeline {
         ScreenSpaceReflection screenSpaceReflection = volumeProfile?.screenSpaceReflection;
         ssr = screenSpaceReflection != null && screenSpaceReflection.active && screenSpaceReflection.intensity > 0f && GL.HalfTargets;
         cam2 = v.cam;
-        bool flag9 = (object)cam2 != null && cam2.antialiasing == AntialiasingMode.TAA && v.frame != 0;
+        bool flag9 = (object)cam2 != null && cam2.antialiasing == AntialiasingMode.TemporalAntiAliasing && v.frame != 0;
         if (!v.capture && v.only == null) Rendering.Universal.FeatureRunner.Begin(in v, v.cam ?? (Runtime.isPlaying ? null : sceneEye), (object)v.cam == null, w, h, true, 1); else if (!Rendering.Universal.FeatureRunner.busy) Rendering.Universal.FeatureRunner.Any = false;
         bool own = Rendering.Universal.FeatureRunner.Any;
         flag8 |= own && Rendering.Universal.FeatureRunner.Depth;

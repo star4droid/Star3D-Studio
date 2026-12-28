@@ -2311,7 +2311,7 @@ public static partial class AssetDatabase
         {
             Assets.Forget(text);
         }
-        Refresh(); AssetImporters.ScriptedImporter.Refresh(path);
+        Refresh(); AssetImporters.ScriptedImporter.Refresh(path); PostImport.Again(path);
     }
 
     public static void WriteImportSettingsIfDirty(string path)
@@ -2665,9 +2665,7 @@ public static partial class EditorUtility
 }
 
 public enum ImportAssetOptions
-{
-    Default,
-    ForceUpdate
+{ Default = 0, ForceUpdate = 1, ForceSynchronousImport = 8, ImportRecursive = 256, DontDownloadFromCacheServer = 8192, ForceUncompressedImport = 16384
 }
 
 public enum InteractionMode
@@ -4308,7 +4306,7 @@ public abstract class AssetPostprocessor
     public void LogError(string warning, Star3D.Object context = null) => Debug.LogError(warning, context);
 
     const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-    static IEnumerable<Type> Mine => Types.Every.Where(t => typeof(AssetPostprocessor).IsAssignableFrom(t) && !t.IsAbstract);
+    internal static IEnumerable<Type> All => Mine; static IEnumerable<Type> Mine => Types.Every.Where(t => typeof(AssetPostprocessor).IsAssignableFrom(t) && !t.IsAbstract);
 
     /// True when a script of the project wants to hear about files.
     public static bool Wanted => Mine.Any();
@@ -4321,7 +4319,17 @@ public abstract class AssetPostprocessor
     /// Asks the scripts for the settings of new files, then tells them which files came, went and moved.
     public static void Tell(string[] came, string[] went, string[] to, string[] from)
     {
-        foreach (var p in came)
+        foreach (var p in came) Before(p);
+        foreach (var t in Mine)
+        {
+            var m = t.GetMethod("OnPostprocessAllAssets", Any); if (m == null) continue;
+            Call(m, null, m.GetParameters().Length == 5 ? new object[] { came, went, to, from, false } : new object[] { came, went, to, from });
+        }
+    }
+
+    /// Asks the scripts how a file should be read.
+    internal static void Before(string p)
+    {
         {
             AssetImporter im = null;
             foreach (var x in Mine.Select(t => (AssetPostprocessor)Activator.CreateInstance(t, true)).OrderBy(x => x.GetPostprocessOrder()))
@@ -4331,11 +4339,6 @@ public abstract class AssetPostprocessor
                 void Try(string n) { if (x.GetType().GetMethod(n, Any, Type.EmptyTypes) is { } m) { Call(m, x); im.Save(); if (EditorHost.guidOf?.Invoke(p) is { } g) Assets.Forget(g); } }
                 Try("OnPreprocessAsset"); Try(im switch { TextureImporter => "OnPreprocessTexture", ModelImporter => "OnPreprocessModel", AudioImporter => "OnPreprocessAudio", _ => "-" }); if (im is ModelImporter) Try("OnPreprocessAnimation");
             }
-        }
-        foreach (var t in Mine)
-        {
-            var m = t.GetMethod("OnPostprocessAllAssets", Any); if (m == null) continue;
-            Call(m, null, m.GetParameters().Length == 5 ? new object[] { came, went, to, from, false } : new object[] { came, went, to, from });
         }
     }
 }

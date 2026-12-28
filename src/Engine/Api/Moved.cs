@@ -345,10 +345,7 @@ namespace Star3D.InputSystem.Layouts {
 namespace Star3D.Rendering.Universal {
 public enum AntialiasingMode
 {
-    None,
-    FXAA,
-    SMAA,
-    TAA
+    None, [InspectorName("Fast (FXAA)")] FastApproximateAntialiasing, [InspectorName("Fine (SMAA)")] SubpixelMorphologicalAntiAliasing, [InspectorName("Over time (TAA)")] TemporalAntiAliasing
 }
 [Serializable] public sealed class Bloom : VolumeComponent { [Min(0), Tooltip("Brighter than this glows")] public float threshold = .9f; [Min(0)] public float intensity = 1; [Range(0, 1)] public float scatter = .7f; public Color tint = Color.white; [Min(0)] public float clamp = 65472; [Tooltip("Smoother glow for a little more work")] public bool highQualityFiltering = true; [Tooltip("A quarter is faster on weak phones")] public BloomDownscaleMode downscale = BloomDownscaleMode.Half; [Range(2, 8), Tooltip("How far the glow may spread")] public int maxIterations = 8; [Tooltip("Dust or smears on the lens that light up in the glow")] [InspectorName("Dirt Texture")] public Texture2D dirt; public TextureParameter dirtTexture => new FieldTexture(() => dirt, v => dirt = v); [Min(0)] public float dirtIntensity; internal override void Neutral() => intensity = 0; } public enum BloomDownscaleMode { Half, Quarter }
 [Serializable] public sealed class ChannelMixer : VolumeComponent { public Vector3 redOut = new(100, 0, 0), greenOut = new(0, 100, 0), blueOut = new(0, 0, 100); public ref float redOutRedIn => ref redOut.x; public ref float redOutGreenIn => ref redOut.y; public ref float redOutBlueIn => ref redOut.z; public ref float greenOutRedIn => ref greenOut.x; public ref float greenOutGreenIn => ref greenOut.y; public ref float greenOutBlueIn => ref greenOut.z; public ref float blueOutRedIn => ref blueOut.x; public ref float blueOutGreenIn => ref blueOut.y; public ref float blueOutBlueIn => ref blueOut.z; }

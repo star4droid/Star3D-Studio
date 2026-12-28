@@ -2,7 +2,9 @@ using System.Text.Json; using System.Text.Json.Nodes; using System.IO.Compressio
 namespace Star3D;
 /// Where a game's files are: a folder while it is being made, one packed file once it is finished. Both are read by the same code.
 public abstract class GameFiles {
-    public static GameFiles Current { get; private set; }
+    public static GameFiles Current { get; private set; } /// What import scripts of the project made of a file, or null.
+    public virtual byte[] Kept(string guid) => null; /// How large a file is.
+    public virtual long Size(string rel) => Read(rel).Length;
     public abstract byte[] Read(string rel); public abstract bool Has(string rel); public abstract string PathOf(string guid); public abstract string GuidOf(string rel); public abstract JsonObject Info(string rel); public abstract IEnumerable<string> All { get; } /// A real file on disk, for players that need one.
     public abstract string RealFile(string rel); public virtual long Stamp(string rel) => 0; public string Text(string rel) { var b = Read(rel); int s = b.Length > 2 && b[0] == 0xEF && b[1] == 0xBB ? 3 : 0; return System.Text.Encoding.UTF8.GetString(b, s, b.Length - s); }
     static string Flat(string p) { var l = new List<string>(); foreach (var x in p.Split('/')) if (x == "..") { if (l.Count > 0) l.RemoveAt(l.Count - 1); } else if (x is not ("." or "")) l.Add(x); return string.Join("/", l); }
@@ -262,7 +264,7 @@ public abstract class GameFiles {
                 modelAsset.source = new ModelData();
                 Debug.LogError(rel + ": " + ex.Message);
             }
-            Assets.Put(early = modelAsset); if (Info(rel)?["model"] is JsonObject whole2) { var full = new ModelSettings(); Json.Fill(full, whole2, Ref); modelAsset.Wear(full); }
+            modelAsset.after = Kept(guid); Assets.Put(early = modelAsset); if (Info(rel)?["model"] is JsonObject whole2) { var full = new ModelSettings(); Json.Fill(full, whole2, Ref); modelAsset.Wear(full); }
             asset = modelAsset;
             break;
         }
@@ -282,7 +284,7 @@ public abstract class GameFiles {
             asset = new PrefabAsset
             {
                 guid = guid,
-                json = Text(rel)
+                json = PostImport.Prefab(Kept(guid), Text(rel))
             };
             break;
         case ".asset": case ".preset": case ".guiskin": case ".brush": case ".signal":  case ".fontsettings": case ".spriteatlas": case ".cubemap":
@@ -338,7 +340,7 @@ public abstract class GameFiles {
             if (IsImage(rel))
             {
                 JsonObject meta = Info(rel);
-                asset = TextureImport.Of(meta).Make(Read(rel), meta, later: true); if (asset is Texture2D pic) pic.FromFile(() => PathOf(guid) is { } still && TextureImport.Of(Info(still)).Make(Read(still), Info(still)) is Texture2D { } n && n.width == pic.width && n.height == pic.height ? n.Dots : null);
+                asset = TextureImport.Of(meta).Make(Kept(guid) ?? Read(rel), meta, later: true); if (asset is Texture2D pic) pic.FromFile(() => PathOf(guid) is { } still && TextureImport.Of(Info(still)).Make(Kept(guid) ?? Read(still), Info(still)) is Texture2D { } n && n.width == pic.width && n.height == pic.height ? n.Dots : null);
             }
             break;
         }
