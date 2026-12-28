@@ -59,7 +59,7 @@ static class Hash { internal static float At(Vector3Int p, int salt) { uint h = 
         return bounds.Transformed(transform.localToWorldMatrix);
     }
 }
-    int ver = -1; List<(Vector3Int, Tilemap.Cell)> sorted; internal List<(Vector3Int p, Tilemap.Cell c)> Order(Tilemap t) { if (ver == t.version && sorted != null) return sorted; ver = t.version; bool top = sortOrder is SortOrder.TopLeft or SortOrder.TopRight || t.G.Iso, right = sortOrder is SortOrder.BottomRight or SortOrder.TopRight; return sorted = t.cells.Select(x => (x.Key, t.Ready(x.Key, x.Value))).OrderBy(x => top ? -x.Key.y - (t.G.Iso ? x.Key.x : 0) : x.Key.y).ThenBy(x => right ? -x.Key.x : x.Key.x).ThenBy(x => x.Key.z).ToList(); }
+    int ver = -1; List<(Vector3Int, Tilemap.Cell)> sorted; internal List<(Vector3Int p, Tilemap.Cell c)> Order(Tilemap t) { if (ver == t.version && sorted != null) return sorted; ver = t.version; bool top = sortOrder is SortOrder.TopLeft or SortOrder.TopRight || t.G.Iso, right = sortOrder is SortOrder.BottomRight or SortOrder.TopRight; return sorted = t.Seen().OrderBy(x => top ? -x.Key.y - (t.G.Iso ? x.Key.x : 0) : x.Key.y).ThenBy(x => right ? -x.Key.x : x.Key.x).ThenBy(x => x.Key.z).ToList(); }
 }
 /// Solid ground from the tiles. Whole cells next to each other are joined into bigger boxes.
 [RequireComponent(typeof(Tilemap))] public sealed partial class TilemapCollider2D : Collider2D { int ver = -1; Tilemap map; Tilemap Map => map != null ? map : map = GetComponent<Tilemap>();

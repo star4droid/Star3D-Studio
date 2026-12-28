@@ -2443,7 +2443,7 @@ public abstract partial class BaseSlider<T> : BaseField<T>
         if (knob == null) return; float num = hi == lo ? 0f : Mathf.Clamp01((From(value) - lo) / (hi - lo)); if (turned) num = 1 - num; var pc = Length.Percent(num * 100f);
         if (V) { fill.style.width = StyleKeyword.Null; fill.style.height = pc; fill.style.position = Position.Absolute; fill.style.bottom = 0; fill.style.left = 0; fill.style.right = 0; knob.style.left = -7; knob.style.top = Length.Percent(100 - num * 100f); knob.style.marginLeft = 0; knob.style.marginTop = -10; }
         else { fill.style.width = pc; knob.style.left = pc; }
-        if (box_ != null && !box_.focused) box_.SetValueWithoutNotify(Convert.ToString(value, CultureInfo.InvariantCulture));
+        if (box_ != null && !box_.focused) box_.SetValueWithoutNotify(From(value).ToString("0.###", CultureInfo.InvariantCulture));
     }
 
     internal override void Attribute(string k, string v)

@@ -3,7 +3,7 @@ namespace Star3D.Editor;
 using Grid = Avalonia.Controls.Grid; using Rect = Avalonia.Rect; using Color = Star3D.Color; using Path = System.IO.Path;
 /// The lighting window: what is baked, how finely, and the baking itself, which goes on while the window is closed.
 static class Lighting {
-    static Baker now; static string sceneOf; static DispatcherTimer watch; static Action fill; public static bool Busy => now != null; public static float Progress => now?.progress ?? 0;
+    static Baker now; static string sceneOf; static DispatcherTimer watch; static Action fill; public static bool Busy => now != null; public static void Halt() => now?.Cancel(); public static float Progress => now?.progress ?? 0;
     static IEnumerable<Renderer> Still => EditorState.All().Where(g => g.activeInHierarchy && g.isStatic).SelectMany(g => g.GetComponents<MeshRenderer>());
     static bool Moves(GameObject g) { for (var t = g.transform; t != null; t = t.parent) foreach (var c in t.gameObject.GetComponents<Component>()) if (c is Rigidbody or Animator or CharacterController or MonoBehaviour and not Star3D.UI.Graphic || c is Star3D.AI.NavMeshAgent) return true; return false; }
     public static void Start(Main m) { if (now != null) return; if (EditorState.Playing) { Ui.Toast(L.T("Stop the game first")); return; } var s = EditorState.Scene; if (EditorState.ScenePath == null) { Ui.Toast(L.T("Save the scene first")); return; } Baker b; try { b = new Baker(s); } catch (Exception e) { Ui.Toast(e.Message); Debug.LogException(e); return; } if (b.objects == 0 && LightProbeGroup.Count == 0) { Ui.Toast(L.T("Nothing is marked static yet")); return; } now = b; sceneOf = EditorState.ScenePath; UnityEditor.Lightmapping.Told(false); b.Start(); watch ??= new(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => Tick(m)); watch.Start(); fill?.Invoke(); m.Refresh(); }
@@ -167,8 +167,10 @@ static class Lighting {
             }
         }
         H("Settings");
+        if (rs.lightingSettings is { } shared && shared != null) shared.To(rs.bake); p.Children.Add(m.Insp.Value(L.T("Shared settings"), typeof(LightingSettings), () => rs.lightingSettings, o => { rs.lightingSettings = o as LightingSettings; EditorState.Touch(); Dispatcher.UIThread.Post(Fill); })); if (rs.lightingSettings is null) { var nb = new Btn("file-plus", L.T("Keep these in a file"), () => { var np = Project.Current; var rel = np.CreateFile("Assets", "Lighting Settings", ".asset", new System.Text.Json.Nodes.JsonObject { ["type"] = "LightingSettings", ["data"] = Json.Block(LightingSettings.From(rs.bake), SceneFile.AssetRef) }.ToJsonString(Json.Pretty)); rs.lightingSettings = Assets.Get(np.GuidOf(rel)) as LightingSettings; EditorState.Touch(); Fill(); }, back: C.Raised) { Margin = new Thickness(10, 4), HorizontalAlignment = HorizontalAlignment.Left }; p.Children.Add(nb); }
         p.Children.Add(m.Insp.Rows(rs.bake, () =>
         {
+            if (rs.lightingSettings is { } sh && sh != null) { sh.Take(rs.bake); Project.Current.SaveAsset(sh); }
             Dispatcher.UIThread.Post(Fill);
         }, (string n) => n != "occlusionDistance" || rs.bake.ambientOcclusion));
         Btn A(string ic, string n, Action a, bool main = false)

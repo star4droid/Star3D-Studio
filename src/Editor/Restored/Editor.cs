@@ -2631,7 +2631,7 @@ internal static class Scripted
         };
         EditorHost.connect = (GameObject g, string f) => PrefabOps.Connect(g, p.GuidOf(f));
         EditorHost.applyPrefab = PrefabOps.Apply; EditorHost.revertPrefab = PrefabOps.Revert; EditorHost.unpackPrefab = PrefabOps.Unpack;
-        EditorHost.keepSettings = () => p.SaveSettings(); EditorHost.bake = () => Lighting.Start(m); EditorHost.clearBake = () => { if (EditorState.Scene is { } bs) { bs.render.lightingData = null; RenderPipeline.ForgetBaked(); EditorState.Touch(); m.View.Redraw(); } }; EditorHost.baking = () => Lighting.Busy; EditorHost.bakeProgress = () => Lighting.Progress;
+        EditorHost.keepSettings = () => p.SaveSettings(); EditorHost.bake = () => Lighting.Start(m); EditorHost.stopBake = Lighting.Halt; EditorHost.clearBake = () => { if (EditorState.Scene is { } bs) { bs.render.lightingData = null; RenderPipeline.ForgetBaked(); EditorState.Touch(); m.View.Redraw(); } }; EditorHost.baking = () => Lighting.Busy; EditorHost.bakeProgress = () => Lighting.Progress;
         EditorHost.tool = () => (int)m.View.Tool; EditorHost.setTool = (int t) => { if (Enum.IsDefined((Tool)t)) m.SetTool((Tool)t); }; EditorHost.global = () => !m.View.Local; EditorHost.setGlobal = (bool v) => { m.View.Local = !v; m.View.Redraw(); };
         EditorHost.prefabOf = (Object o) =>
         {

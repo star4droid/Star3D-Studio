@@ -3,7 +3,7 @@ namespace Star3D;
 public sealed partial class Mesh {
     static readonly byte[] mark = "S3M1"u8.ToArray(); internal static bool IsFile(byte[] d) => d.Length > 4 && d.AsSpan(0, 4).SequenceEqual(mark);
     /// The whole mesh as a small file: corners, parts, bones and shapes.
-    public byte[] ToFile() { using var o = new MemoryStream(); o.Write(mark); using (var z = new DeflateStream(o, CompressionLevel.Optimal, true)) using (var w = new BinaryWriter(z)) {
+    public byte[] ToFile() { using var o = new MemoryStream(); o.Write(mark); using (var z = new DeflateStream(o, System.IO.Compression.CompressionLevel.Optimal, true)) using (var w = new BinaryWriter(z)) {
             void F<T>(T[] a) where T : unmanaged { w.Write(a?.Length ?? 0); if (a is { Length: > 0 }) w.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan())); } w.Write((byte)1); w.Write(name ?? ""); F(vertices); F(normals); F(tangents); F(colors); F(uv); F(uv2); for (int k = 0; k < 4; k++) { var l = new List<Vector4>(); GetUVs(k, l); bool wide = l.Count == vertexCount && l.Any(x => x.z != 0 || x.w != 0) || k > 1 && l.Count == vertexCount; F(wide ? l.ToArray() : null); }
             w.Write(subMeshCount); for (int i = 0; i < subMeshCount; i++) { w.Write((byte)GetTopology(i)); F(GetIndices(i)); } F(boneWeights); F(bindposes); w.Write(blendShapeCount); foreach (var s in shapes) { w.Write(s.name ?? ""); F(s.dv); F(s.dn); } w.Write(bounds.center.x); w.Write(bounds.center.y); w.Write(bounds.center.z); w.Write(bounds.extents.x); w.Write(bounds.extents.y); w.Write(bounds.extents.z); } return o.ToArray(); }
     /// Reads what ToFile wrote.

@@ -170,7 +170,7 @@ public static partial class ImageConversion
             }
         }
         MemoryStream memoryStream = new MemoryStream();
-        using (ZLibStream zLibStream = new ZLibStream(memoryStream, CompressionLevel.Fastest, leaveOpen: true))
+        using (ZLibStream zLibStream = new ZLibStream(memoryStream, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
         {
             zLibStream.Write(array);
         }
@@ -1075,6 +1075,8 @@ public sealed class SceneRender
 
     [HideInInspector]
     public BakeSettings bake = new BakeSettings();
+
+    [HideInInspector] public LightingSettings lightingSettings;
 
     [HideInInspector]
     public LightingData lightingData;

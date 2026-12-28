@@ -4531,7 +4531,7 @@ public static partial class EditorHost
 
     public static Action<GameObject> applyPrefab, revertPrefab, unpackPrefab;
 
-    public static Action keepSettings, bake, clearBake;
+    public static Action keepSettings, bake, clearBake, stopBake;
 
     public static Func<int> tool;
 

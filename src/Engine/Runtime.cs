@@ -327,7 +327,7 @@ public static class Runtime {
     Unity.Entities.Ecs.Forget();
     Star3D.LowLevel.PlayerLoop.Forget();
     CullingGroup.Forget();
-    Star3D.Playables.Graph.Forget();
+    Star3D.Playables.Graph.Forget(); Star3D.AI.NavMesh.DropFree(); Star3D.U2D.SpriteAtlasManager.Forget(); Unity.Profiling.ProfilerRecorder.Forget(); Star3D.Rendering.OnDemandRendering.renderFrameInterval = 1;
     Star3D.Rendering.RenderPipelineManager.Forget();
     ScalableBufferManager.Forget();
     Unity.Entities.Baking.Forget();

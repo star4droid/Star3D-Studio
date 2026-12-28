@@ -40,7 +40,7 @@ sealed unsafe class NavWorld {
     static readonly int cores = Math.Clamp(Environment.ProcessorCount - 1, 1, 4); static bool busy;
     /// Brings holes, links and squares up to date. A running game does a few squares a frame; everything else waits for all of them.
     internal static void Fresh(int max = int.MaxValue) { if (busy || all.Count == 0) return; busy = true; try { foreach (var o in NavMeshObstacle.all) o.Sync(); foreach (var l in NavLink.all) l.Sync(); foreach (var w in all) N.nav_update(w.h, max, cores); } finally { busy = false; } }
-    internal static void Tick(float dt) { if (all.Count == 0 && NavMeshAgent.all.Count == 0) return; Fresh(max: 6); foreach (var a in NavMeshAgent.all.ToArray()) if (a.entered) a.Before(dt); foreach (var o in NavMeshObstacle.all) o.Block(dt); foreach (var w in all) N.nav_step(w.h, dt); foreach (var a in NavMeshAgent.all.ToArray()) if (a.entered) a.After(dt); }
+    internal static void Tick(float dt) { NavMesh.Before(); if (all.Count == 0 && NavMeshAgent.all.Count == 0) return; Fresh(max: 6); foreach (var a in NavMeshAgent.all.ToArray()) if (a.entered) a.Before(dt); foreach (var o in NavMeshObstacle.all) o.Block(dt); foreach (var w in all) N.nav_step(w.h, dt); foreach (var a in NavMeshAgent.all.ToArray()) if (a.entered) a.After(dt); }
     internal static void Awaken() { foreach (var a in NavMeshAgent.all.ToArray()) { a.missed = 0; } }
 }
 public static unsafe partial class NavMesh {
