@@ -28,11 +28,21 @@ public enum Wrap
     WrapReverse
 }
 
-public struct StyleFont
+public struct StyleFont : IStyleValue<Font>
 {
     internal bool set;
 
     public Font value;
+
+    Font IStyleValue<Font>.value { get => value; set { this.value = value; set = true; } }
+
+    public StyleKeyword keyword { get; set; }
+
+    public StyleFont(Font f) { value = f; set = f is not null; keyword = 0; }
+
+    public StyleFont(StyleKeyword k) { value = null; set = false; keyword = k; }
+
+    public static implicit operator StyleFont(StyleKeyword k) => new(k);
 
     public static implicit operator StyleFont(Font f)
     {
@@ -46,6 +56,8 @@ public struct StyleFont
 
 public sealed class UQueryBuilder<T>(List<T> l) where T : VisualElement
 {
+    public UQueryBuilder<T> Name(string id) => Where(x => x.name == id); public UQueryBuilder<T> Class(string c) => Where(x => x.ClassListContains(c)); public UQueryBuilder<T2> OfType<T2>(string name = null, params string[] classes) where T2 : VisualElement => new(l.OfType<T2>().Where(x => (name == null || x.name == name) && classes.All(x.ClassListContains)).ToList()); public UQueryBuilder<T2> Children<T2>(string name = null, params string[] classes) where T2 : VisualElement => new(l.SelectMany(x => x.kids).OfType<T2>().Where(x => (name == null || x.name == name) && classes.All(x.ClassListContains)).Distinct().ToList()); public UQueryBuilder<T2> Descendents<T2>(string name = null, params string[] classes) where T2 : VisualElement => new(l.SelectMany(x => x.Walk().Skip(1)).OfType<T2>().Where(x => (name == null || x.name == name) && classes.All(x.ClassListContains)).Distinct().ToList()); public UQueryBuilder<T> Enabled() => Where(x => x.enabledInHierarchy); public UQueryBuilder<T> NotEnabled() => Where(x => !x.enabledInHierarchy); public UQueryBuilder<T> Visible() => Where(x => x.visible); public UQueryBuilder<T> NotVisible() => Where(x => !x.visible); public UQueryBuilder<T> Hovered() => Where(x => x.hover); public UQueryBuilder<T> NotHovered() => Where(x => !x.hover); public UQueryBuilder<T> Active() => Where(x => x.pressed); public UQueryBuilder<T> NotActive() => Where(x => !x.pressed); public UQueryBuilder<T> Focused() => Where(x => x.focused); public UQueryBuilder<T> NotFocused() => Where(x => !x.focused); public UQueryBuilder<T> Checked() => Where(x => x.isChecked); public UQueryBuilder<T> NotChecked() => Where(x => !x.isChecked); public UQueryState<T> Build() { var k = l; return new(null, _ => k); } public static implicit operator T(UQueryBuilder<T> q) => q.First();
+
     public List<T> ToList()
     {
         return l;
@@ -1617,7 +1629,7 @@ public partial class TextField : BaseField<string>
             }
             if (isPasswordField)
             {
-                f.contentType = InputFieldBase.ContentType.Password;
+                f.contentType = InputFieldBase.ContentType.Password; f.asteriskChar = maskChar;
             }
             else if (multiline)
             {
@@ -2416,27 +2428,27 @@ public abstract partial class BaseSlider<T> : BaseField<T>
         Show();
         void At(PointerEventBase e)
         {
-            if (enabledInHierarchy)
-            {
-                float b = track.rect.width - 20f;
-                value = To(Mathf.Lerp(lo, hi, Mathf.Clamp01((e.position.x - track.rect.x - 10f) / Mathf.Max(1f, b))));
-                e.StopPropagation();
-            }
+            if (!enabledInHierarchy) return;
+            Vector2 p = track.WorldToLocal(e.position); float t = V ? 1 - (p.y - 10) / Mathf.Max(1, track.rect.height - 20) : (p.x - 10) / Mathf.Max(1, track.rect.width - 20); if (inverted) t = 1 - t;
+            float x = Mathf.Lerp(lo, hi, Mathf.Clamp01(t)); if (page > 0 && e is PointerDownEvent) { float now = From(value); if (Mathf.Abs(x - now) > page) x = now + Mathf.Sign(x - now) * page; }
+            value = To(x); e.StopPropagation();
         }
     }
-
+    SliderDirection way; bool V => way == SliderDirection.Vertical; bool turned; private protected float page; TextField box_; public bool inverted { get => turned; set { turned = value; Show(); } } public SliderDirection direction { get => way; set { way = value; EnableInClassList("unity-base-slider--vertical", V); EnableInClassList("unity-base-slider--horizontal", !V); Show(); } }
+    /// A field beside the slider, to type the value.
+    public bool showInputField { get => box_ != null; set { if (value == (box_ != null)) return; if (!value) { box_.RemoveFromHierarchy(); box_ = null; return; } box_ = new TextField(); box_.AddToClassList("unity-slider-text"); PutIn(kids.Count, box_); box_.RegisterCallback<ChangeEvent<string>>(e => { e.StopPropagation(); if (float.TryParse(e.newValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var f)) this.value = To(Mathf.Clamp(f, Mathf.Min(lo, hi), Mathf.Max(lo, hi))); }); Show(); } } public T range => To(Mathf.Abs(hi - lo));
+    protected override void ExecuteDefaultActionAtTarget(EventBase e) { if (e is NavigationMoveEvent n && enabledInHierarchy && e.target == this) { float d = n.direction switch { NavigationMoveEvent.Direction.Left when !V => -1, NavigationMoveEvent.Direction.Right when !V => 1, NavigationMoveEvent.Direction.Up when V => 1, NavigationMoveEvent.Direction.Down when V => -1, _ => 0 }; if (d == 0) return; float step = typeof(T) == typeof(int) ? 1 : (hi - lo) / 20; value = To(Mathf.Clamp(From(value) + d * step * (turned ? -1 : 1), Mathf.Min(lo, hi), Mathf.Max(lo, hi))); e.PreventDefault(); e.StopPropagation(); } }
     private protected override void Show()
     {
-        if (knob != null)
-        {
-            float num = ((hi == lo) ? 0f : Mathf.Clamp01((From(value) - lo) / (hi - lo)));
-            fill.style.width = Length.Percent(num * 100f);
-            knob.style.left = Length.Percent(num * 100f);
-        }
+        if (knob == null) return; float num = hi == lo ? 0f : Mathf.Clamp01((From(value) - lo) / (hi - lo)); if (turned) num = 1 - num; var pc = Length.Percent(num * 100f);
+        if (V) { fill.style.width = StyleKeyword.Null; fill.style.height = pc; fill.style.position = Position.Absolute; fill.style.bottom = 0; fill.style.left = 0; fill.style.right = 0; knob.style.left = -7; knob.style.top = Length.Percent(100 - num * 100f); knob.style.marginLeft = 0; knob.style.marginTop = -10; }
+        else { fill.style.width = pc; knob.style.left = pc; }
+        if (box_ != null && !box_.focused) box_.SetValueWithoutNotify(Convert.ToString(value, CultureInfo.InvariantCulture));
     }
 
     internal override void Attribute(string k, string v)
     {
+        if (k == "direction") direction = Enum.Parse<SliderDirection>(v); else if (k == "inverted") inverted = v == "true"; else if (k == "show-input-field") showInputField = v == "true"; else if (k == "page-size") page = float.Parse(v, CultureInfo.InvariantCulture); else
         if (k == "low-value")
         {
             lowValue = To(float.Parse(v, CultureInfo.InvariantCulture));
@@ -2455,6 +2467,12 @@ public abstract partial class BaseSlider<T> : BaseField<T>
 
 public partial class SliderInt : BaseSlider<int>
 {
+    public SliderInt(int start, int end, SliderDirection direction, float pageSize = 0) : this(null, start, end, direction, pageSize) { }
+
+    public SliderInt(string label, int start, int end, SliderDirection direction, float pageSize = 0) : this(start, end) { if (label != null) this.label = label; this.direction = direction; page = pageSize; }
+
+    public float pageSize { get => page; set => page = value; }
+
     public SliderInt()
     {
     }
@@ -2558,7 +2576,7 @@ public partial class DropdownField : BaseField<string>
     {
         if (shown != null)
         {
-            shown.text = value ?? "";
+            shown.text = formatSelectedValueCallback != null && value != null ? formatSelectedValueCallback(value) : value ?? "";
         }
     }
 
@@ -2596,6 +2614,7 @@ public partial class DropdownField : BaseField<string>
         {
             Shut();
         });
+        this.list.RegisterCallback<NavigationCancelEvent>(_ => Shut());
         ScrollView scrollView = new ScrollView();
         scrollView.AddToClassList("unity-popup__list");
         List<VisualElement> list = kids;
@@ -2622,7 +2641,7 @@ public partial class DropdownField : BaseField<string>
                 value = q;
             })
             {
-                text = choice
+                text = formatListItemCallback != null ? formatListItemCallback(choice) : choice
             };
             button.AddToClassList("unity-popup__item");
             if (choice == value)
@@ -2806,8 +2825,16 @@ public enum Align
     Stretch
 }
 
-public struct StyleEnum<T> where T : struct
+public struct StyleEnum<T> : IStyleValue<T> where T : struct
 {
+    T IStyleValue<T>.value { get => value; set { this.value = value; set = true; } }
+
+    public StyleKeyword keyword { get; set; }
+
+    public StyleEnum(T v) { value = v; set = true; keyword = 0; }
+
+    public StyleEnum(StyleKeyword k) { value = default; set = false; keyword = k; }
+
     internal bool set;
 
     public T value;
@@ -2827,8 +2854,16 @@ public struct StyleEnum<T> where T : struct
     }
 }
 
-public struct StyleFloat
+public struct StyleFloat : IStyleValue<float>
 {
+    float IStyleValue<float>.value { get => value; set { this.value = value; set = true; } }
+
+    public StyleKeyword keyword { get; set; }
+
+    public StyleFloat(float v) { value = v; set = true; keyword = 0; }
+
+    public StyleFloat(StyleKeyword k) { value = 0; set = false; keyword = k; }
+
     internal bool set;
 
     public float value;
@@ -2850,6 +2885,12 @@ public struct StyleFloat
 
 public partial class Slider : BaseSlider<float>
 {
+    public Slider(float start, float end, SliderDirection direction, float pageSize = 0) : this(null, start, end, direction, pageSize) { }
+
+    public Slider(string label, float start, float end, SliderDirection direction, float pageSize = 0) : this(start, end) { if (label != null) this.label = label; this.direction = direction; page = pageSize; }
+
+    public float pageSize { get => page; set => page = value; }
+
     public Slider()
     {
     }
@@ -2901,11 +2942,19 @@ public enum PickingMode
     Ignore
 }
 
-public struct StyleColor(Color c)
+public struct StyleColor : IStyleValue<Color>
 {
-    internal bool set = true;
+    internal bool set;
 
-    public Color value = c;
+    public Color value;
+
+    Color IStyleValue<Color>.value { get => value; set { this.value = value; set = true; } }
+
+    public StyleKeyword keyword { get; set; }
+
+    public StyleColor(Color c) { value = c; set = true; keyword = 0; }
+
+    public StyleColor(StyleKeyword k) { value = default; set = false; keyword = k; }
 
     public static implicit operator StyleColor(Color v)
     {
@@ -4090,8 +4139,14 @@ public sealed class PointerEnterEvent : PointerEventBase<PointerEnterEvent>
 {
 }
 
-public sealed class Schedule(VisualElement e)
+public interface IVisualElementScheduler { IVisualElementScheduledItem Execute(Action updateEvent); IVisualElementScheduledItem Execute(Action<TimerState> timerUpdateEvent); }
+
+public struct TimerState : IEquatable<TimerState> { public long start { get; set; } public long now { get; set; } public long deltaTime => now - start; public bool Equals(TimerState o) => start == o.start && now == o.now; public override bool Equals(object o) => o is TimerState t && Equals(t); public override int GetHashCode() => HashCode.Combine(start, now); public static bool operator ==(TimerState a, TimerState b) => a.Equals(b); public static bool operator !=(TimerState a, TimerState b) => !a.Equals(b); }
+
+public sealed class Schedule(VisualElement e) : IVisualElementScheduler
 {
+    public IVisualElementScheduledItem Execute(Action<TimerState> f) { long last = (long)(Time.unscaledTime * 1000); return Execute(() => { long now = (long)(Time.unscaledTime * 1000); var t = new TimerState { start = last, now = now }; last = now; f(t); }); }
+
     public sealed class Item : IVisualElementScheduledItem
     {
         internal Action run;
