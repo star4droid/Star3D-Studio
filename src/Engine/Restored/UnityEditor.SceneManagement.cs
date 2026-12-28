@@ -19,12 +19,14 @@ public static partial class EditorSceneManager
 
     public static Scene OpenScene(string scenePath, OpenSceneMode mode = OpenSceneMode.Single)
     {
+        if (mode == OpenSceneMode.Additive && EditorHost.openBeside != null) return EditorHost.openBeside(scenePath);
         EditorHost.openScene?.Invoke(scenePath);
         return SceneManager.GetActiveScene();
     }
 
     public static bool SaveScene(Scene scene, string dstScenePath = "", bool saveAsCopy = false)
     {
+        if (dstScenePath is null or "" && scene != null && scene != SceneManager.GetActiveScene() && EditorHost.saveOne != null) return EditorHost.saveOne(scene);
         return EditorHost.saveScene?.Invoke(dstScenePath, saveAsCopy) ?? EditorHost.save?.Invoke() ?? false;
     }
 
@@ -35,6 +37,7 @@ public static partial class EditorSceneManager
 
     public static bool MarkSceneDirty(Scene scene)
     {
+        if (scene != null) scene.isDirty = true;
         EditorHost.dirty?.Invoke();
         return true;
     }

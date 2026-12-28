@@ -191,6 +191,9 @@ public sealed partial class Scene { public string name = "Untitled", path; inter
 
     public bool isDirty { get; set; }
 
+    /// Stays the same when the editor makes the scene again.
+    public string key;
+
     public bool IsValid()
     {
         return true;
@@ -216,6 +219,8 @@ public static partial class SceneManager {
     public static void LoadScene(string sceneName, LoadSceneMode mode = default) { var p = PathOf(sceneName); if (p == null) { Debug.LogError($"Scene '{sceneName}' couldn't be loaded because it has not been added to the build scenes"); return; } pending = (p, mode); } public static void LoadScene(int sceneBuildIndex, LoadSceneMode mode = default) { if (sceneBuildIndex < 0 || sceneBuildIndex >= buildScenes.Count) Debug.LogError($"There is no build scene with index {sceneBuildIndex}"); else pending = (buildScenes[sceneBuildIndex], mode); }
     /// Makes this the only open scene. Used by the editor and by the player at start.
     public static void Open(Scene s) { loaded.Clear(); loaded.Add(s); current = s; }
+    /// For the editor: another scene beside the open ones, one in the place of another, one gone, and all of them put aside for a moment.
+    public static void Add(Scene s) { loaded.Add(s); current ??= s; } public static void Exchange(Scene old, Scene s) { int i = loaded.IndexOf(old); if (i < 0) return; loaded[i] = s; if (current == old) current = s; } public static void Drop(Scene s) { loaded.Remove(s); if (current == s) current = loaded.Count > 0 ? loaded[0] : null; } public static (Scene[], Scene) Hold() => (loaded.ToArray(), current); public static void Back((Scene[] all, Scene now) k) { loaded.Clear(); loaded.AddRange(k.all); current = k.now; }
     static void Open_() { if (pending is not { } q) return; pending = null; var json = readScene(q.p); if (json == null) { Debug.LogError("Scene file not found: " + q.p); return; } if (q.m == LoadSceneMode.Single) { var keep = new Scene { name = "DontDestroyOnLoad" }; foreach (var o in loaded.ToArray()) foreach (var g in o.roots.ToArray()) if (g.persistent) { o.roots.Remove(g); keep.roots.Add(g); g.transform.SetScene(keep); } else g.Kill(); loaded.Clear(); if (keep.roots.Count > 0) loaded.Add(keep); Time.levelStart = Time.time; } var s = SceneFile.Read(json); s.path = q.p; s.name = Path.GetFileNameWithoutExtension(q.p); loaded.Add(s); if (q.m == LoadSceneMode.Single) { var was = current; current = s; if (was != s) activeSceneChanged?.Invoke(was, s); } foreach (var g in s.roots.ToArray()) g.RefreshTree(); sceneLoaded?.Invoke(s, q.m); }
 
     public static int loadedSceneCount => loaded.Count;
