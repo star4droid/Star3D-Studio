@@ -1017,6 +1017,8 @@ public static partial class RenderPipeline {
         }
     }
 
+    /// The first three corners make a triangle, as shaders expect that place their corners by number.
+    static Mesh sheet_;
     internal static void Copy(Texture src, RenderTexture dst, Material mat, Vector4 st, int pass = -1)
     {
         if (GL.epoch == 0)
@@ -1070,7 +1072,7 @@ public static partial class RenderPipeline {
             {
                 GL.BindFbo(fbo);
                 Plain(dst.width, dst.height);
-                if (asked) { labSize = new(dst.width, dst.height); onlyPass = pass; blitting = true; } try { One(Mesh.Builtin(PrimitiveType.Quad), 0, Matrix4x4.identity, m); } finally { onlyPass = -1; blitting = false; }
+                if (asked) { labSize = new(dst.width, dst.height); onlyPass = pass; blitting = true; } try { One(sheet_ ??= new Mesh { name = "Blit", vertices = [new(-.5f, -.5f), new(-.5f, .5f), new(.5f, .5f), new(.5f, -.5f)], uv = [new(0, 0), new(0, 1), new(1, 1), new(1, 0)], normals = [Vector3.back, Vector3.back, Vector3.back, Vector3.back], triangles = [0, 1, 2, 0, 2, 3] }, 0, Matrix4x4.identity, m); } finally { onlyPass = -1; blitting = false; }
             });
         }
         GL.BindFbo(0);

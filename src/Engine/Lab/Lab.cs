@@ -124,7 +124,7 @@ namespace Star3D {
 public partial class Shader { [NonSerialized] internal Lab.LabShader lab; /// The parts of a shader file of Unity, when it is one.
     public Lab.LabShader Unity => lab; static int noCube;
     /// Cube, deep and layered pictures go to a target of their own.
-    static void FeedShape(ShaderProgram q, ShaderProperty x, Texture pic, int u, string kind) { GL.Set(q[x.name], u); GL.Set(q[x.name + "_ST"], new Vector4(1, 1, 0, 0)); int target = kind switch { "samplerCube" => GL.CUBE, "sampler3D" => 0x806F, _ => 0x8C1A }; bool fits = kind switch { "samplerCube" => pic is Cubemap, "sampler3D" => pic is Texture3D, _ => pic is Texture2DArray }; if (fits) GL.BindTex(u, target, pic.Handle()); else if (kind == "samplerCube") GL.BindTex(u, GL.CUBE, RenderPipeline.PlainCube()); else GL.BindTex(u, target, 0); } }
+    static void FeedShape(ShaderProgram q, ShaderProperty x, Texture pic, int u, string kind) { GL.Set(q[x.name], u); GL.Set(q[x.name + "_ST"], new Vector4(1, 1, 0, 0)); int target = kind switch { "samplerCube" => GL.CUBE, "sampler3D" => 0x806F, _ => 0x8C1A }; bool fits = kind switch { "samplerCube" => pic is Cubemap, "sampler3D" => pic is Texture3D, _ => pic is Texture2DArray }; if (fits) { int id = pic switch { Cubemap c => c.CubeHandle(), Texture3D v => v.Volume(), Texture2DArray a => a.Stack(), _ => 0 }; GL.BindTex(u, target, id); } else if (kind == "samplerCube") GL.BindTex(u, GL.CUBE, RenderPipeline.PlainCube()); else GL.BindTex(u, target, 0); } }
 public static partial class RenderPipeline {
     internal static readonly string EnvText = "\n" + Lib.Replace("const float PI = 3.14159265;\n", ""); static readonly string litBefore = LitHead;
     /// Corners and pixels of a pass around the engine's own values.
