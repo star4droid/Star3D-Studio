@@ -404,16 +404,14 @@ public static partial class RenderPipeline {
     public static bool moves; static Vector4 Clock() { float t = Runtime.isPlaying ? Time.time : (float)(wall.Elapsed.TotalSeconds % 3600); return new(t, MathF.Sin(t), MathF.Cos(t), Runtime.isPlaying ? Time.deltaTime : 1 / 60f); }
     /// Makes the program of this material the current one and gives it what is the same for the whole picture.
     /// The program made for a plain material or one shader, before a variant of it was taken.
-    static ShaderProgram whole; static int variantTick; static readonly System.Diagnostics.Stopwatch variantTime = new();
-    /// Variants are still being made, so the next pictures will be faster than this one.
-    public static bool Waiting => tick - waitTick <= 2; static int waitTick = -9; internal static bool onlyWhole; static bool lampShadows, sunSoft, sunOn, fogOn, ownAmbient, answers; static long keyOn; static ShaderProgram keyFrom, keyGave;
+    static ShaderProgram whole; internal static bool onlyWhole; static bool lampShadows, sunSoft, sunOn, fogOn, ownAmbient, answers; static long keyOn; static ShaderProgram keyFrom, keyGave;
     static int FlagsOf(in Item it, Material mat) { int f = (it.lkey & 0x1000000000000000L) != 0 ? 128 : 0; if (mat.customShader is { } cs && cs != null && cs.Program() != null) return f | (cs.unlit ? 4 : 0) | (mat.doubleSided ? 8 : 0) | (it.receive ? 16 : 0); return f | (mat.normalMap != null ? 1 : 0) | (mat.emissionMap != null ? 2 : 0) | (mat.shading == MaterialShader.Unlit ? 4 : 0) | (mat.doubleSided || mat.backFacesOnly ? 8 : 0) | (it.receive && mat.receiveShadows ? 16 : 0) | (mat.heightMap != null ? 256 : 0) | (mat.detailAlbedoMap != null ? 512 : 0) | (mat.detailNormalMap != null ? 1024 : 0) | (mat.occlusionMap != null ? 32 : 0) | (mat.maskMap != null ? 64 : 0); }
     static Variants.Key KeyOf(in Item it) { var mat = it.mat; var k = new Variants.Key { flags = FlagsOf(in it, mat), mode = (int)mat.surface }; if ((k.flags & 4) != 0) { k.fade = it.fade != 0; k.fog = fogOn; k.ssr = ssr; return k; }
         if (it.probe is null) k.env = envFlags; else { k.env = envFlags & 1 | 2 | (it.probe.boxProjection ? 4 : 0); if (it.pw > 0) { k.two = true; if (it.probe2 is not null) k.env |= 8 | (it.probe2.boxProjection ? 16 : 0); else if (envCube != 0) k.env |= 8; } }
-        k.gi = it.lm is not null ? it.lm.height > it.ls ? 2 : 1 : it.sh is not null ? 3 : 0; if ((it.lkey & -1152921504606846977L) == 0 && !special) k.lamps = Math.Min(8, chosen.Count); else for (int j = 0; j < 8; j++) if ((it.lkey >> j * 6 & 0x3F) != 0) k.lamps++;
+        k.gi = it.lm is not null ? it.lm.height > it.ls ? 2 : 1 : it.sh is not null ? 3 : 0; if ((it.lkey & -1152921504606846977L) == 0 && !special) k.lamps = Math.Min(8, chosen.Count); else for (int j = 0; j < 8; j++) if ((it.lkey >> j * 6 & 0x3F) != 0) k.lamps++; k.lamps = Math.Min(k.lamps, 2);
         bool lit = (k.flags & 16) != 0; k.sun = sunOn && (k.flags & 128) == 0; if (k.sun && lit) { k.cascades = cascades; k.soft = cascades > 0 && sunSoft; } k.lampShadow = lit && k.lamps > 0 && lampShadows; k.coat = mat.clearCoat > 0; k.aniso = mat.anisotropy != 0; k.sss = mat.subsurface > 0; k.fade = it.fade != 0; k.fog = fogOn; k.own = ownAmbient; k.ssr = ssr; k.simple = ShaderProgram.simple; return k; }
-    /// The short program for this thing, or the whole one while the short one is not made yet. A little is made with each picture, so nothing stands still for long.
-    static ShaderProgram Short(ShaderProgram p, in Item it) { if (!answers) return p; var key = KeyOf(in it); long n = key.Pack(); if (p == keyFrom && n == keyOn && keyGave != null) return keyGave; ShaderProgram v = null; if (p.variants != null && p.variants.TryGetValue(n, out v) && v.Ready) { } else { if (v != null && v.Broken) return p; if (variantTick != tick) { variantTick = tick; variantTime.Reset(); } if (variantTime.ElapsedMilliseconds > 12 || (p.variants?.Count ?? 0) > 160) { waitTick = tick; moves = true; return p; } variantTime.Start(); if (v == null) { var text = Variants.Text(p.FragmentText, in key); (p.variants ??= new())[n] = v = new ShaderProgram(p.Name + " " + n.ToString("x"), p.VertexText, text ?? p.FragmentText) { solo = true, quiet = true }; } bool ok = v.Use(); variantTime.Stop(); if (!ok) return p; } keyFrom = p; keyOn = n; keyGave = v; return v; }
+    /// The short program for this thing, or the whole one when it can't be made.
+    static ShaderProgram Short(ShaderProgram p, in Item it) { if (!answers) return p; var key = KeyOf(in it); long n = key.Pack(); if (p == keyFrom && n == keyOn && keyGave != null) return keyGave; ShaderProgram v = null; if (p.variants != null && p.variants.TryGetValue(n, out v) && v.Ready) { } else { if (v != null && v.Broken) return p; if ((p.variants?.Count ?? 0) > 200) return p; if (v == null) { var text = Variants.Text(p.FragmentText, in key); (p.variants ??= new())[n] = v = new ShaderProgram(p.Name + " " + n.ToString("x"), p.VertexText, text ?? p.FragmentText) { solo = true, quiet = true }; } if (!v.Use()) return p; } keyFrom = p; keyOn = n; keyGave = v; return v; }
     private static bool Choose(Material m) => Choose(m, default, false); private static bool Choose(Material m, in Item it, bool cut)
 {
     Shader customShader = m.customShader;
@@ -2316,6 +2314,7 @@ public static partial class RenderPipeline {
                 GL.BindFbo(target7.fbo, 36009);
                 GL.BlitDepth(w, h);
             }
+            if (v.clear is CameraClearFlags.Skybox or CameraClearFlags.SolidColor && target.samples > 1) { GL.BindFbo(target.fbo); GL.Done(true); }
             Profiler.Begin("Effects");
             PostProcess.Run(volumeProfile, target6, target7, v.cam, in v, rs.exposure, fbo, x, y, w, h, flag11, v.smooth);
             Profiler.End();
@@ -2728,27 +2727,27 @@ public static partial class RenderPipeline {
 
     private static void DrawSky(SceneRender rs, in Matrix4x4 vp, in View v, Vector4 sunDir, Color sunCol)
     {
-        if (!skyP.Use())
+        ShaderProgram p = skyP.With("uSkyM", (int)rs.sky);
+        if (!p.Use())
         {
             return;
         }
         GL.Enable(2884, on: false);
         GL.DepthMask(on: false);
         GL.BindVao(emptyVao);
-        Env(skyP, rs);
-        GL.Set(skyP["uInv"], vp.inverse);
-        GL.Set(skyP["uEye"], v.ortho ? (v.eye - v.forward * 1000f) : v.eye);
-        GL.Set(skyP["uSunDir"], sunDir);
-        GL.Set(skyP["uSunCol"], sunCol);
-        GL.Set(skyP["uSkyM"], (int)rs.sky);
+        Env(p, rs);
+        GL.Set(p["uInv"], vp.inverse);
+        GL.Set(p["uEye"], v.ortho ? (v.eye - v.forward * 1000f) : v.eye);
+        GL.Set(p["uSunDir"], sunDir);
+        GL.Set(p["uSunCol"], sunCol);
         if (rs.sky != SkyType.Gradient)
         {
             Color color = rs.skyTint.linear * rs.skyExposure;
-            GL.Set(skyP["uSkyP"], new Vector4(color.r, color.g, color.b, rs.skyRotation * ((float)Math.PI / 180f)));
+            GL.Set(p["uSkyP"], new Vector4(color.r, color.g, color.b, rs.skyRotation * ((float)Math.PI / 180f)));
             if (rs.sky == SkyType.Panorama)
             {
                 Texture(0, rs.skyTexture, Texture2D.whiteTexture);
-                GL.Set(skyP["uPan"], 0);
+                GL.Set(p["uPan"], 0);
             }
             else
             {
@@ -2756,7 +2755,7 @@ public static partial class RenderPipeline {
                 foreach (Texture2D skyTexture in rs.SkyTextures)
                 {
                     Texture(num, skyTexture, Texture2D.whiteTexture);
-                    GL.Set(skyP["uF" + num], num);
+                    GL.Set(p["uF" + num], num);
                     num++;
                 }
             }

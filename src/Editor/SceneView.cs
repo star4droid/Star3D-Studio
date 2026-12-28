@@ -237,6 +237,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
             GL.BindFbo(num5, 36008);
             GL.BindFbo(fb, 36009);
             GL.Blit(num3, num4);
+            GL.BindFbo(num5); GL.Done(false);
         }
         GL.BindFbo(fb);
         Profiler.Begin("Waiting for graphics");
