@@ -20,6 +20,7 @@ public static unsafe partial class GL {
     enable = (delegate* unmanaged<int, void>)G("Enable");
     disable = (delegate* unmanaged<int, void>)G("Disable");
     depthFunc = (delegate* unmanaged<int, void>)G("DepthFunc");
+    depthRange = (delegate* unmanaged<float, float, void>)G("DepthRangef");
     cullFace = (delegate* unmanaged<int, void>)G("CullFace");
     activeTexture = (delegate* unmanaged<int, void>)G("ActiveTexture");
     bindVao = (delegate* unmanaged<int, void>)G("BindVertexArray");
@@ -129,7 +130,7 @@ public static unsafe partial class GL {
         return num;
     }
 }
-    public static int Int(int n) { int v = 0; getInteger(n, &v); return v; } public static void Enable(int c, bool on = true) { if (on) enable(c); else disable(c); } public static void DepthMask(bool on) => depthMask(on ? (byte)1 : (byte)0); public static void DepthFunc(int f) => depthFunc(f); public static void CullFace(int f) => cullFace(f); public static void BlendAlpha() => blendSep(0x302, 0x303, 1, 0x303); public static void BlendAdd() => blendFunc(0x302, 1); public static void BlendPremul() => blendFunc(1, 0x303); public static void Viewport(int x, int y, int w, int h) => viewport(x, y, w, h); public static void Scissor(int x, int y, int w, int h) => scissor(x, y, w, h); public static void Clear(Color c, bool color = true, bool depth = true) { clearColor(c.r, c.g, c.b, c.a); clear((color ? 0x4000 : 0) | (depth ? 0x500 : 0)); } public static void PolygonOffset(float a, float b) => polyOffset(a, b); public static int Error() => getError();
+    public static int Int(int n) { int v = 0; getInteger(n, &v); return v; } public static void Enable(int c, bool on = true) { if (on) enable(c); else disable(c); } public static void DepthMask(bool on) => depthMask(on ? (byte)1 : (byte)0); static delegate* unmanaged<float, float, void> depthRange; public static void DepthRange(float a, float b) { if (depthRange != null) depthRange(a, b); } public static void DepthFunc(int f) => depthFunc(f); public static void CullFace(int f) => cullFace(f); public static void BlendAlpha() => blendSep(0x302, 0x303, 1, 0x303); public static void BlendAdd() => blendFunc(0x302, 1); public static void BlendPremul() => blendFunc(1, 0x303); public static void Viewport(int x, int y, int w, int h) => viewport(x, y, w, h); public static void Scissor(int x, int y, int w, int h) => scissor(x, y, w, h); public static void Clear(Color c, bool color = true, bool depth = true) { clearColor(c.r, c.g, c.b, c.a); clear((color ? 0x4000 : 0) | (depth ? 0x500 : 0)); } public static void PolygonOffset(float a, float b) => polyOffset(a, b); public static int Error() => getError();
     /// Everything made in one context. A context shares its objects with the app's own, so they outlive it unless they are deleted by hand.
     sealed class Made { public readonly HashSet<int> Buffer = new(), Vao = new(), Texture = new(), Fbo = new(), Rbo = new(), Program = new(); } static readonly Dictionary<int, Made> made = new(); internal static string Kept() => $"{Live.Texture.Count} textures {Live.Buffer.Count} buffers {Live.Vao.Count} meshes {Live.Fbo.Count} targets {Live.Rbo.Count} rbo {Live.Program.Count} programs"; static Made Live => made.TryGetValue(epoch, out var m) ? m : made[epoch] = new();
     /// Deletes all objects of a context that is about to go. Call it while that context is current.
@@ -656,6 +657,11 @@ public static unsafe partial class GL {
         clear((col ? 16384 : 0) | (dep ? 1280 : 0));
     }
 
+    static int srgbEpoch = -1; static bool srgbWrite;
+    /// Pictures that are drawn can be kept with their colors encoded, and it can be chosen for each drawing whether the chip encodes.
+    internal unsafe static bool SrgbTargets { get { if (srgbEpoch != epoch) { srgbEpoch = epoch; var all = es ? System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)getString(0x1F03)) ?? "" : ""; srgbWrite = !es || all.Contains("sRGB_write_control"); if (srgbWrite) Enable(0x8DB9, false); } return srgbWrite; } }
+    /// What is drawn next is light, and the target keeps it encoded.
+    internal static void Encode(bool on) { if (SrgbTargets) Enable(0x8DB9, on); }
     static int astcEpoch = -1; static bool astc;
     /// The chip reads pictures of this kind by itself.
     internal unsafe static bool Astc { get { if (astcEpoch != epoch) { astcEpoch = epoch; var all = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)getString(0x1F03)) ?? ""; astc = all.Contains("texture_compression_astc_ldr") || all.Contains("GL_OES_texture_compression_astc"); } return astc; } }

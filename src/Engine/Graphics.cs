@@ -1246,13 +1246,15 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
 {
     if (fbo != 0 && epoch == GL.epoch)
     {
-        GL.DelFbo(fbo);
+        Mark(fbo, false); GL.DelFbo(fbo);
         GL.DelTexture(color);
         GL.DelRbo(zb);
     }
     fbo = (color = (zb = 0));
     epoch = -1;
-} public bool Create() => true; public bool IsCreated() => fbo != 0; int fbo, color, epoch, w0, h0; public RenderTexture(int w, int h, int depth = 24) { width = w; height = h; filterMode = FilterMode.Bilinear; wrapMode = TextureWrapMode.Clamp; } internal int Fbo()
+} internal RenderTextureReadWrite rw; /// Its colors are kept encoded and come out as light, like those of a picture file.
+ internal bool Encoded => format is RenderTextureFormat.ARGB32 or RenderTextureFormat.Default or RenderTextureFormat.BGRA32 && GL.SrgbTargets && !enableRandomWrite && rw != RenderTextureReadWrite.Linear; static readonly HashSet<int> encoded = new(); static int encodedEpoch; internal static bool Encodes(int fbo) => encodedEpoch == GL.epoch && encoded.Contains(fbo); static void Mark(int fbo, bool on) { if (encodedEpoch != GL.epoch) { encodedEpoch = GL.epoch; encoded.Clear(); } if (on) encoded.Add(fbo); else encoded.Remove(fbo); }
+ public bool Create() => true; public bool IsCreated() => fbo != 0; int fbo, color, epoch, w0, h0; public RenderTexture(int w, int h, int depth = 24) { width = w; height = h; filterMode = FilterMode.Bilinear; wrapMode = TextureWrapMode.Clamp; } internal int Fbo()
 {
     if (epoch == GL.epoch && w0 == width && h0 == height)
     {
@@ -1265,7 +1267,7 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
     own = null; fbo = GL.NewFbo(ref own);
     color = GL.NewTexture(ref own);
     zb = GL.NewRbo(ref own);
-    var (kind, order, unit) = GL.Kind(format, enableRandomWrite); bool deepOnly = order == 0x1902;
+    var (kind, order, unit) = GL.Kind(format, enableRandomWrite); bool deepOnly = order == 0x1902; bool enc = Encoded; if (enc) kind = 0x8C43; Mark(fbo, enc);
     GL.BindTexture(20, color);
     if (enableRandomWrite && GL.CanCompute && !deepOnly)
     {
@@ -1325,11 +1327,12 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
         : this(width, height, depthBits)
     {
         format = f;
+        rw = readWrite;
         depth = depthBits;
     }
 
     public RenderTexture(RenderTexture textureToCopy)
-        : this(textureToCopy.width, textureToCopy.height, textureToCopy.depth, textureToCopy.format)
+        : this(textureToCopy.width, textureToCopy.height, textureToCopy.depth, textureToCopy.format, textureToCopy.rw)
     {
     }
 
@@ -1340,13 +1343,13 @@ public partial class RenderTexture : Texture { [Show] public Vector2Int size { g
         for (int i = 0; i < idle.Count; i++)
         {
             RenderTexture item = idle[i].t;
-            if (item.width == w && item.height == h && item.format == f)
+            if (item.width == w && item.height == h && item.format == f && item.rw == readWrite && !item.enableRandomWrite)
             {
                 idle.RemoveAt(i);
                 return item;
             }
         }
-        return new RenderTexture(w, h, depthBuffer, f)
+        return new RenderTexture(w, h, depthBuffer, f, readWrite)
         {
             name = "TempBuffer"
         };
@@ -2755,7 +2758,7 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
             return;
         }
         Rect rect = pixelRect;
-        int fbo = targetTexture.Fbo();
+        var (into, spare) = targetTexture.ForCamera(this); int fbo = into.Fbo();
         if (Runtime.isPlaying)
         {
             RenderPipeline.Before(this);
@@ -2765,6 +2768,7 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         {
             RenderPipeline.After(this);
         }
+        if (spare != null) { RenderPipeline.Copy(spare, targetTexture, null, new Vector4(1, 1, 0)); RenderTexture.ReleaseTemporary(spare); }
         GL.BindFbo(0);
     }
 

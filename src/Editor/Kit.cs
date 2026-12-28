@@ -210,7 +210,7 @@ static class Ui {
     public static Control Empty(string icon, string text, Btn action = null) { var p = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(20), MaxWidth = 360 }; p.Children.Add(new Icon(icon, 30, C.Dim)); var t = Text(text, 14, C.Dim); t.TextAlignment = Avalonia.Media.TextAlignment.Center; p.Children.Add(t); if (action != null) { action.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(action); } return Scroll(p); }
     /// Lays something over everything until it is closed.
     public static void Cover(Control c, Action closed) => Push(c, closed);
-    static void Push(Control c, Action closed = null) { Layer.Children.Add(c); stack.Add((c, closed)); } public static void Close(Control c) { int i = stack.FindIndex(s => s.c == c); if (i < 0) return; var s = stack[i]; stack.RemoveAt(i); Layer.Children.Remove(c); s.close?.Invoke(); } public static bool Back() { if (stack.Count == 0) return false; Close(stack[^1].c); return true; } public static void CloseAll() { while (Back()) { } }
+    static void Push(Control c, Action closed = null) { Layer.Children.Add(c); stack.Add((c, closed)); } public static void Close(Control c) { int i = stack.FindIndex(s => s.c == c); if (i < 0) return; var s = stack[i]; stack.RemoveAt(i); Layer.Children.Remove(c); s.close?.Invoke(); } public static bool Back() { if (stack.Count == 0) return false; Close(stack[^1].c); return true; } public static bool Holds(Control c) => stack.Any(s => s.c == c); public static void CloseAll() { while (Back()) { } }
     static Grid Shade(Action tap, double dark = 1) { var g = new Grid { Background = dark > 0 ? C.Shade : C.Clear }; g.PointerPressed += (_, e) => { if (ReferenceEquals(e.Source, g)) { e.Handled = true; tap(); } }; return g; }
     /// A page over the editor: a bottom sheet on a phone held upright, a centred window elsewhere. The body scrolls, title and buttons don't.
     public static Control Sheet(string title, Control body, Btn[] buttons = null, bool tall = false, Action closed = null, bool canClose = true, double width = 460.0)
@@ -2235,6 +2235,12 @@ static class L { public static string Lang { get; private set; } = "en"; public 
     ["High (4×4 dots)"] = "عالٍ (4×4 نقاط)",
     ["Low (8×8 dots)"] = "منخفض (8×8 نقاط)",
     ["Fine (5×5 dots)"] = "دقيق (5×5 نقاط)",
+    ["The test is already running"] = "الاختبار يعمل الآن",
+    ["Waiting until the scripts are ready"] = "بانتظار تجهيز السكربتات",
+    ["The game did not start, so nothing could be measured"] = "لم تبدأ اللعبة، فلم يُقَس شيء",
+    ["The game drew no pictures, so nothing could be measured"] = "لم ترسم اللعبة أي إطار، فلم يُقَس شيء",
+    ["A material whose shader paints the sky"] = "خامة يرسم شيدرها السماء",
+    ["Sky Material"] = "خامة السماء",
     ["Tap the state the arrow should lead to"] = "اضغط على الحالة التي يصل إليها السهم",
     ["The bone that carries the whole model along. Its movement becomes root motion."] = "العظم الذي يحمل النموذج كله. حركته تصبح Root Motion.",
     ["The first arrow whose conditions hold is taken; otherwise the default state starts."] = "يؤخذ أول سهم تتحقق شروطه، وإلا تبدأ الحالة الافتراضية.",

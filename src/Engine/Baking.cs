@@ -500,6 +500,10 @@ public sealed class Baker {
     {
         pan = render.skyTexture;
     }
+    else if (sky == SkyType.Material && RenderPipeline.Paints(render.skyMaterial))
+    {
+        pan = RenderPipeline.SkyPicture(render); sky = SkyType.Panorama; skyRot = 0; skyMul = Vector3.one;
+    }
     else
     {
         sky = SkyType.Gradient;

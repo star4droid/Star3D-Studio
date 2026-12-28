@@ -782,10 +782,10 @@ public static partial class RenderPipeline {
     {
         Rect pixelRect = camera.pixelRect;
         Gizmos.Reset();
-        int num2 = small?.fbo ?? fbo;
+        int num2 = small?.fbo ?? fbo; RenderTexture extra = null;
         if (camera.targetTexture != null)
         {
-            num2 = camera.targetTexture.Fbo();
+            (var into, extra) = camera.targetTexture.ForCamera(camera); num2 = into.Fbo();
         }
         else
         {
@@ -826,6 +826,7 @@ public static partial class RenderPipeline {
             After(camera);
             GL.BindFbo(small?.fbo ?? fbo);
         }
+        if (extra != null) { Copy(extra, camera.targetTexture, null, new Vector4(1, 1, 0)); RenderTexture.ReleaseTemporary(extra); GL.BindFbo(small?.fbo ?? fbo); }
         if (camera.targetTexture == null) effects |= lastEffects; snapTo = null;
     }
     if (small != null) { Spread(small, fbo, 0, 0, w, h); GL.Viewport(0, 0, w, h); GL.ClearDepth(); }
@@ -886,11 +887,11 @@ public static partial class RenderPipeline {
 
     internal static readonly List<Camera> again = new List<Camera>();
 
-    private const string SkyFs = "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec2 v; out vec4 o; uniform mat4 uInv; uniform vec3 uEye; uniform vec4 uSunDir, uSunCol, uSkyP; uniform int uSkyM; uniform sampler2D uPan, uF0, uF1, uF2, uF3, uF4, uF5; vec3 six(vec3 d) { vec3 a = abs(d); if (a.z >= a.x && a.z >= a.y) { vec2 q = vec2(d.z > 0.0 ? d.x : -d.x, d.y) / a.z * 0.5 + 0.5; return d.z > 0.0 ? textureLod(uF0, q, 0.0).rgb : textureLod(uF1, q, 0.0).rgb; } if (a.x >= a.y) { vec2 q = vec2(d.x > 0.0 ? -d.z : d.z, d.y) / a.x * 0.5 + 0.5; return d.x < 0.0 ? textureLod(uF2, q, 0.0).rgb : textureLod(uF3, q, 0.0).rgb; } vec2 q = vec2(d.x, d.y > 0.0 ? -d.z : d.z) / a.y * 0.5 + 0.5; return d.y > 0.0 ? textureLod(uF4, q, 0.0).rgb : textureLod(uF5, q, 0.0).rgb; } void main() { vec4 p = uInv * vec4(v, 1.0, 1.0); vec3 d = normalize(p.xyz / p.w - uEye); if (uSkyM > 0) { float r = uSkyP.w; vec3 e = vec3(cos(r) * d.x - sin(r) * d.z, d.y, sin(r) * d.x + cos(r) * d.z); vec3 c = uSkyM == 1 ? textureLod(uPan, vec2(atan(e.x, e.z) / 6.2831853 + 0.5, asin(clamp(e.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).rgb : six(e); o = vec4(tone(c * uSkyP.rgb), 1.0); return; } vec3 c = sky(d); float s = max(dot(d, uSunDir.xyz), 0.0); c += uSunCol.rgb * (smoothstep(0.9994, 0.9998, s) * 4.0 + pow(s, 300.0) * 0.25) * step(0.0, uSunDir.w - 0.5); o = vec4(tone(c), 1.0); }";
+    private const string SkyFs = "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure, uPlain; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = uPlain > 0.5 ? clamp(c, 0.0, 1.0) : clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec2 v; out vec4 o; uniform mat4 uInv; uniform vec3 uEye; uniform vec4 uSunDir, uSunCol, uSkyP; uniform int uSkyM; uniform sampler2D uPan, uF0, uF1, uF2, uF3, uF4, uF5; vec3 six(vec3 d) { vec3 a = abs(d); if (a.z >= a.x && a.z >= a.y) { vec2 q = vec2(d.z > 0.0 ? d.x : -d.x, d.y) / a.z * 0.5 + 0.5; return d.z > 0.0 ? textureLod(uF0, q, 0.0).rgb : textureLod(uF1, q, 0.0).rgb; } if (a.x >= a.y) { vec2 q = vec2(d.x > 0.0 ? -d.z : d.z, d.y) / a.x * 0.5 + 0.5; return d.x < 0.0 ? textureLod(uF2, q, 0.0).rgb : textureLod(uF3, q, 0.0).rgb; } vec2 q = vec2(d.x, d.y > 0.0 ? -d.z : d.z) / a.y * 0.5 + 0.5; return d.y > 0.0 ? textureLod(uF4, q, 0.0).rgb : textureLod(uF5, q, 0.0).rgb; } void main() { vec4 p = uInv * vec4(v, 1.0, 1.0); vec3 d = normalize(p.xyz / p.w - uEye); if (uSkyM > 0) { float r = uSkyP.w; vec3 e = vec3(cos(r) * d.x - sin(r) * d.z, d.y, sin(r) * d.x + cos(r) * d.z); vec3 c = uSkyM == 1 ? textureLod(uPan, vec2(atan(e.x, e.z) / 6.2831853 + 0.5, asin(clamp(e.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).rgb : six(e); o = vec4(tone(c * uSkyP.rgb), 1.0); return; } vec3 c = sky(d); float s = max(dot(d, uSunDir.xyz), 0.0); c += uSunCol.rgb * (smoothstep(0.9994, 0.9998, s) * 4.0 + pow(s, 300.0) * 0.25) * step(0.0, uSunDir.w - 0.5); o = vec4(tone(c), 1.0); }";
 
     private const string PlainSurface = "uniform sampler2D uHgt, uDet, uDetN; uniform vec4 uDetP; void surface(inout Surf s, vec3 gn) { vec2 U = vUv; if ((uFlags & 256) != 0) { vec3 V = normalize(uEye - vPos); vec3 q = vec3(dot(V, normalize(vTan)), dot(V, normalize(vBit)), abs(dot(V, gn))); U += (texture(uHgt, vUv).g - 0.5) * uDetP.w * q.xy / (q.z + 0.42); } vec4 c = texture(uTex, U) * uColor * vCol; if ((uFlags & 512) != 0) c.rgb = min(c.rgb * texture(uDet, vUv * uDetP.xy).rgb * 4.5947938, vec3(1.0)); s.albedo = c.rgb; s.alpha = c.a; s.emission = uEmit.rgb * ((uFlags & 2) != 0 ? texture(uEmitTex, U).rgb : vec3(1.0)); if ((uFlags & 4) != 0) return; if ((uFlags & 1) != 0) { s.normal = texture(uNorm, U).xyz * 2.0 - 1.0; s.normal.xy *= uPbr.w; s.bumped = true; } if ((uFlags & 1024) != 0) { vec3 dn = texture(uDetN, vUv * uDetP.xy).xyz * 2.0 - 1.0; dn.xy *= uDetP.z; s.normal = normalize(vec3(s.normal.xy + dn.xy, s.normal.z * dn.z)); s.bumped = true; } float rg = 1.0 - uPbr.y; s.metallic = uPbr.x; if ((uFlags & 64) != 0) { vec4 mk = texture(uMask, U); rg *= mk.g; s.metallic *= mk.b; } s.smoothness = 1.0 - rg; if ((uFlags & 32) != 0) s.occlusion = texture(uOcc, U).r; }";
 
-    private static readonly ShaderProgram skyP = new ShaderProgram("Sky", "out vec2 v; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v = p * 2.0 - 1.0; gl_Position = vec4(v, 1.0, 1.0); }", "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec2 v; out vec4 o; uniform mat4 uInv; uniform vec3 uEye; uniform vec4 uSunDir, uSunCol, uSkyP; uniform int uSkyM; uniform sampler2D uPan, uF0, uF1, uF2, uF3, uF4, uF5; vec3 six(vec3 d) { vec3 a = abs(d); if (a.z >= a.x && a.z >= a.y) { vec2 q = vec2(d.z > 0.0 ? d.x : -d.x, d.y) / a.z * 0.5 + 0.5; return d.z > 0.0 ? textureLod(uF0, q, 0.0).rgb : textureLod(uF1, q, 0.0).rgb; } if (a.x >= a.y) { vec2 q = vec2(d.x > 0.0 ? -d.z : d.z, d.y) / a.x * 0.5 + 0.5; return d.x < 0.0 ? textureLod(uF2, q, 0.0).rgb : textureLod(uF3, q, 0.0).rgb; } vec2 q = vec2(d.x, d.y > 0.0 ? -d.z : d.z) / a.y * 0.5 + 0.5; return d.y > 0.0 ? textureLod(uF4, q, 0.0).rgb : textureLod(uF5, q, 0.0).rgb; } void main() { vec4 p = uInv * vec4(v, 1.0, 1.0); vec3 d = normalize(p.xyz / p.w - uEye); if (uSkyM > 0) { float r = uSkyP.w; vec3 e = vec3(cos(r) * d.x - sin(r) * d.z, d.y, sin(r) * d.x + cos(r) * d.z); vec3 c = uSkyM == 1 ? textureLod(uPan, vec2(atan(e.x, e.z) / 6.2831853 + 0.5, asin(clamp(e.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).rgb : six(e); o = vec4(tone(c * uSkyP.rgb), 1.0); return; } vec3 c = sky(d); float s = max(dot(d, uSunDir.xyz), 0.0); c += uSunCol.rgb * (smoothstep(0.9994, 0.9998, s) * 4.0 + pow(s, 300.0) * 0.25) * step(0.0, uSunDir.w - 0.5); o = vec4(tone(c), 1.0); }");
+    private static readonly ShaderProgram skyP = new ShaderProgram("Sky", "out vec2 v; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v = p * 2.0 - 1.0; gl_Position = vec4(v, 1.0, 1.0); }", "const float PI = 3.14159265;\nuniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure, uPlain; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;\nvec3 sky(vec3 d) { float t = d.y; return t > 0.0 ? mix(uHorizon, uSky, pow(clamp(t, 0.0, 1.0), 0.45)) : mix(uHorizon, uGround, pow(clamp(-t, 0.0, 1.0), 0.35)); }\nvec3 tone(vec3 c) { if (uExposure < 0.0) return c; c *= uExposure; c = uPlain > 0.5 ? clamp(c, 0.0, 1.0) : clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 fog(vec3 c, float d) { float f = uFogR.x < 1.5 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : uFogR.x < 2.5 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); return mix(uFog.rgb, c, uFog.w > 0.0 ? f : 1.0); }\nin vec2 v; out vec4 o; uniform mat4 uInv; uniform vec3 uEye; uniform vec4 uSunDir, uSunCol, uSkyP; uniform int uSkyM; uniform sampler2D uPan, uF0, uF1, uF2, uF3, uF4, uF5; vec3 six(vec3 d) { vec3 a = abs(d); if (a.z >= a.x && a.z >= a.y) { vec2 q = vec2(d.z > 0.0 ? d.x : -d.x, d.y) / a.z * 0.5 + 0.5; return d.z > 0.0 ? textureLod(uF0, q, 0.0).rgb : textureLod(uF1, q, 0.0).rgb; } if (a.x >= a.y) { vec2 q = vec2(d.x > 0.0 ? -d.z : d.z, d.y) / a.x * 0.5 + 0.5; return d.x < 0.0 ? textureLod(uF2, q, 0.0).rgb : textureLod(uF3, q, 0.0).rgb; } vec2 q = vec2(d.x, d.y > 0.0 ? -d.z : d.z) / a.y * 0.5 + 0.5; return d.y > 0.0 ? textureLod(uF4, q, 0.0).rgb : textureLod(uF5, q, 0.0).rgb; } void main() { vec4 p = uInv * vec4(v, 1.0, 1.0); vec3 d = normalize(p.xyz / p.w - uEye); if (uSkyM > 0) { float r = uSkyP.w; vec3 e = vec3(cos(r) * d.x - sin(r) * d.z, d.y, sin(r) * d.x + cos(r) * d.z); vec3 c = uSkyM == 1 ? textureLod(uPan, vec2(atan(e.x, e.z) / 6.2831853 + 0.5, asin(clamp(e.y, -1.0, 1.0)) / 3.14159265 + 0.5), 0.0).rgb : six(e); o = vec4(tone(c * uSkyP.rgb), 1.0); return; } vec3 c = sky(d); float s = max(dot(d, uSunDir.xyz), 0.0); c += uSunCol.rgb * (smoothstep(0.9994, 0.9998, s) * 4.0 + pow(s, 300.0) * 0.25) * step(0.0, uSunDir.w - 0.5); o = vec4(tone(c), 1.0); }");
 
     private const int Most = 32;
 
@@ -1054,8 +1055,8 @@ public static partial class RenderPipeline {
                 GL.BindTexture(0, t);
                 GL.Set(copyP["uTex"], 0);
                 GL.Set(copyP["uST"], st);
-                GL.Set(copyP["uEnc"], (src is Texture2D texture2D && !texture2D.isLinear) ? 1 : 0);
-                GL.DrawArrays(4, 0, 3);
+                GL.Set(copyP["uEnc"], !GL.SrgbTargets && src is Texture2D { isLinear: false } ? 1 : 0); GL.Encode(dst.Encoded);
+                GL.DrawArrays(4, 0, 3); GL.Encode(false);
                 GL.Use(0);
                 GL.BindVao(0);
             }
@@ -1071,11 +1072,11 @@ public static partial class RenderPipeline {
             Flat(Matrix4x4.Ortho(-0.5f, 0.5f, -0.5f, 0.5f, -1f, 1f), new Vector3(0f, 0f, -10f), () =>
             {
                 GL.BindFbo(fbo);
-                Plain(dst.width, dst.height);
+                Plain(dst.width, dst.height); GL.Encode(dst.Encoded);
                 if (asked) { labSize = new(dst.width, dst.height); onlyPass = pass; blitting = true; } try { One(sheet_ ??= new Mesh { name = "Blit", vertices = [new(-.5f, -.5f), new(-.5f, .5f), new(.5f, .5f), new(.5f, -.5f)], uv = [new(0, 0), new(0, 1), new(1, 1), new(1, 0)], normals = [Vector3.back, Vector3.back, Vector3.back, Vector3.back], triangles = [0, 1, 2, 0, 2, 3] }, 0, Matrix4x4.identity, m); } finally { onlyPass = -1; blitting = false; }
             });
         }
-        GL.BindFbo(0);
+        GL.Encode(false); GL.BindFbo(0);
         if (renderTexture != null)
         {
             RenderTexture.ReleaseTemporary(renderTexture);
@@ -1083,8 +1084,8 @@ public static partial class RenderPipeline {
     }
 
     /// Puts a finished picture where the camera draws. A target with many samples takes no copies on a phone, so there it is drawn.
-    static void Onto(RenderTexture t, int fbo, int x, int y, int w, int h) { GL.Enable(GL.SCISSOR, false); if (GL.Takes(fbo)) { GL.BindFbo(t.Fbo(), GL.READ_FBO); GL.BindFbo(fbo, GL.DRAW_FBO); GL.BlitTo(w, h, x, y); GL.BindFbo(fbo); return; }
-        Prepare(); int tex = t.Handle(); GL.BindFbo(fbo); Plain(w, h); GL.Viewport(x, y, w, h); if (!copyP.Use()) return; GL.BindVao(emptyVao); GL.BindTexture(0, tex); GL.Set(copyP["uTex"], 0); GL.Set(copyP["uST"], new Vector4(1, 1, 0)); GL.Set(copyP["uEnc"], 0); GL.DrawArrays(4, 0, 3); GL.Use(0); GL.BindVao(0); }
+    static void Onto(RenderTexture t, int fbo, int x, int y, int w, int h) { GL.Enable(GL.SCISSOR, false); if (!t.Encoded && GL.Takes(fbo)) { GL.BindFbo(t.Fbo(), GL.READ_FBO); GL.BindFbo(fbo, GL.DRAW_FBO); GL.BlitTo(w, h, x, y); GL.BindFbo(fbo); return; }
+        Prepare(); int tex = t.Handle(); GL.BindFbo(fbo); Plain(w, h); GL.Viewport(x, y, w, h); if (!copyP.Use()) return; GL.BindVao(emptyVao); GL.BindTexture(0, tex); GL.Set(copyP["uTex"], 0); GL.Set(copyP["uST"], new Vector4(1, 1, 0)); GL.Set(copyP["uEnc"], t.Encoded && !RenderTexture.Encodes(fbo) ? 1 : 0); GL.DrawArrays(4, 0, 3); GL.Use(0); GL.BindVao(0); }
 
     private static void Screen_(Texture src, Material mat)
     {
@@ -1281,6 +1282,7 @@ public static partial class RenderPipeline {
         GL.Enable(3042, flag);
         serial++;
         cur = null;
+        GL.Encode(RenderTexture.Encodes(c.fbo));
         if (Choose(mat))
         {
             GL.Set(cur["uVP"], in c.vp);
@@ -1291,6 +1293,7 @@ public static partial class RenderPipeline {
             cur = null;
             serial++;
         }
+        GL.Encode(false);
     }
 
     static bool sceneLast; static bool Filters(Camera c) { foreach (var p in c.gameObject.parts) if (p is MonoBehaviour { awake: true, enabled: true } b && ScriptInfo.Of(b.GetType()).methods.ContainsKey("OnRenderImage")) return true; return false; }
@@ -2159,7 +2162,7 @@ public static partial class RenderPipeline {
         if (!v.capture && v.only == null) Rendering.Universal.FeatureRunner.Begin(in v, v.cam ?? (Runtime.isPlaying ? null : sceneEye), (object)v.cam == null, w, h, true, 1); else if (!Rendering.Universal.FeatureRunner.busy) Rendering.Universal.FeatureRunner.Any = false;
         bool own = Rendering.Universal.FeatureRunner.Any;
         flag8 |= own && Rendering.Universal.FeatureRunner.Depth;
-        bool flag10 = (volumeProfile != null || v.smooth) | flag8 | flag9 | own;
+        bool flag10 = (volumeProfile != null || v.smooth) | flag8 | flag9 | own | (!v.capture && v.cam?.buffers is { Count: > 0 });
         lastEffects = flag10; Now = (fbo, x, y, w, h, flag10 && HdrFormat(1) == GL.RGBA16F);
         sceneOn = sceneLast = false;
         int num3 = fbo;
@@ -2174,11 +2177,11 @@ public static partial class RenderPipeline {
             }
             cam2 = v.cam;
             int num6 = (((object)cam2 != null && !cam2.allowMSAA) ? 1 : Math.Min(QualitySettings.antiAliasing, GL.maxSamples));
-            bool deep = editorGrid || overlay != null || Debug.lines.Count > 0 || Gizmos.lines.Count > 0 || Gizmos.sheets.Count > 0 || Gizmos.solids.Count > 0 || flag9 || volumeProfile.ambientOcclusion.active || volumeProfile.depthOfField.active || volumeProfile.motionBlur.active; target = Target.Get("scene", w, h, own ? HdrFormat(num6) : SceneFormat(num6), Math.Max(1, num6), z: true, inside: !deep && !flag8 && !ssr && !own);
+            bool deep = editorGrid || overlay != null || Debug.lines.Count > 0 || Gizmos.lines.Count > 0 || Gizmos.sheets.Count > 0 || Gizmos.solids.Count > 0 || flag9 || volumeProfile.ambientOcclusion.active || volumeProfile.depthOfField.active || volumeProfile.motionBlur.active; target = Target.Get("scene", w, h, own || v.back.a < 1 && v.clear == CameraClearFlags.SolidColor && v.cam?.targetTexture is not null ? HdrFormat(num6) : SceneFormat(num6), Math.Max(1, num6), z: true, inside: !deep && !flag8 && !ssr && !own);
             num3 = target.fbo;
             num4 = (num5 = 0);
         }
-        exposure = ((flag10 || v.capture) ? (-1f) : rs.exposure);
+        unfilmed = !rs.filmic; exposure = ((flag10 || v.capture || v.cam?.targetTexture is { KeepsLight: true }) ? (-1f) : rs.exposure);
         Lights2D(in v, in vp, w, h);
         GpuClock.Mark("Scene"); mapAt = new Vector4(1f / (float)w, 1f / (float)h, num4, num5);
         GL.BindFbo(num3);
@@ -2470,7 +2473,7 @@ public static partial class RenderPipeline {
         GL.Set(p["uHorizon"], new Vector3(linear2.r, linear2.g, linear2.b));
         GL.Set(p["uGround"], new Vector3(linear3.r, linear3.g, linear3.b));
         GL.Set(p["uAmbient"], r.ambientIntensity);
-        GL.Set(p["uExposure"], exposure);
+        GL.Set(p["uExposure"], exposure); GL.Set(p["uPlain"], unfilmed ? 1f : 0f);
         int l = p["uFog"];
         float r2 = linear4.r;
         float g = linear4.g;
@@ -2666,6 +2669,7 @@ public static partial class RenderPipeline {
                 hashCode.Add(rs.skyRotation);
                 hashCode.Add(rs.skyExposure);
                 hashCode.Add(rs.skyTint);
+                if (rs.sky == SkyType.Material && rs.skyMaterial is { } sm0) { hashCode.Add(sm0.GetInstanceID()); hashCode.Add(sm0.Mark); }
                 foreach (Texture2D skyTexture in rs.SkyTextures)
                 {
                     hashCode.Add((!(skyTexture == null)) ? skyTexture.Version : 0);
@@ -2686,7 +2690,7 @@ public static partial class RenderPipeline {
                         GL.Enable(3042, on: false);
                         GL.Enable(2929, on: false);
                         GL.Enable(3089, on: false);
-                        DrawSky(rs, v.proj * v.view, in v, default, default);
+                        labSize = new(n, n); DrawSky(rs, v.proj * v.view, in v, RenderSettings.sun is { } sl && sl != null ? (Vector4)(-sl.transform.forward) with { w = 1 } : default, RenderSettings.sun is { } sl2 && sl2 != null ? sl2.Shine * sl2.intensity : default);
                     });
                     exposure = num2;
                 }
@@ -2737,7 +2741,8 @@ public static partial class RenderPipeline {
 
     private static void DrawSky(SceneRender rs, in Matrix4x4 vp, in View v, Vector4 sunDir, Color sunCol)
     {
-        ShaderProgram p = skyP.With("uSkyM", (int)rs.sky);
+        if (rs.sky == SkyType.Material && PaintSky(rs.skyMaterial, in v, rs, sunDir, sunCol, capturing || v.capture ? (int)labSize.x : 0)) return;
+        ShaderProgram p = skyP.With("uSkyM", rs.sky == SkyType.Material ? 0 : (int)rs.sky);
         if (!p.Use())
         {
             return;
@@ -2750,7 +2755,7 @@ public static partial class RenderPipeline {
         GL.Set(p["uEye"], v.ortho ? (v.eye - v.forward * 1000f) : v.eye);
         GL.Set(p["uSunDir"], sunDir);
         GL.Set(p["uSunCol"], sunCol);
-        if (rs.sky != SkyType.Gradient)
+        if (rs.sky is SkyType.Panorama or SkyType.SixSided)
         {
             Color color = rs.skyTint.linear * rs.skyExposure;
             GL.Set(p["uSkyP"], new Vector4(color.r, color.g, color.b, rs.skyRotation * ((float)Math.PI / 180f)));

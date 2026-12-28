@@ -1,5 +1,5 @@
 namespace Star3D;
-public enum SkyType { Gradient, Panorama, SixSided }
+public enum SkyType { Gradient, Panorama, SixSided, Material }
  
 /// Takes a picture all around it; shiny things inside its box reflect that picture.
 public sealed partial class ReflectionProbe : Behaviour {

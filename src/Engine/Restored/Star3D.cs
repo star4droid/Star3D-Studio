@@ -1017,6 +1017,9 @@ public sealed class SceneRender
 {
     public SkyType sky;
 
+    [Tooltip("A material whose shader paints the sky")]
+    public Material skyMaterial;
+
     public Color skyColor = new Color(0.32f, 0.52f, 0.82f);
 
     public Color horizonColor = new Color(0.78f, 0.85f, 0.92f);
@@ -1046,6 +1049,9 @@ public sealed class SceneRender
     public Color ambientGround = new Color(0.05f, 0.04f, 0.04f);
 
     public float exposure = 1f;
+
+    [Tooltip("Bright places fade softly, as on film, unless an effect decides it. Off shows colors as they are")]
+    public bool filmic = true;
 
     public Texture2D skyTexture;
 
@@ -1087,6 +1093,7 @@ public sealed class SceneRender
     {
         get
         {
+            if (sky == SkyType.Material) return [];
             if (sky != SkyType.Panorama)
             {
                 return new Texture2D[6] { skyFront, skyBack, skyLeft, skyRight, skyUp, skyDown };
@@ -4340,6 +4347,7 @@ internal static class Sky
 
     internal static Material Of(SceneRender s)
     {
+        if (s.sky == SkyType.Material && s.skyMaterial != null) return s.skyMaterial;
         var m = new Material { name = "Skybox", shaderName = s.sky == SkyType.Panorama ? "Skybox/Panoramic" : s.sky == SkyType.SixSided ? "Skybox/6 Sided" : "Skybox/Procedural", shading = MaterialShader.Unlit, color = s.sky == SkyType.Gradient ? s.skyColor : s.skyTint, mainTexture = s.sky == SkyType.Panorama ? s.skyTexture : null };
         m.SetFloat("_Exposure", s.skyExposure); m.SetFloat("_Rotation", s.skyRotation); m.SetColor("_Tint", new(s.skyTint.r / 2, s.skyTint.g / 2, s.skyTint.b / 2, .5f)); m.SetColor("_SkyTint", s.skyColor); m.SetColor("_GroundColor", s.groundColor);
         if (s.sky == SkyType.SixSided) { Texture2D[] t = [s.skyFront, s.skyBack, s.skyLeft, s.skyRight, s.skyUp, s.skyDown]; for (int i = 0; i < 6; i++) m.SetTexture(sides[i], t[i]); }
@@ -4349,6 +4357,7 @@ internal static class Sky
     internal static void Take(SceneRender s, Material m)
     {
         if (m == null) { s.sky = SkyType.Gradient; return; }
+        s.skyMaterial = null; if (RenderPipeline.Paints(m)) { s.sky = SkyType.Material; s.skyMaterial = m; return; }
         s.skyExposure = m.Value("_Exposure")?.value.x ?? m.emissionIntensity; s.skyRotation = m.Value("_Rotation")?.value.x ?? s.skyRotation;
         var tint = m.Value("_Tint") is { } q ? new Color(q.value.x * 2, q.value.y * 2, q.value.z * 2) : m.color;
         if (m.GetTexture("_FrontTex") is Texture2D) { s.sky = SkyType.SixSided; s.skyTint = tint; s.skyFront = m.GetTexture(sides[0]) as Texture2D; s.skyBack = m.GetTexture(sides[1]) as Texture2D; s.skyLeft = m.GetTexture(sides[2]) as Texture2D; s.skyRight = m.GetTexture(sides[3]) as Texture2D; s.skyUp = m.GetTexture(sides[4]) as Texture2D; s.skyDown = m.GetTexture(sides[5]) as Texture2D; return; }
@@ -9288,6 +9297,10 @@ public sealed partial class Skybox : Behaviour
     public SkyType sky { get; set; } = SkyType.Panorama;
 
     [Show]
+    [Tooltip("A material whose shader paints the sky"), ShowIf(nameof(sky), SkyType.Material)]
+    public Material skyMaterial { get; set; }
+
+    [Show]
     public Texture2D panorama { get; set; }
 
     [Show]
@@ -9335,6 +9348,7 @@ public sealed partial class Skybox : Behaviour
             return b;
         }
         rs.sky = sky;
+        rs.skyMaterial = skyMaterial;
         rs.skyTexture = panorama;
         rs.skyFront = front;
         rs.skyBack = back;

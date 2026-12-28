@@ -1038,6 +1038,8 @@ static class Settings {
             {
                 goto IL_0083;
             }
+            if (rs.sky == SkyType.Material) return n == "skyMaterial";
+            if (n == "skyMaterial") return false;
             if (grad)
             {
                 switch (n)
@@ -1102,6 +1104,7 @@ static class Settings {
             case "defaultReflectionMode":
             case "reflectionBounces":
             case "exposure":
+            case "filmic":
                 flag = true;
                 break;
             default:

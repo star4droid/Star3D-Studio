@@ -7,13 +7,13 @@ public static partial class RenderPipeline {
     /// What a dot needs to know of the sky, the mist and the screen.
     const string Lib = Halves + """
         const float PI = 3.14159265;
-        uniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;
+        uniform vec3 uSky, uHorizon, uGround; uniform float uAmbient, uExposure, uPlain; uniform vec4 uFog, uFogR; uniform vec3 uAmbS, uAmbE, uAmbG; uniform int uAmbOwn;
         #ifndef S3FOGM
         #define S3FOGM (uFog.w > 0.0 ? int(uFogR.x + 0.5) : 0)
         #define S3TONE (uExposure >= 0.0)
         #endif
         S3H3 sky(vec3 d) { S3H y = clamp(d.y, -1.0, 1.0); bool up = y > 0.0; S3H3 far = uHorizon, end = up ? uSky : uGround; return mix(far, end, pow(abs(y), up ? 0.45 : 0.35)); }
-        S3H3 tone(S3H3 x) { if (!S3TONE) return min(x, vec3(60000.0)); S3H3 c = min(x * uExposure, vec3(100.0)); c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 1e-4, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+        S3H3 tone(S3H3 x) { if (!S3TONE) return min(x, vec3(60000.0)); S3H3 c = min(x * uExposure, vec3(100.0)); c = uPlain > 0.5 ? clamp(c, 1e-4, 1.0) : clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 1e-4, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
         S3H3 fog(S3H3 c, float d) { if (S3FOGM == 0) return c; S3H f = S3FOGM == 1 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : S3FOGM == 2 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); S3H3 m = uFog.rgb; return mix(m, c, f); }
 
         """;
