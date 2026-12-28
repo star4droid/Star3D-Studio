@@ -6286,6 +6286,11 @@ public sealed class TextureImport
                 Json.Read(n, texture2D.sheet, (JsonNode _, Type _) => (Object)null);
             }
         }
+        if (texture2D.FromStub(file, compression))
+        {
+            if (!later) texture2D.Loosen();
+            return texture2D;
+        }
         if (later && Waits(meta) && Texture2D.SizeOf(file) is (int fw, int fh))
         {
             // only the size is needed for now; the dots are unpacked when something shows the picture, and never when it is kept ready for the chip

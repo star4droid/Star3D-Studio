@@ -31,20 +31,18 @@ public sealed class GamePack : GameFiles {
             foreach (var file in files)
             {
                 byte[] b = file.read();
-                Add(file.path, file.guid, file.info, b);
-                if (GameFiles.IsImage(file.path) && file.info?["texture"] is JsonObject)
+                if (GameFiles.IsImage(file.path) && file.info?["texture"] is JsonObject && TextureImport.Of(file.info) is { compression: not TextureCompression.None } import && import.Make(b, file.info, later: true) is Texture2D t)
                 {
-                    TextureImport textureImport = TextureImport.Of(file.info);
-                    if (textureImport != null && textureImport.compression != TextureCompression.None && textureImport.Make(b, file.info) is Texture2D texture2D)
+                    var whole = b;
+                    if (!t.Holds) t.FromFile(() => (import.Make(whole, file.info) as Texture2D)?.Dots);
+                    if (t.Packs() is { } pack)
                     {
-                        (string, byte[])? tuple = texture2D.Packs();
-                        if (tuple.HasValue)
-                        {
-                            (string, byte[]) valueOrDefault = tuple.GetValueOrDefault();
-                            Add("//pack/" + valueOrDefault.Item1, null, null, valueOrDefault.Item2);
-                        }
+                        // the packed picture is all a game needs, so the file itself only leaves its size behind
+                        Add("//pack/" + pack.name, null, null, pack.data);
+                        b = t.Stub();
                     }
                 }
+                Add(file.path, file.guid, file.info, b);
                 progress?.Invoke((float)(++num) / (float)files.Count);
             }
             byte[] bytes = Encoding.UTF8.GetBytes(new JsonObject

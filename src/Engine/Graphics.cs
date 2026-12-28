@@ -1192,15 +1192,21 @@ public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> agai
         return (key, PackFile is { } f && File.Exists(f) ? File.ReadAllBytes(f) : PackAll());
     }
 
+    static ReadOnlySpan<byte> StubMark => "S3DPIC01"u8;
+    /// What stays of a picture file inside a game: its size and the name of its packed form.
+    internal byte[] Stub() { var m = new MemoryStream(); using var w = new BinaryWriter(m); w.Write(StubMark); w.Write(width); w.Write(height); w.Write(shrunk); w.Write(key); w.Flush(); return m.ToArray(); }
+    internal bool FromStub(byte[] d, TextureCompression c) { if (d.Length < 24 || !d.AsSpan(0, 8).SequenceEqual(StubMark)) return false; using var r = new BinaryReader(new MemoryStream(d, 8, d.Length - 8)); Expect(r.ReadInt32(), r.ReadInt32()); shrunk = r.ReadSingle(); key = r.ReadString(); squeeze = c; return true; }
+    /// The dots of the whole picture out of its packed form, for scripts that ask for them.
+    internal bool Loosen() { if (Stored() is not { Length: > 4 } d || d[0] != 0x53) return false; int n = Astc.Size(width, height, d[1]); if (4 + n > d.Length) return false; held = Astc.Unpack(d.AsSpan(4, n), width, height, d[1], !lin); return true; }
+    byte[] Stored() { if (key == null) return null; if (GameFiles.Current is GamePack gp && gp.Has("//pack/" + key)) return gp.Read("//pack/" + key); if (PackFile is { } f && File.Exists(f)) return File.ReadAllBytes(f); return AssetBundle.Packed(key); }
+
     private bool Packed()
     {
         if (squeeze == TextureCompression.None || again == null && px.Length < width * height * 4) return false;
         byte[] d = null;
         try
         {
-            if (key != null && GameFiles.Current is GamePack gp && gp.Has("//pack/" + key)) d = gp.Read("//pack/" + key);
-            else if (PackFile is { } f && File.Exists(f)) d = File.ReadAllBytes(f);
-            else if (key != null) d = AssetBundle.Packed(key);
+            d = Stored();
             if (d == null)
             {
                 d = PackAll();
