@@ -11,7 +11,7 @@ public enum AsyncOperationStatus
     Failed
 }
 
-public struct AsyncOperationHandle<T> : IEnumerator
+public partial struct AsyncOperationHandle<T> : IEnumerator
 {
     internal Op<T> o;
 
@@ -21,7 +21,7 @@ public struct AsyncOperationHandle<T> : IEnumerator
 
     public readonly bool IsDone => o?.isDone ?? true;
 
-    public readonly float PercentComplete => IsDone ? 1 : 0;
+    public readonly float PercentComplete => IsDone ? 1 : o?.progress ?? 0;
 
     public readonly Exception OperationException => o.Error;
 
@@ -82,7 +82,7 @@ public struct AsyncOperationHandle<T> : IEnumerator
     }
 }
 
-public sealed class Op<T> : AsyncOperation
+public sealed partial class Op<T> : AsyncOperation, IOp
 {
     public T Result;
 

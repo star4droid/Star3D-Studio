@@ -7,7 +7,7 @@ using System.Linq;
 namespace Star3D.AddressableAssets;
 
 [Serializable]
-public class AssetReference
+public partial class AssetReference
 {
     [HideInInspector]
     public string m_AssetGUID = "";
@@ -46,7 +46,7 @@ public class AssetReference
 
     public AsyncOperationHandle<T> LoadAssetAsync<T>() where T : Object
     {
-        return Addressables.LoadAssetAsync<T>(this);
+        var h = Addressables.LoadAssetAsync<T>(this); Keep(h); return h;
     }
 
     public AsyncOperationHandle<GameObject> InstantiateAsync(Transform parent = null)
@@ -68,7 +68,7 @@ public class AssetReferenceT<T> : AssetReference where T : Object
     }
 }
 
-public static class Addressables
+public static partial class Addressables
 {
     public sealed class InvalidKeyException(object key) : Exception($"Nothing has the address '{key}'")
     {
@@ -239,7 +239,7 @@ public static class Addressables
                 throw new InvalidKeyException(key);
             }
             SceneManager.LoadScene(f, mode);
-            return default;
+            return new SceneInstance { name = System.IO.Path.GetFileNameWithoutExtension(f) };
         }));
     }
 

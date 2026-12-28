@@ -1,9 +1,17 @@
-using System.Runtime.InteropServices;
-
 namespace Star3D.ResourceManagement.ResourceProviders;
 
-[StructLayout(LayoutKind.Sequential, Size = 1)]
+/// A scene that was loaded by its address.
 public struct SceneInstance
 {
-    public Scene Scene => SceneManager.GetActiveScene();
+    internal string name;
+
+    public readonly Scene Scene => name != null && SceneManager.GetSceneByName(name) is { } s ? s : SceneManager.GetActiveScene();
+
+    public readonly AsyncOperation ActivateAsync()
+    {
+        if (name != null && SceneManager.GetSceneByName(name) is { } s) SceneManager.SetActiveScene(s);
+        var o = new AsyncOperation(); Host.Post(o.Finish); return o;
+    }
+
+    public readonly void Activate() => ActivateAsync();
 }

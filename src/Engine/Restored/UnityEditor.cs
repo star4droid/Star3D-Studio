@@ -3936,7 +3936,7 @@ public sealed class SceneView : EditorWindow
 
     public static System.Collections.ArrayList sceneViews => new System.Collections.ArrayList { lastActiveSceneView };
 
-    public static bool Wanted => duringSceneGui != null || beforeSceneGui != null || EditorTools.ToolManager.Active != null;
+    public static bool Wanted => duringSceneGui != null || onSceneGUIDelegate != null || beforeSceneGui != null || EditorTools.ToolManager.Active != null;
 
     /// What the scene view looks at.
     public Vector3 pivot { get => EditorHost.eye?.Invoke().pivot ?? default; set => Put(value, rotation, size); }
@@ -3994,7 +3994,8 @@ public sealed class SceneView : EditorWindow
 
     public static event Action<SceneView> beforeSceneGui;
 
-    public static event Action<SceneView> duringSceneGui;
+    public static event Action<SceneView> duringSceneGui; /// The old name of duringSceneGui.
+    public delegate void OnSceneFunc(SceneView sceneView); public static OnSceneFunc onSceneGUIDelegate;
 
     public static void RepaintAll()
     {
@@ -4006,7 +4007,7 @@ public sealed class SceneView : EditorWindow
         try
         {
             beforeSceneGui?.Invoke(lastActiveSceneView);
-            duringSceneGui?.Invoke(lastActiveSceneView);
+            duringSceneGui?.Invoke(lastActiveSceneView); onSceneGUIDelegate?.Invoke(lastActiveSceneView);
             EditorTools.ToolManager.Draw();
         }
         catch (Exception e) when (e is Waiting or ExitGUIException)
@@ -4017,7 +4018,7 @@ public sealed class SceneView : EditorWindow
         {
             Debug.LogException(e);
             duringSceneGui = null;
-            beforeSceneGui = null;
+            beforeSceneGui = null; onSceneGUIDelegate = null;
         }
     }
 
