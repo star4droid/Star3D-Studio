@@ -2215,6 +2215,7 @@ static class L { public static string Lang { get; private set; } = "en"; public 
     ["Most of the time goes to the game itself: scripts, physics and animation."] = "معظم الوقت في اللعبة نفسها: السكربتات والفيزياء والتحريك.",
     ["The time is spread over several things."] = "الوقت موزع على عدة أشياء.",
     ["Full"] = "كاملة",
+    ["Select all"] = "تحديد الكل",
     ["Tap the state the arrow should lead to"] = "اضغط على الحالة التي يصل إليها السهم",
     ["The bone that carries the whole model along. Its movement becomes root motion."] = "العظم الذي يحمل النموذج كله. حركته تصبح Root Motion.",
     ["The first arrow whose conditions hold is taken; otherwise the default state starts."] = "يؤخذ أول سهم تتحقق شروطه، وإلا تبدأ الحالة الافتراضية.",

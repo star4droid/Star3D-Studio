@@ -320,8 +320,8 @@ half3 EnergyConservationBetweenDiffuseAndSpecular(half3 albedo, half3 specColor,
 half DotClamped(half3 a, half3 b) { return saturate(dot(a, b)); }
 half SmoothnessToPerceptualRoughness(half s) { return 1 - s; }
 half PerceptualRoughnessToRoughness(half r) { return r * r; }
-half3 FresnelTerm(half3 f, half c) { half t = pow(1 - c, 5); return f + (1 - f) * t; }
-half3 FresnelLerp(half3 a, half3 b, half c) { return lerp(a, b, pow(1 - c, 5)); }
+half3 FresnelTerm(half3 f, half c) { half t = pow(saturate(1 - c), 5); return f + (1 - f) * t; }
+half3 FresnelLerp(half3 a, half3 b, half c) { return lerp(a, b, pow(saturate(1 - c), 5)); }
 float GGXTerm(float nh, float r) { float a2 = r * r; float d = (nh * a2 - nh) * nh + 1.0; return UNITY_INV_PI * a2 / (d * d + 1e-7); }
 half4 BRDF1_Unity_PBS(half3 diffColor, half3 specColor, half oneMinusReflectivity, half smoothness, float3 normal, float3 viewDir, UnityLight light, UnityIndirect gi) { float3 h = normalize(light.dir + viewDir); half nl = saturate(dot(normal, light.dir)), nv = abs(dot(normal, viewDir)); float r = max((1 - smoothness) * (1 - smoothness), 0.002); float nh = saturate(dot(normal, h)); half lh = saturate(dot(light.dir, h)); half k = r * 0.5; half vis = 0.25 / max((nl * (1 - k) + k) * (nv * (1 - k) + k), 1e-4); half3 sp = max(0, vis * GGXTerm(nh, r) * UNITY_PI * nl) * FresnelTerm(specColor, lh); half3 c = diffColor * (gi.diffuse + light.color * nl) + sp * light.color + gi.specular * FresnelLerp(specColor, saturate(smoothness + 1 - oneMinusReflectivity), nv) / (r * r + 1); return half4(c, 1); }
 #define BRDF2_Unity_PBS BRDF1_Unity_PBS
