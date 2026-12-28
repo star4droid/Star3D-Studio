@@ -2301,7 +2301,7 @@ public static partial class AssetDatabase
 
     public static void Refresh(ImportAssetOptions o = ImportAssetOptions.Default)
     {
-        EditorHost.refresh?.Invoke();
+        EditorHost.refresh?.Invoke(); AssetImporters.ScriptedImporter.Refresh();
     }
 
     public static void ImportAsset(string p, ImportAssetOptions o = ImportAssetOptions.Default)
@@ -2311,7 +2311,7 @@ public static partial class AssetDatabase
         {
             Assets.Forget(text);
         }
-        Refresh();
+        Refresh(); AssetImporters.ScriptedImporter.Refresh(p);
     }
 
     public static void WriteImportSettingsIfDirty(string p)

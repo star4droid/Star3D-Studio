@@ -2135,6 +2135,7 @@ sealed partial class InspectorPanel : UserControl {
     textBlock.Margin = new Thickness(12.0, 10.0, 12.0, 6.0);
     p.Children.Add(textBlock);
     if (rel.EndsWith(".so", StringComparison.OrdinalIgnoreCase)) { void Say(string t, IBrush b = null) { var x = Ui.Text(t, 13.5, b ?? C.Dim); x.Margin = new(12, 3); p.Children.Add(x); } var m = NativePlugins.Machine(Project.Current.Full(rel)); var n = NativePlugins.Plain(rel); Say(L.T("A library written in C or C++")); Say(L.T("Built for") + ": " + (m switch { "arm64" => "Android arm64", "arm" => "Android arm (32 bit)", "x64" => "x86_64", "x86" => "x86", _ => L.T("Unknown") })); if (m == "arm64") Say(L.T("It goes into the game when it is published")); else Say(L.T("This kind doesn't go into the game. Android phones need arm64"), C.Warn); Say(L.T("In a script") + ":"); Say("\u2066[DllImport(\"" + n + "\")]\u2069"); return Ui.Scroll(p); }
+    if (UnityEditor.AssetImporters.ScriptedImporter.Any && UnityEditor.AssetImporter.GetAtPath(rel) is UnityEditor.AssetImporters.ScriptedImporter reader) { var ie = Scripted.For([reader]); if (ie == null && reader.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public).Length > 0) ie = Scripted.Make(reader, typeof(UnityEditor.AssetImporters.ScriptedImporterEditor)); if (ie != null) p.Children.Add(new FormView(main, this, ie.OnInspectorGUI, Nice(reader.GetType().Name), scene: false)); }
     Asset selectedAsset = AssetOf(rel);
     if (selectedAsset is ModelAsset a)
     {

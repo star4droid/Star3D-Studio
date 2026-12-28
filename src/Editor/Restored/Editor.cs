@@ -2721,6 +2721,7 @@ internal static class Scripted
             EditorApplication.Loaded();
             Dispatcher.UIThread.Post(() =>
             {
+                try { UnityEditor.AssetImporters.ScriptedImporter.Refresh(); } catch (Exception e) { Debug.LogException(e); }
                 main.Reopen();
             });
         }

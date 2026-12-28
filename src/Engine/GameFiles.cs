@@ -31,6 +31,7 @@ public abstract class GameFiles {
     {
         return null;
     }
+    if (Info(rel)?["main"] is JsonValue mv && (string)mv is { Length: 32 } main && main != guid) return Assets.Get(main, t); /* what a reader made by a script got out of this file */
     if (unready && Read(rel).Length == 0) return null;
     if (Path.GetExtension(rel).ToLowerInvariant() is ".asset" or ".lighting" or ".mixer" or ".playable" or ".preset" or ".guiskin" or ".signal" && Read(rel) is { Length: > 5 } raw && (raw[0] == (byte)'%' && raw[1] == (byte)'Y' || raw[0] == 0 && raw[1] == 0)) return null; /* a file of Unity that could not be taken over */
     Asset asset = null;
