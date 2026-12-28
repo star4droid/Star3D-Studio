@@ -967,6 +967,10 @@ public static partial class RenderPipeline {
         }
     }
 
+    /// Puts a finished picture where the camera draws. A target with many samples takes no copies on a phone, so there it is drawn.
+    static void Onto(RenderTexture t, int fbo, int x, int y, int w, int h) { GL.Enable(GL.SCISSOR, false); if (GL.Takes(fbo)) { GL.BindFbo(t.Fbo(), GL.READ_FBO); GL.BindFbo(fbo, GL.DRAW_FBO); GL.BlitTo(w, h, x, y); GL.BindFbo(fbo); return; }
+        Prepare(); int tex = t.Handle(); GL.BindFbo(fbo); Plain(w, h); GL.Viewport(x, y, w, h); if (!copyP.Use()) return; GL.BindVao(emptyVao); GL.BindTexture(0, tex); GL.Set(copyP["uTex"], 0); GL.Set(copyP["uST"], new Vector4(1, 1, 0)); GL.Set(copyP["uEnc"], 0); GL.DrawArrays(4, 0, 3); GL.Use(0); GL.BindVao(0); }
+
     private static void Screen_(Texture src, Material mat)
     {
         if (screen.w <= 0)
@@ -976,11 +980,7 @@ public static partial class RenderPipeline {
         }
         RenderTexture temporary = RenderTexture.GetTemporary(screen.w, screen.h);
         Copy(src, temporary, mat, new Vector4(1f, 1f, 0f));
-        GL.BindFbo(temporary.Fbo(), 36008);
-        GL.BindFbo(screen.fbo, 36009);
-        GL.Enable(3089, on: false);
-        GL.Blit(screen.w, screen.h);
-        GL.BindFbo(screen.fbo);
+        Onto(temporary, screen.fbo, 0, 0, screen.w, screen.h);
         RenderTexture.ReleaseTemporary(temporary);
     }
 
@@ -1217,11 +1217,7 @@ public static partial class RenderPipeline {
             renderTexture = temporary;
         }
         sceneOn = false;
-        GL.BindFbo(renderTexture.Fbo(), 36008);
-        GL.BindFbo(fbo, 36009);
-        GL.Enable(3089, on: false);
-        GL.BlitTo(w, h, x, y);
-        GL.BindFbo(fbo);
+        Onto(renderTexture, fbo, x, y, w, h);
         RenderTexture.ReleaseTemporary(renderTexture);
     }
 

@@ -76,7 +76,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     {
         Profiler.Open();
         bool ahead = Game && EditorState.Playing && !EditorState.Paused && GL.Fences; if (!ahead) next.Forget();
-        if (ahead) { var (fx, fy, _, _) = Frame_(num3, num4); Profiler.Begin("Waiting for graphics"); shown = next.Show(fb, num3, num4, fx, fy); if (shown) GL.Finish(); Profiler.End(); }
+        if (ahead) { var (fx, fy, _, _) = Frame_(num3, num4); Profiler.Begin("Waiting for graphics"); shown = next.Show(fb, num3, num4, fx, fy); if (shown) { double f0 = clock.Elapsed.TotalSeconds; GL.Finish(); putOn = (float)(clock.Elapsed.TotalSeconds - f0) * 1000; } else putOn = 0; Profiler.End(); }
         if (EditorState.Playing && !EditorState.Paused)
         {
             Profiler.Begin("Game");
@@ -248,7 +248,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         }
         GL.BindFbo(fb);
         Profiler.Begin("Waiting for graphics");
-        GpuClock.Stop(); double fromGpu = clock.Elapsed.TotalSeconds; if (!ahead) { GL.Finish(); gpuNow = (float)(clock.Elapsed.TotalSeconds - fromGpu) * 1000; } else gpuNow = next.Gpu; waited = ahead ? next.Waited : 0; ahead_ = ahead;
+        GpuClock.Stop(); double fromGpu = clock.Elapsed.TotalSeconds; if (!ahead) { GL.Finish(); gpuNow = (float)(clock.Elapsed.TotalSeconds - fromGpu) * 1000; } else gpuNow = next.Gpu; waited = ahead ? next.Waited + putOn : 0; ahead_ = ahead;
         Profiler.End();
         Profiler.Close(RenderPipeline.stats);
     }
@@ -303,7 +303,8 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     RequestNextFrameRendering();
 }
     /// What the slower of the processor and the graphics chip needed for a picture.
-    public float Work { get; private set; } readonly Ahead next = new(); readonly Beat beat = new(); bool shown, ahead_; float waited;
+    public float Work { get; private set; } readonly Ahead next = new(); readonly Beat beat = new(); bool shown, ahead_; float waited, putOn; /// How long the graphics chip worked on the last picture.
+    public float ChipMs => gpuNow;
     DispatcherTimer pace; bool paced; RenderLimits limits; float gpuNow, gpuCost; /// How much of the resolution is drawn, for the line of numbers.
     public string Says { get; private set; } = "";
     double lastEnd; /// How long the last pictures took, in thousandths of a second.
