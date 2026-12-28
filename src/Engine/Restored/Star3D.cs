@@ -4633,6 +4633,8 @@ public partial class ComputeBuffer : IDisposable
         {
             GL.DelBuffer(id);
         }
+        if (cid != 0 && cepoch == GL.epoch) GL.DelBuffer(cid);
+        cid = 0;
         id = 0;
         mine = null;
     }
@@ -10669,6 +10671,9 @@ public sealed partial class ComputeShader : Asset
         public string error;
 
         public Dictionary<string, int> at = new Dictionary<string, int>();
+
+        /// What is bound where, for kernels in the language of Unity.
+        public List<(string name, string kind)> own;
     }
 
     private readonly List<Kernel> kernels = new List<Kernel>();
@@ -10846,7 +10851,9 @@ public sealed partial class ComputeShader : Asset
     {
         kernels.Clear();
         slots.Clear();
-        Problem = null;
+        Problem = null; string first = null;
+        try { foreach (var k in Lab.LabCompute.Read(this.text, name, Lab.LabShader.include)) kernels.Add(new Kernel { name = k.Name, size = new(k.Size.x, k.Size.y, k.Size.z), code = k.Code, own = k.Slots }); if (kernels.Count > 0) return; }
+        catch (Exception e) when (e is Lab.LabError or FormatException or InvalidOperationException or ArgumentException or IndexOutOfRangeException) { first = e.ToString().Split('\n')[0]; kernels.Clear(); }
         try
         {
             string input = Regex.Replace(Regex.Replace(this.text, "/\\*.*?\\*/", "", RegexOptions.Singleline), "//[^\\n]*", "");
@@ -11004,7 +11011,7 @@ public sealed partial class ComputeShader : Asset
         }
         catch (FormatException ex)
         {
-            Problem = ex.Message;
+            Problem = first ?? ex.Message;
         }
         int N(string q)
         {
@@ -11075,7 +11082,7 @@ public sealed partial class ComputeShader : Asset
 
     public void SetFloats(string name, params float[] v)
     {
-        values[name] = new Vector4(v.ElementAtOrDefault(0), v.ElementAtOrDefault(1), v.ElementAtOrDefault(2), v.ElementAtOrDefault(3));
+        values[name] = v.Length > 4 ? v.ToArray() : new Vector4(v.ElementAtOrDefault(0), v.ElementAtOrDefault(1), v.ElementAtOrDefault(2), v.ElementAtOrDefault(3));
     }
 
     public void SetInts(string name, params int[] v)
@@ -11135,7 +11142,7 @@ public sealed partial class ComputeShader : Asset
         try
         {
             string text = k.code;
-            foreach (var slot in slots)
+            foreach (var slot in k.own ?? slots)
             {
                 var (n, _) = slot;
                 if (slot.kind == "image")
@@ -11170,7 +11177,8 @@ public sealed partial class ComputeShader : Asset
         {
             return;
         }
-        foreach (var slot in slots)
+        var places = k.own ?? slots;
+        foreach (var slot in places)
         {
             var (item, _) = slot;
             if (slot.kind == "buffer" && bound.GetValueOrDefault((kernelIndex, item)) is ComputeBuffer computeBuffer)
@@ -11189,7 +11197,8 @@ public sealed partial class ComputeShader : Asset
                     {
                         if (!(obj2 is Matrix4x4 m))
                         {
-                            if (obj2 is int[] array)
+                            if (obj2 is float[] row) { int at = U(n); if (k.code.Contains($"uniform mat4 {Lab.Hlsl.Under(n)}[")) GL.Set(at, MemoryMarshal.Cast<float, Matrix4x4>(row)); else if (Regex.Match(k.code, $@"uniform float {Lab.Hlsl.Under(n)}\[(\d+)\]") is { Success: true } mt) { int len = int.Parse(mt.Groups[1].Value); GL.SetMany(at, len > 1 && row.Length > (len - 1) * 4 ? Enumerable.Range(0, len).Select(i => row[i * 4]).ToArray() : row.Length > len ? row[..len] : row, 1); /* four to a place, as the memory of a graphics chip has it, or close together */ } else GL.SetMany(at, row, 4); }
+                            else if (obj2 is int[] array)
                             {
                                 if (array.Length == 2)
                                 {
@@ -11208,7 +11217,7 @@ public sealed partial class ComputeShader : Asset
                     }
                     else
                     {
-                        GL.SetSized(k.id, U(n), n, v3);
+                        if (k.own != null && k.code.Contains($"uniform float {Lab.Hlsl.Under(n)}[")) { int len = int.Parse(Regex.Match(k.code, $@"uniform float {Lab.Hlsl.Under(n)}\[(\d+)\]").Groups[1].Value); GL.SetMany(U(n), new[] { v3.x, v3.y, v3.z, v3.w }[..Math.Min(4, len)], 1); } else if (k.own != null) GL.Set(U(n), k.code.Contains($"uniform float {Lab.Hlsl.Under(n)};") ? new Vector4(v3.x, 0, 0, 0) : v3, k.code.Contains($"uniform float {Lab.Hlsl.Under(n)};")); else GL.SetSized(k.id, U(n), n, v3);
                     }
                 }
                 else
@@ -11224,7 +11233,7 @@ public sealed partial class ComputeShader : Asset
         int num = 0;
         int num2 = 0;
         int unit = 0;
-        foreach (var slot2 in slots)
+        foreach (var slot2 in places)
         {
             string item2 = slot2.name;
             string item3 = slot2.kind;
@@ -11232,6 +11241,10 @@ public sealed partial class ComputeShader : Asset
             if (item3 == "buffer")
             {
                 GL.BindStore(num++, (valueOrDefault as ComputeBuffer)?.Handle() ?? 0);
+            }
+            else if (item3 == "counter")
+            {
+                GL.BindStore(num++, (valueOrDefault as ComputeBuffer)?.Counter() ?? 0);
             }
             else if (item3 == "image")
             {
@@ -11255,7 +11268,7 @@ public sealed partial class ComputeShader : Asset
         {
             if (!k.at.TryGetValue(text2, out var value))
             {
-                return k.at[text2] = GL.Uniform(k.id, text2);
+                return k.at[text2] = GL.Uniform(k.id, k.own != null ? Lab.Hlsl.Under(text2) : text2);
             }
             return value;
         }

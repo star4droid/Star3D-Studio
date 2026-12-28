@@ -23,8 +23,62 @@ Shot("a"); Shot("b"); cg.transform.position = new(0, 7, -5); cg.transform.LookAt
   var flat = Shader.Parse("Shader \"T/ManyFlat\" { SubShader { Pass { CGPROGRAM\n#pragma vertex vert\n#pragma fragment frag\n#pragma multi_compile_instancing\n#pragma instancing_options assumeuniformscaling procedural:setup\n#include \"UnityCG.cginc\"\nstruct appdata { float4 vertex : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID }; struct v2f { float4 pos : SV_POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };\n" + Setup + "v2f vert(appdata v) { v2f o; UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); o.pos = UnityObjectToClipPos(v.vertex); return o; }\nfixed4 frag(v2f i) : SV_Target { UNITY_SETUP_INSTANCE_ID(i);\n#ifdef UNITY_PROCEDURAL_INSTANCING_ENABLED\nreturn _Things[unity_InstanceID].color;\n#else\nreturn 1;\n#endif\n}\nENDCG } } }");
   Ok("shader for many", surf.Check() == null, surf.Check()); if (Environment.GetEnvironmentVariable("DUMP") != null) { var tx = flat.lab.Text(flat.lab.passes[0], new(), false).vs; Console.WriteLine(tx[Math.Max(0, tx.IndexOf("struct "))..]); } Ok("plain shader for many", flat.Check() == null, flat.Check()); int cnt = 60; var th = new float[cnt * 8]; for (int i = 0; i < cnt; i++) { th[i * 8] = i % 10 - 4.5f; th[i * 8 + 1] = .5f + i / 30 * 1.2f; th[i * 8 + 2] = i / 10 % 3 * 1.5f; th[i * 8 + 3] = .7f; var c = Color.HSVToRGB(i / 60f, .8f, .9f); th[i * 8 + 4] = c.r; th[i * 8 + 5] = c.g; th[i * 8 + 6] = c.b; th[i * 8 + 7] = 1; } var tb = new ComputeBuffer(cnt, 32); tb.SetData(th); var cube = Mesh.Builtin(PrimitiveType.Sphere); var ab = new ComputeBuffer(1, 20, ComputeBufferType.IndirectArguments); ab.SetData(new uint[] { (uint)cube.GetIndexCount(0), (uint)cnt, (uint)cube.GetIndexStart(0), (uint)cube.GetBaseVertex(0), 0 }); cg.transform.position = new(0, 3.5f, -9); cg.transform.LookAt(new Vector3(0, .8f, 1));
   foreach (var (nm, sh) in new[] { ("many", surf), ("manyflat", flat) }) { var mt = new Material(sh); mt.SetBuffer("_Things", tb); byte[] empty = Shot(nm + "0"); Graphics.DrawMeshInstancedIndirect(cube, 0, mt, new Bounds(Vector3.zero, Vector3.one * 100), ab); var a1 = Shot(nm); Graphics.shots.Clear(); Graphics.DrawMeshInstancedProcedural(cube, 0, mt, new Bounds(Vector3.zero, Vector3.one * 100), cnt); var a2 = Shot(nm + "2"); Graphics.shots.Clear(); int dif = 0, same = 0; for (int i = 0; i < a1.Length; i += 4) { if (Math.Abs(a1[i] - empty[i]) + Math.Abs(a1[i + 1] - empty[i + 1]) + Math.Abs(a1[i + 2] - empty[i + 2]) > 20) dif++; if (Math.Abs(a1[i] - a2[i]) > 6) same++; } Ok(nm + " drawn", dif > 20000, dif); Ok(nm + " both ways alike", same < 50, same); } }
+// compute programs in the language of Unity
+{ var boids = """
+#pragma kernel CSMain
+static const int threadGroupSize = 1024;
+struct Boid { float3 position; float3 direction; float3 flockHeading; float3 flockCentre; float3 separationHeading; int numFlockmates; };
+RWStructuredBuffer<Boid> boids;
+int numBoids; float viewRadius; float avoidRadius;
+[numthreads(threadGroupSize,1,1)]
+void CSMain (uint3 id : SV_DispatchThreadID)
+{
+    for (int indexB = 0; indexB < numBoids; indexB ++) {
+        if (id.x != indexB) {
+            Boid boidB = boids[indexB];
+            float3 offset = boidB.position - boids[id.x].position;
+            float sqrDst = offset.x * offset.x + offset.y * offset.y + offset.z * offset.z;
+            if (sqrDst < viewRadius * viewRadius) {
+                boids[id.x].numFlockmates += 1;
+                boids[id.x].flockHeading += boidB.direction;
+                boids[id.x].flockCentre += boidB.position;
+                if (sqrDst < avoidRadius * avoidRadius) { boids[id.x].separationHeading -= offset / sqrDst; }
+            }
+        }
+    }
+}
+"""; var cs = ComputeShader.Parse(boids, "BoidCompute"); Ok("boids are read", cs.Problem == null, cs.Problem); var rn = new System.Random(3); Vector3 Rv() => new((float)rn.NextDouble() * 6, (float)rn.NextDouble() * 6, (float)rn.NextDouble() * 6); var bd = Enumerable.Range(0, 200).Select(_ => new Bd { position = Rv(), direction = Rv() }).ToArray(); var bb = new ComputeBuffer(200, System.Runtime.InteropServices.Marshal.SizeOf<Bd>()); bb.SetData(bd); int kn = cs.FindKernel("CSMain"); cs.SetBuffer(kn, "boids", bb); cs.SetInt("numBoids", 200); cs.SetFloat("viewRadius", 1.5f); cs.SetFloat("avoidRadius", .8f); cs.Dispatch(kn, 1, 1, 1); var got = new Bd[200]; bb.GetData(got); int wrong = 0; for (int i = 0; i < 200; i++) { var e = bd[i]; for (int j = 0; j < 200; j++) { if (i == j) continue; var o = bd[j].position - bd[i].position; float d = o.sqrMagnitude; if (d < 2.25f) { e.numFlockmates++; e.flockHeading += bd[j].direction; e.flockCentre += bd[j].position; if (d < .64f) e.separationHeading -= o / d; } } if (e.numFlockmates != got[i].numFlockmates || (e.flockHeading - got[i].flockHeading).magnitude > 1e-3f || (e.flockCentre - got[i].flockCentre).magnitude > 1e-2f || (e.separationHeading - got[i].separationHeading).magnitude > 1e-2f || got[i].position != bd[i].position) wrong++; } Ok("boids find their neighbours", wrong == 0 && got.Any(g => g.numFlockmates > 0), wrong);
+  var many = """
+#pragma kernel Fill
+#pragma kernel Sum
+#pragma kernel Bytes
+#pragma kernel Draw COLORED TINT=2
+#pragma kernel Move
+#include "UnityCG.cginc"
+#define N 64
+struct Tri { float3 a; float3 b; int kind; }; AppendStructuredBuffer<Tri> tris; RWStructuredBuffer<uint> total; RWStructuredBuffer<int> low; groupshared uint part[N]; RWByteAddressBuffer raw; RWTexture2D<float4> Result; Texture2D<float4> Source; SamplerState sampler_Source;
+cbuffer Params { float4x4 mat; float3 shift; uint limit; float4 cols[2]; float ws[3]; bool on; }; StructuredBuffer<float3> pts; RWStructuredBuffer<float3> outs; int2 cell;
+int Twice(int v) { return v * 2; }
+[numthreads(8, 8, 1)] void Fill(uint3 id : SV_DispatchThreadID, uint3 g : SV_GroupThreadID) { uint i = id.x + id.y * 8; if (i % 3 == 0 && i < limit) { Tri t; t.a = float3(i, 1, 2); t.b = t.a.zyx; t.kind = Twice(i); tris.Append(t); } }
+[numthreads(N, 1, 1)] void Sum(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) { part[gi] = id.x + 1; GroupMemoryBarrierWithGroupSync(); if (gi == 0) { uint s = 0; [unroll] for (uint i = 0; i < N; i++) s += part[i]; total[0] = s; } uint was; InterlockedAdd(total[1], id.x, was); InterlockedMax(total[2], id.x); InterlockedAdd(low[0], -2); if (id.x == 5) low[1]++; }
+[numthreads(1, 1, 1)] void Bytes(uint3 id : SV_DispatchThreadID) { uint n, st; pts.GetDimensions(n, st); raw.Store(0, n); raw.Store(4, st); raw.Store3(8, asuint(float3(1.5, 2.5, 3.5))); float2 v = asfloat(raw.Load2(12)); raw.Store(20, asuint(v.x + v.y)); }
+[numthreads(4, 4, 1)] void Draw(uint3 id : SV_DispatchThreadID) { float2 uv = (id.xy + 0.5) / 4.0;
+#ifdef COLORED
+ Result[id.xy] = float4(uv, on ? TINT * 0.25 : 0, 1) * Source.SampleLevel(sampler_Source, uv, 0) + Source[uint2(0, 0)] * 0 + Source.Load(int3(1, 1, 0)) * 0;
+#else
+ Result[id.xy] = 0;
+#endif
+}
+[numthreads(4, 1, 1)] void Move(uint3 id : SV_DispatchThreadID) { float3 p = mul(mat, float4(pts[id.x], 1)).xyz + shift; p.xy += cell; outs[id.x] = p; outs[id.x].zx = outs[id.x].zx + cols[1].xy * ws[2]; outs[id.x].y *= 2; }
+"""; var cm = ComputeShader.Parse(many, "Many"); Ok("many kernels are read", cm.Problem == null && cm.HasKernel("Move"), cm.Problem);
+  var tb2 = new ComputeBuffer(40, 28, ComputeBufferType.Append); tb2.SetCounterValue(0); int k0 = cm.FindKernel("Fill"); cm.SetInt("limit", 40); cm.SetBuffer(k0, "tris", tb2); cm.Dispatch(k0, 1, 1, 1); var ca = new ComputeBuffer(1, 4, ComputeBufferType.IndirectArguments); ComputeBuffer.CopyCount(tb2, ca, 0); var ci = new int[1]; ca.GetData(ci); var tg = new Tg[ci[0]]; tb2.GetData(tg); Ok("added to a buffer", ci[0] == 14 && tg.All(q => q.a.x % 3 == 0 && q.b == new Vector3(2, 1, q.a.x) && q.kind == (int)q.a.x * 2) && tg.Select(q => q.kind).Distinct().Count() == 14, ci[0]); tb2.SetCounterValue(0); ComputeBuffer.CopyCount(tb2, ca, 0); ca.GetData(ci); Ok("counter starts again", ci[0] == 0);
+  var to = new ComputeBuffer(3, 4); var lo = new ComputeBuffer(2, 4); to.SetData(new uint[3]); lo.SetData(new int[2]); int k1 = cm.FindKernel("Sum"); cm.SetBuffer(k1, "total", to); cm.SetBuffer(k1, "low", lo); cm.Dispatch(k1, 1, 1, 1); var tv = new uint[3]; to.GetData(tv); var lv = new int[2]; lo.GetData(lv); Ok("shared by a group, and counted together", tv[0] == 2080 && tv[1] == 2016 && tv[2] == 63 && lv[0] == -128 && lv[1] == 1, string.Join(",", tv) + " " + string.Join(",", lv));
+  var pt = new ComputeBuffer(4, 12); pt.SetData(new[] { Vector3.zero, Vector3.right, Vector3.up, Vector3.one }); var rw = new ComputeBuffer(6, 4, ComputeBufferType.Raw); int k2 = cm.FindKernel("Bytes"); cm.SetBuffer(k2, "pts", pt); cm.SetBuffer(k2, "raw", rw); cm.Dispatch(k2, 1, 1, 1); var rv = new uint[6]; rw.GetData(rv); Ok("bytes", rv[0] == 4 && rv[1] == 12 && BitConverter.UInt32BitsToSingle(rv[2]) == 1.5f && BitConverter.UInt32BitsToSingle(rv[5]) == 6, string.Join(",", rv));
+  var rr = new RenderTexture(4, 4, 0) { enableRandomWrite = true }; rr.Create(); int k3 = cm.FindKernel("Draw"); cm.SetTexture(k3, "Result", rr); cm.SetTexture(k3, "Source", Texture2D.whiteTexture); cm.SetBool("on", true); cm.Dispatch(k3, 1, 1, 1); RenderTexture.active = rr; var rt2 = new Texture2D(4, 4); rt2.ReadPixels(new(0, 0, 4, 4), 0, 0); RenderTexture.active = null; var px9 = rt2.GetPixel(3, 0); Ok("writes a picture", Math.Abs(px9.r - .875f) < .01f && Math.Abs(px9.g - .125f) < .01f && Math.Abs(px9.b - .5f) < .01f, px9);
+  var ou = new ComputeBuffer(4, 12); int k4 = cm.FindKernel("Move"); cm.SetBuffer(k4, "pts", pt); cm.SetBuffer(k4, "outs", ou); var mx = Matrix4x4.TRS(new(1, 2, 3), Quaternion.Euler(0, 90, 0), Vector3.one * 2); cm.SetMatrix("mat", mx); cm.SetVector("shift", new(10, 0, 0, 0)); cm.SetInts("cell", 5, 6); cm.SetVectorArray("cols", [Vector4.zero, new(1, 2, 0, 0)]); cm.SetFloats("ws", 0, 0, 3); cm.Dispatch(k4, 1, 1, 1); var ov = new Vector3[4]; ou.GetData(ov); bool fine = true; var ps = new[] { Vector3.zero, Vector3.right, Vector3.up, Vector3.one }; for (int i = 0; i < 4; i++) { var w = mx.MultiplyPoint3x4(ps[i]) + new Vector3(15, 6, 0); w.z += 3; w.x += 6; w.y *= 2; fine &= (w - ov[i]).magnitude < 1e-3f; } Ok("matrices, lists and parts", fine, string.Join(" ", ov)); }
 Console.WriteLine(bad == 0 ? $"LAB OK {n}" : $"LAB {bad} FAILED"); return bad;
 static unsafe class Egl { const string L = "libEGL.so.1"; [DllImport(L)] static extern nint eglGetPlatformDisplay(int p, nint d, nint a); [DllImport(L)] static extern int eglInitialize(nint d, out int a, out int b); [DllImport(L)] static extern int eglBindAPI(int a); [DllImport(L)] static extern int eglChooseConfig(nint d, int[] a, nint[] c, int n, out int k); [DllImport(L)] static extern nint eglCreateContext(nint d, nint c, nint s, int[] a); [DllImport(L)] static extern int eglMakeCurrent(nint d, nint a, nint b, nint c); [DllImport(L)] static extern nint eglGetProcAddress(string n); public static int fbo; public static bool Make(int w, int h) { var d = eglGetPlatformDisplay(0x31DD, 0, 0); if (d == 0 || eglInitialize(d, out _, out _) == 0) return false; eglBindAPI(0x30A0); var c = new nint[1]; eglChooseConfig(d, [0x3040, 0x40, 0x3033, 0, 0x3038], c, 1, out _); var x = eglCreateContext(d, c[0], 0, [0x3098, 3, 0x30FB, 0, 0x3038]); if (x == 0 || eglMakeCurrent(d, 0, 0, x) == 0) return false; GL.Load(eglGetProcAddress); fbo = GL.NewFbo(); GL.BindFbo(fbo); int t = GL.NewTexture(); GL.BindTexture(0, t); GL.TexImage(0, GL.RGBA8, w, h, GL.RGBA, GL.UBYTE, default); GL.TexParam(0x2801, 0x2601); GL.FboTexture(GL.COLOR0, t); GL.Rbo(GL.DEPTH_ATT, GL.NewRbo(), GL.DEPTH24, w, h, 1); return GL.FboOk(); } }
+struct Bd { public Vector3 position, direction, flockHeading, flockCentre, separationHeading; public int numFlockmates; } struct Tg { public Vector3 a, b; public int kind; }
 public class Ev : MonoBehaviour { public static int got, times; void Hit(int v) { got = v; times++; } }
 [Serializable] public class Mine : VolumeComponent { public ClampedFloatParameter power = new(0, 0, 2); }
 
