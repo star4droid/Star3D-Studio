@@ -849,7 +849,7 @@ sealed partial class InspectorPanel : UserControl {
         UnityEditor.Editor editor = Scripted.For(o);
         if ((object)editor != null)
         {
-            stackPanel2.Children.Add(new FormView(main, this, editor.OnInspectorGUI, Nice(t.Name)));
+            stackPanel2.Children.Add(Drawn(editor, Nice(t.Name)));
         }
         else
         {
@@ -1176,6 +1176,7 @@ sealed partial class InspectorPanel : UserControl {
                     {
                         v.Raw(x);
                     }, v.F);
+                    if (dr.GetType().GetMethod("CreatePropertyGUI")?.DeclaringType != typeof(PropertyDrawer)) { Star3D.UIElements.VisualElement made = null; try { made = dr.CreatePropertyGUI(sp); } catch (Exception ex) { Debug.LogException(ex); } if (made != null) { var pg = new Star3D.UIElements.EditorPanel(); pg.root.Add(made); UnityEditor.UIElements.BindingExtensions.Bind(made, sp.serializedObject); return new PageView(main, pg, true, true) { Margin = new(8, 2) }; } }
                     return new FormView(main, this, () =>
                     {
                         dr.Draw(sp, new GUIContent(label));

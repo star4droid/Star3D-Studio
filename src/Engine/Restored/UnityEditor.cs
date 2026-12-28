@@ -1208,6 +1208,9 @@ public abstract class PropertyDrawer : GUIDrawer
 
     public string preferredLabel { get; internal set; }
 
+    /// Makes elements for the value. Null: OnGUI draws it.
+    public virtual Star3D.UIElements.VisualElement CreatePropertyGUI(SerializedProperty property) => null;
+
     public virtual void OnGUI(Rect position, SerializedProperty property, GUIContent label)
     {
         EditorGUI.PropertyField(position, property, label, includeChildren: true);
@@ -2546,7 +2549,7 @@ public partial class EditorWindow : ScriptableObject
 
     public void Close()
     {
-        if (open.Remove(this))
+        ClosePage(); if (open.Remove(this))
         {
             EditorHost.close?.Invoke(this);
             Editor.Call(this, "OnDisable");

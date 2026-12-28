@@ -99,6 +99,7 @@ public partial class Button : TextElement
 
     public Button()
     {
+        AddToClassList("unity-text-element"); AddToClassList(ussClassName);
         focusable = true;
     }
 
@@ -1594,10 +1595,10 @@ public partial class TextField : BaseField<string>
 
     internal override void Built()
     {
-        if (!(input.go == null) && ((object)f == null || f.destroyed || (object)f.gameObject != input.go))
+        if (Doc?.Frame == null && !(input.go == null) && ((object)f == null || f.destroyed || (object)f.gameObject != input.go))
         {
             f = input.go.AddComponent<TMP_InputField>();
-            GameObject gameObject = new GameObject("text");
+            GameObject gameObject = UIDocument.New("text");
             gameObject.transform.SetParent(input.go.transform, keepWorld: false);
             TextMeshProUGUI textMeshProUGUI = gameObject.AddComponent<TextMeshProUGUI>();
             RectTransform rectTransform = textMeshProUGUI.rectTransform;
@@ -3013,7 +3014,7 @@ public sealed partial class UIDocument : MonoBehaviour
 
     private static readonly string[] handed = new string[7] { "color", "font-size", "-unity-font", "-unity-font-style", "-unity-text-align", "white-space", "visibility" };
 
-    private const string Default = "* { font-size: 14px; color: #1d2126; -unity-text-align: upper-left; }\nTemplateContainer { flex-grow: 1; }\nLabel { padding: 2px; }\nButton { background-color: #e4e6e9; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; padding: 6px 12px; margin: 3px; -unity-text-align: middle-center; min-height: 34px; justify-content: center; }\nButton:hover { background-color: #eff1f3; } Button:active { background-color: #c9cdd3; }\n.unity-base-field { flex-direction: row; align-items: center; margin: 3px; min-height: 34px; }\n.unity-base-field__label { min-width: 110px; padding-right: 8px; }\n.unity-toggle__input { width: 24px; height: 24px; background-color: white; border-width: 1px; border-color: #8b929b; border-radius: 4px; align-items: center; justify-content: center; margin-right: 6px; }\n.unity-toggle__checkmark { width: 14px; height: 14px; border-radius: 2px; background-color: #1d8f7a; }\n.unity-radio-button > .unity-toggle__input { border-radius: 12px; } .unity-radio-button .unity-toggle__checkmark { border-radius: 7px; }\n.unity-base-slider__input { flex-grow: 1; height: 28px; min-width: 80px; justify-content: center; padding: 0 10px; }\n.unity-base-slider__tracker { height: 6px; border-radius: 3px; background-color: #c3c8ce; } .unity-base-slider__fill { height: 6px; border-radius: 3px; background-color: #1d8f7a; }\n.unity-base-slider__dragger { position: absolute; top: -7px; margin-left: -10px; width: 20px; height: 20px; border-radius: 10px; background-color: white; border-width: 1px; border-color: #8b929b; }\n.unity-text-field__input { flex-grow: 1; min-height: 34px; min-width: 60px; background-color: white; border-width: 1px; border-color: #8b929b; border-radius: 4px; }\n.unity-popup-field__input { flex-grow: 1; min-height: 34px; background-color: #e4e6e9; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; flex-direction: row; align-items: center; padding: 4px 10px; } .unity-popup-field__text { flex-grow: 1; } .unity-popup-field__arrow { width: 12px; height: 12px; background-color: #1d2126; }\n.unity-popup__shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,0.05); } .unity-popup__list { position: absolute; background-color: white; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; } .unity-popup__item { background-color: rgba(0,0,0,0); border-width: 0; border-radius: 0; margin: 0; -unity-text-align: middle-left; min-height: 40px; } .unity-popup__item--chosen { background-color: #cfe9e3; }\n.unity-progress-bar__background { flex-grow: 1; height: 24px; background-color: #c3c8ce; border-radius: 4px; overflow: hidden; justify-content: center; } .unity-progress-bar__progress { position: absolute; left: 0; top: 0; bottom: 0; background-color: #1d8f7a; } .unity-progress-bar__title { -unity-text-align: middle-center; }\nFoldout { flex-direction: column; align-items: stretch; } .unity-foldout__content { margin-left: 16px; } .unity-foldout__toggle { flex-direction: row; align-items: center; min-height: 34px; } .unity-foldout__arrow { width: 14px; height: 14px; margin: 0 6px 0 2px; background-color: #1d2126; } .unity-foldout__text { -unity-font-style: bold; }\n.unity-scroll-view { flex-shrink: 1; } .unity-scroll-view__content { flex-shrink: 0; }\n.unity-list-view__item { padding: 4px 8px; } .unity-list-view__item--selected { background-color: #cfe9e3; }";
+    private const string Default = "* { font-size: 14px; color: #1d2126; -unity-text-align: upper-left; }\nTemplateContainer { flex-grow: 1; }\nLabel { padding: 2px; }\nButton { background-color: #e4e6e9; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; padding: 6px 12px; margin: 3px; -unity-text-align: middle-center; min-height: 34px; justify-content: center; }\nButton:hover { background-color: #eff1f3; } Button:active { background-color: #c9cdd3; }\n.unity-base-field { flex-direction: row; align-items: center; margin: 3px; min-height: 34px; }\n.unity-base-field__label { min-width: 110px; padding-right: 8px; }\n.unity-toggle__input { width: 24px; height: 24px; background-color: white; border-width: 1px; border-color: #8b929b; border-radius: 4px; align-items: center; justify-content: center; margin-right: 6px; }\n.unity-toggle__checkmark { width: 14px; height: 14px; border-radius: 2px; background-color: #1d8f7a; }\n.unity-radio-button > .unity-toggle__input { border-radius: 12px; } .unity-radio-button .unity-toggle__checkmark { border-radius: 7px; }\n.unity-base-slider__input { flex-grow: 1; height: 28px; min-width: 80px; justify-content: center; padding: 0 10px; }\n.unity-base-slider__tracker { height: 6px; border-radius: 3px; background-color: #c3c8ce; } .unity-base-slider__fill { height: 6px; border-radius: 3px; background-color: #1d8f7a; }\n.unity-base-slider__dragger { position: absolute; top: -7px; margin-left: -10px; width: 20px; height: 20px; border-radius: 10px; background-color: white; border-width: 1px; border-color: #8b929b; }\n.unity-text-field__input { flex-grow: 1; min-height: 34px; min-width: 60px; background-color: white; border-width: 1px; border-color: #8b929b; border-radius: 4px; }\n.unity-popup-field__input { flex-grow: 1; min-height: 34px; background-color: #e4e6e9; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; flex-direction: row; align-items: center; padding: 4px 10px; } .unity-popup-field__text { flex-grow: 1; } .unity-popup-field__arrow { width: 12px; height: 12px; background-color: #1d2126; }\n.unity-popup__shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0,0,0,0.05); } .unity-popup__list { position: absolute; background-color: white; border-width: 1px; border-color: #b7bcc3; border-radius: 5px; } .unity-popup__item { background-color: rgba(0,0,0,0); border-width: 0; border-radius: 0; margin: 0; -unity-text-align: middle-left; min-height: 40px; } .unity-popup__item--chosen { background-color: #cfe9e3; }\n.unity-progress-bar__background { flex-grow: 1; height: 24px; background-color: #c3c8ce; border-radius: 4px; overflow: hidden; justify-content: center; } .unity-progress-bar__progress { position: absolute; left: 0; top: 0; bottom: 0; background-color: #1d8f7a; } .unity-progress-bar__title { -unity-text-align: middle-center; }\nFoldout { flex-direction: column; align-items: stretch; } .unity-foldout__content { margin-left: 16px; } .unity-foldout__toggle { flex-direction: row; align-items: center; min-height: 34px; } .unity-foldout__arrow { width: 14px; height: 14px; margin: 0 6px 0 2px; background-color: #1d2126; } .unity-foldout__text { -unity-font-style: bold; }\n.unity-scroll-view, .unity-list-view, .unity-tree-view, .unity-collection-view { flex-shrink: 1000; } .unity-scroll-view__content { flex-shrink: 0; }\n.unity-list-view__item { padding: 4px 8px; } .unity-list-view__item--selected { background-color: #cfe9e3; }";
 
     [Show]
     public PanelSettings panelSettings { get; set; }
@@ -3120,24 +3121,27 @@ public sealed partial class UIDocument : MonoBehaviour
 
     internal Vector2 ToPanel(Vector2 s)
     {
-        return new Vector2(s.x / k, ((float)Screen.height - s.y) / k);
+        return new Vector2(s.x / k, ((float)(Frame == null ? Screen.height : sh) - s.y) / k);
     }
 
-    private void LateUpdate()
+    private void LateUpdate() => Step(Time.unscaledDeltaTime);
+
+    internal bool Step(float dt)
     {
-        foreach (VisualElement item in root.Walk())
+        foreach (VisualElement item in root.Walk().ToArray())
         {
             if (item is ScrollView scrollView)
             {
-                scrollView.Glide(Time.unscaledDeltaTime);
+                scrollView.Glide(dt);
             }
             item.Tick();
         }
         Keys();
-        if (Screen.width != sw || Screen.height != sh)
+        if (Frame is { } want ? (int)want.x != sw || (int)want.y != sh || k != Fixed : Screen.width != sw || Screen.height != sh)
         {
             dirty = true;
         }
+        bool painted = dirty;
         for (int i = 0; i < 4; i++)
         {
             if (!dirty)
@@ -3145,8 +3149,9 @@ public sealed partial class UIDocument : MonoBehaviour
                 break;
             }
             dirty = false;
-            Paint();
+            making = Frame != null; try { Paint(); } finally { making = false; }
         }
+            return painted;
     }
 
     private void Paint()
@@ -3160,32 +3165,31 @@ public sealed partial class UIDocument : MonoBehaviour
             PanelScaleMode.ConstantPhysicalSize => Screen.dpi / 96f * panelSettings.scale, 
             _ => MathF.Pow(2f, Mathf.Lerp(MathF.Log2((float)sw / (float)Math.Max(1, panelSettings.referenceResolution.x)), MathF.Log2((float)sh / (float)Math.Max(1, panelSettings.referenceResolution.y)), panelSettings.match)) * panelSettings.scale, 
         }) : Mathf.Max(0.1f, (float)Mathf.Min(sw, sh) / 400f));
-        k = num;
+        k = num; if (Frame is { } fr) { sw = (int)fr.x; sh = (int)fr.y; k = Fixed; }
         k = Mathf.Max(0.01f, k);
         if ((object)host == null || host.destroyed)
         {
-            host = new GameObject("Panel")
-            {
-                hideFlags = HideFlags.DontSave
-            };
+            host = New("Panel");
             canvas = host.AddComponent<Canvas>();
-            host.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-            host.AddComponent<GraphicRaycaster>();
-            if (EventSystem.current == null)
+            if (Frame == null) host.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            if (Frame == null) host.AddComponent<GraphicRaycaster>();
+            if (Frame == null && EventSystem.current == null)
             {
                 GameObject gameObject = new GameObject("EventSystem");
                 gameObject.AddComponent<EventSystem>();
                 gameObject.AddComponent<StandaloneInputModule>();
             }
         }
-        host.GetComponent<CanvasScaler>().scaleFactor = k;
+        if (Frame == null) host.GetComponent<CanvasScaler>().scaleFactor = k;
         canvas.sortingOrder = (int)(sortingOrder + (panelSettings?.sortingOrder ?? 0f));
         List<StyleSheet> list = new List<StyleSheet> { Basic };
         if (panelSettings?.themeStyleSheet != null)
         {
             list.Add(panelSettings.themeStyleSheet);
         }
+        if (Look != null) list.Insert(1, Look);
         Styles(root, list, null);
+        if (Natural) foreach (var top in root.kids) { top.got["flex-grow"] = (StyleFloat)0f; top.got["flex-shrink"] = (StyleFloat)0f; }
         float w = (float)sw / k;
         float h = (float)sh / k;
         root.rect = new Rect(0f, 0f, w, h);
@@ -3266,10 +3270,7 @@ public sealed partial class UIDocument : MonoBehaviour
         }
         if ((object)e.go == null || e.go.destroyed)
         {
-            e.go = new GameObject((e.name == "") ? e.GetType().Name : e.name)
-            {
-                hideFlags = HideFlags.DontSave
-            };
+            e.go = New((e.name == "") ? e.GetType().Name : e.name);
             e.go.transform.SetParent(into, keepWorld: false);
             e.box = e.go.AddComponent<PanelBox>();
             e.box.e = e;
@@ -3333,10 +3334,7 @@ public sealed partial class UIDocument : MonoBehaviour
         {
             if ((object)e.label == null || e.label.destroyed)
             {
-                GameObject gameObject = new GameObject("text")
-                {
-                    hideFlags = HideFlags.DontSave
-                };
+                GameObject gameObject = New("text");
                 gameObject.transform.SetParent(e.go.transform, keepWorld: false);
                 e.label = gameObject.AddComponent<TextMeshProUGUI>();
                 e.label.raycastTarget = false;
@@ -3657,6 +3655,7 @@ internal static partial class Flex
             var own = e.DoMeasure(wide, float.IsFinite(wide) ? VisualElement.MeasureMode.AtMost : VisualElement.MeasureMode.Undefined, float.NaN, VisualElement.MeasureMode.Undefined);
             return float.IsNaN(own.x) || float.IsNaN(own.y) ? e.OwnSize : own;
         }
+        if (e.Doc?.Frame != null && Ruler?.Invoke(e, words_, wide) is { } own2) return own2;
         Dress(ruler, e);
         bool flag = ruler.enableWordWrapping && float.IsFinite(wide);
         Vector2 preferredValues = ruler.GetPreferredValues(words_, flag ? Mathf.Max(1f, wide) : 0f, 0f);
@@ -4127,9 +4126,11 @@ public partial class Label : TextElement
 {
     public Label()
     {
+        AddToClassList("unity-text-element"); AddToClassList(ussClassName);
     }
 
     public Label(string t)
+        : this()
     {
         text = t;
     }
@@ -4145,7 +4146,9 @@ public struct TimerState : IEquatable<TimerState> { public long start { get; set
 
 public sealed class Schedule(VisualElement e) : IVisualElementScheduler
 {
-    public IVisualElementScheduledItem Execute(Action<TimerState> f) { long last = (long)(Time.unscaledTime * 1000); return Execute(() => { long now = (long)(Time.unscaledTime * 1000); var t = new TimerState { start = last, now = now }; last = now; f(t); }); }
+    static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); /// While no game runs, the windows of the editor have a clock of their own.
+    internal static float Now => Application.isEditor && !Runtime.isPlaying ? (float)clock.Elapsed.TotalSeconds : Time.unscaledTime;
+    public IVisualElementScheduledItem Execute(Action<TimerState> f) { long last = (long)(Now * 1000); return Execute(() => { long now = (long)(Now * 1000); var t = new TimerState { start = last, now = now }; last = now; f(t); }); }
 
     public sealed class Item : IVisualElementScheduledItem
     {
@@ -4167,7 +4170,7 @@ public sealed class Schedule(VisualElement e) : IVisualElementScheduler
 
         public IVisualElementScheduledItem StartingIn(long ms)
         {
-            next = Time.unscaledTime + (float)ms / 1000f;
+            next = Now + (float)ms / 1000f;
             return this;
         }
 
@@ -4195,7 +4198,7 @@ public sealed class Schedule(VisualElement e) : IVisualElementScheduler
         Item item = new Item
         {
             run = a,
-            next = Time.unscaledTime
+            next = Now
         };
         all.Add((e, item));
         return item;
@@ -4208,7 +4211,7 @@ public sealed class Schedule(VisualElement e) : IVisualElementScheduler
         {
             (VisualElement, Item) item = array[i];
             Item item2 = item.Item2;
-            if (item2.off || Time.unscaledTime < item2.next)
+            if (item2.off || Now < item2.next)
             {
                 continue;
             }
@@ -4218,7 +4221,7 @@ public sealed class Schedule(VisualElement e) : IVisualElementScheduler
                 Func<bool> until = item2.until;
                 if (until == null || !until())
                 {
-                    item2.next = Time.unscaledTime + item2.every;
+                    item2.next = Now + item2.every;
                     continue;
                 }
             }

@@ -2351,7 +2351,8 @@ internal sealed class WindowPage : UserControl
         }, primary: false, danger: false, L.T("Back"))).With(textBlock));
         m.Insp.Drop();
         MethodInfo info = w.GetType().GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) ?? typeof(ScriptableWizard).GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic);
-        Control control = ((info == null || !info.DeclaringType.IsInstanceOfType(w)) ? Ui.Empty("app-window", L.T("This window has no OnGUI method")) : Ui.Scroll(new FormView(m, m.Insp, () =>
+        var make = w.GetType().GetMethod("CreateGUI", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes); if (make != null && w.PanelNow == null) { _ = w.rootVisualElement; try { make.Invoke(w, null); } catch (TargetInvocationException e) { Debug.LogException(e.InnerException ?? e); } }
+        Control control = w.PanelNow is { } made ? new PageView(m, made, false, false) : ((info == null || !info.DeclaringType.IsInstanceOfType(w)) ? Ui.Empty("app-window", L.T("This window has no OnGUI method")) : Ui.Scroll(new FormView(m, m.Insp, () =>
         {
             info.Invoke(w, null);
         }, w.titleContent.text, scene: false, window: w)
