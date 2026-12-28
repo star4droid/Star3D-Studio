@@ -1235,11 +1235,13 @@ public sealed class ModelAsset : PrefabAsset {
             wrapMode = tex2.wrap,
             filterMode = tex2.filter
         };
+        if (value.LoadLater(tex2.data)) return tex[(num5, lin)] = Add("texture", tex2.name, value);
         if (!value.LoadImage(tex2.data))
         {
             Debug.LogWarning(assetPath + ": the picture '" + tex2.name + "' could not be read");
             return tex[(num5, lin)] = null;
         }
+        var packed = tex2.data; value.FromFile(() => { var n = new Texture2D(1, 1, lin); return n.LoadImage(packed) ? n.Dots : null; });
         return tex[(num5, lin)] = Add("texture", tex2.name, value);
     }
 }
@@ -1248,6 +1250,7 @@ public sealed class ModelAsset : PrefabAsset {
     Dictionary<string, AnimationClip> takes = new Dictionary<string, AnimationClip>();
     foreach (ModelData.Anim anim in d.anims)
     {
+        if (st.clips.Count > 0 && !st.clips.Any(c => c.take.StartsWith(anim.name == "" ? "Take" : anim.name))) continue; // files often bring dozens of movements that the project left out
         AnimationClip animationClip = new AnimationClip
         {
             name = ((anim.name == "") ? "Take" : anim.name),

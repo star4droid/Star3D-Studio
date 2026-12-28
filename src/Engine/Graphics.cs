@@ -657,7 +657,13 @@ public partial class Texture : Asset { public virtual int width { get; protected
         }
     }
 }
-public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sprites cut from this picture.
+public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> again; int againOf; Half[] half;
+    /// The dots in the phone's memory. Once the graphics chip has them they are let go, when the file can give them again.
+    byte[] px { get { if (held == null) { if (again != null) { try { held = again(); } catch (Exception e) { Debug.LogError($"{name}: the picture could not be read again: {e.Message}"); } } if (held == null || held.Length < width * height * 4) held = new byte[width * height * 4]; } return held; } set => held = value; }
+    internal void FromFile(Func<byte[]> f) { again = half == null ? f : null; againOf = stamp; } internal byte[] Dots => px;
+    /// Takes a PNG without unpacking it: only its size is read now, and the rest when somebody needs the dots. Models bring many pictures that nothing shows.
+    internal bool LoadLater(byte[] d) { if (d.Length < 33 || d[0] != 0x89 || d[1] != 'P' || d[2] != 'N' || d[3] != 'G' || d[12] != 'I' || d[13] != 'H' || d[24] > 8) return false; int w = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(d.AsSpan(16)), h = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(d.AsSpan(20)); if (w < 1 || h < 1 || w > 16384 || h > 16384) return false; (width, height) = (w, h); half = null; held = null; stamp++; bool l = lin; FromFile(() => { var n = new Texture2D(1, 1, l); return n.LoadImage(d) && n.width == w && n.height == h ? n.Dots : null; }); return true; }
+    internal bool Holds => held != null; /// Sprites cut from this picture.
     public SpriteSheet sheet; List<Sprite> cut; public IReadOnlyList<Sprite> sprites
 {
     get
@@ -795,6 +801,7 @@ public sealed partial class Texture2D : Texture { byte[] px; Half[] half; /// Sp
     {
         v = ((filterMode == FilterMode.Point) ? 9728 : 9729);
     }
+    if (again != null && againOf == stamp && chain == null && half == null) held = null;
     GL.TexParam(10241, v);
     GL.TexParam(10240, (filterMode == FilterMode.Point) ? 9728 : 9729);
     Texture.Wrap(this);
