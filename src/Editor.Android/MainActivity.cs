@@ -96,6 +96,7 @@ public class MainActivity : AvaloniaMainActivity {
     Hardware hard; public override bool DispatchKeyEvent(KeyEvent e) => hard?.Key(e) == true || base.DispatchKeyEvent(e); public override bool DispatchGenericMotionEvent(MotionEvent e) => hard?.Motion(e) == true || base.DispatchGenericMotionEvent(e);
     Handler pulse; /// Some phones drop what the surface shows while nothing changes, so it is drawn again now and then, and quickly after coming back.
     void Beat(int n) { Star3D.Editor.App.Pulse(n); /* a running game draws all the time by itself, and this would hold it up */ if (n < 8 || !Star3D.Editor.EditorState.Playing) Again(Window?.DecorView); pulse.PostDelayed(() => Beat(n + 1), n < 8 ? 120 : 600); } static void Again(View v) { if (v == null) return; v.Invalidate(); if (v is ViewGroup g) for (int i = 0; i < g.ChildCount; i++) Again(g.GetChildAt(i)); }
+    public override void OnTrimMemory(TrimMemory level) { base.OnTrimMemory(level); if (level is TrimMemory.RunningCritical or TrimMemory.RunningLow || (int)level >= 60) Star3D.Application.LowMemory(); }
     protected override void OnPause() { hard?.Front(false); Star3D.Sound.Active(false); pulse?.RemoveCallbacksAndMessages(null); Star3D.Editor.App.Leaving(); base.OnPause(); }
 
     private Senses senses;
