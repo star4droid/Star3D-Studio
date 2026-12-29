@@ -124,230 +124,52 @@ static class Thumbs { private unsafe static Bitmap Hdr(byte[] d, int w)
 }
 static class Picker {
     public static IBrush Brush(Color c, bool a = true) => new SolidColorBrush(AColor.FromArgb((byte)(a ? Mathf.Clamp01(c.a) * 255 : 255), (byte)(Mathf.Clamp01(c.r) * 255), (byte)(Mathf.Clamp01(c.g) * 255), (byte)(Mathf.Clamp01(c.b) * 255))); public static Control Chip(Color c) { var g = new Grid { RowDefinitions = new("*,8"), Margin = new(4), MinHeight = 36 }; if (c.a >= .999f) g.RowDefinitions = new("*,0"); g.Children.Add(new Border { Background = Brush(c, false), CornerRadius = new(5) }); var a = new Border { Background = Brushes.Black, Margin = new(0, 2, 0, 0), CornerRadius = new(3) }; var w = new Grid { ColumnDefinitions = new($"{Math.Max(.001f, Mathf.Clamp01(c.a)).ToString(System.Globalization.CultureInfo.InvariantCulture)}*,{Math.Max(.001f, 1 - Mathf.Clamp01(c.a)).ToString(System.Globalization.CultureInfo.InvariantCulture)}*") }; w.Children.Add(new Border { Background = Brushes.White, CornerRadius = new(3) }); a.Child = w; Grid.SetRow(a, 1); g.Children.Add(a); return g; }
-    /// Everything of one kind: objects in the scene and files in the project.
-    /// Everything that fits a field of this type: from the scene and the files, or from one file.
-    internal static List<(string name, string detail, string icon, Func<Object> get, string key)> Options(Type t, string only = null)
-{
-    List<(string name, string detail, string icon, Func<Object> get, string key)> list = new List<(string name, string detail, string icon, Func<Object> get, string key)> { (L.T("None"), "", "x", () => (Object)null, "") };
-    bool comp = typeof(Component).IsAssignableFrom(t);
-    if (only == null && ((t == typeof(GameObject)) | comp))
-    {
-        foreach (GameObject g in EditorState.All())
-        {
-            if (t == typeof(GameObject))
-            {
-                list.Add((g.name, PathOf(g), "cuboid", () => g, g.GetInstanceID().ToString() ?? ""));
-                continue;
-            }
-            Component[] components = g.GetComponents(t);
-            foreach (Component c in components)
-            {
-                list.Add((g.name, PathOf(g) + " (" + c.GetType().Name + ")", "component", () => c, c.GetInstanceID().ToString() ?? ""));
-            }
+    /// Everything that fits a field of this type: from the scene and the files, or from one file. Nothing is loaded for the list:
+    /// files that have to be looked into are put into later, or are looked into at once when it is null.
+    internal static List<(string name, string detail, string icon, Func<Object> get, string key)> Options(Type t, string only = null, List<string> later = null) {
+        var list = new List<(string name, string detail, string icon, Func<Object> get, string key)> { (L.T("None"), "", "x", () => null, "") }; bool comp = typeof(Component).IsAssignableFrom(t); var p = Project.Current;
+        if (only == null && t == typeof(GameObject)) foreach (var g in EditorState.All()) list.Add((g.name, PathOf(g), "cuboid", () => g, g.GetInstanceID().ToString()));
+        if (only == null && comp) foreach (var g in EditorState.All()) foreach (var c in g.GetComponents(t)) list.Add((g.name, PathOf(g) + " (" + c.GetType().Name + ")", "component", () => c, c.GetInstanceID().ToString()));
+        var files = only == null ? p.AllFiles.OrderBy(x => x).ToArray() : [only]; void File(string f, string icon) { var g = p.GuidOf(f); list.Add((Path.GetFileNameWithoutExtension(f), f, icon, () => Assets.Get(g), g)); }
+        foreach (var f in files) {
+            var e = Path.GetExtension(f).ToLowerInvariant(); bool model = Project.IsModel(f);
+            if (t == typeof(GameObject)) { if (e == ".prefab" || model) { var g = p.GuidOf(f); list.Add((Path.GetFileNameWithoutExtension(f), f, "package", () => (Assets.Get(g) as PrefabAsset)?.Root, g)); } continue; }
+            if (Plain(t, e, f) is { } icon) File(f, icon); if (!Contents.May(t, f)) continue; if (later != null) later.Add(f); else foreach (var x in Contents.Of(p).Now(t, f)) list.Add(Item(t, f, x));
         }
+        if (t.IsAssignableFrom(typeof(Mesh))) foreach (var q in Enum.GetValues<PrimitiveType>()) list.Add((q.ToString(), "", "cuboid", () => Mesh.Builtin(q), "builtin/" + q));
+        if (t.IsAssignableFrom(typeof(TMP_FontAsset)) && typeof(Font).IsAssignableFrom(t)) { list.Add((L.T("Default font"), "", "type", () => null, "")); foreach (var f in files) if (GameFiles.IsFont(f)) File(f, "type"); }
+        if (t == typeof(Sprite)) foreach (var n in Skin.Names) list.Add((n, L.T("Built in"), "square", () => Skin.Get(n), "builtin/UI/" + n));
+        if (t == typeof(Material)) list.Add(("Default-Material", "", "palette", () => Material.Default, "builtin/Default-Material")); return list;
     }
-    Project p = Project.Current;
-    IEnumerable<string> files = only == null ? p.AllFiles : new[] { only };
-    foreach (string item4 in files.OrderBy((string result) => result))
-    {
-        string text = Path.GetExtension(item4).ToLowerInvariant();
-        string gd = p.GuidOf(item4);
-        if (((t == typeof(GameObject)) | comp) && text == ".prefab")
-        {
-            if (!comp || (Assets.Get(gd) as PrefabAsset)?.Root?.GetComponent(t) != null)
-            {
-                list.Add((Path.GetFileNameWithoutExtension(item4), item4, "package", () =>
-                {
-                    GameObject gameObject = (Assets.Get(gd) as PrefabAsset)?.Root;
-                    return (!comp) ? ((Object)gameObject) : ((Object)(gameObject?.GetComponent(t)));
-                }, gd));
-            }
-        }
-        else if (t == typeof(AudioClip) && GameFiles.IsSound(item4))
-        {
-            list.Add((Path.GetFileNameWithoutExtension(item4), item4, "audio-waveform", () => Assets.Get(gd), gd));
-        }
-        else if (t == typeof(InputActionAsset) && text == ".inputactions")
-        {
-            list.Add((Path.GetFileNameWithoutExtension(item4), item4, "gamepad-2", () => Assets.Get(gd), gd));
-        }
-        else if (t == typeof(InputActionReference) && text == ".inputactions" && Assets.Get(gd) is InputActionAsset { maps: var maps } inputActionAsset)
-        {
-            foreach (InputAction item5 in maps.SelectMany((InputActionMap inputActionMap) => inputActionMap.acts))
-            {
-                InputActionReference rf = inputActionAsset.Part(item5.Id);
-                list.Add((rf.name, item4, "zap", () => rf, rf.guid));
-            }
-        }
-        else
-        {
-            if (t == typeof(InputActionReference))
-            {
-                continue;
-            }
-            if (t == typeof(AudioMixerGroup) && text == ".mixer" && Assets.Get(gd) is AudioMixer audioMixer)
-            {
-                foreach (MixerStrip strip in audioMixer.strips)
-                {
-                    AudioMixerGroup gr = audioMixer.Group(strip.id);
-                    list.Add((audioMixer.PathOf(strip.id), item4, "sliders-horizontal", () => gr, gr.guid));
-                }
-            }
-            else if ((t.IsAssignableFrom(typeof(Material)) && text == ".mat") || (t.IsAssignableFrom(typeof(PhysicsMaterial)) && text == ".physicmaterial") || (t.IsAssignableFrom(typeof(PhysicsMaterial2D)) && text == ".physicsmaterial2d") || (t.IsAssignableFrom(typeof(Texture2D)) && GameFiles.IsImage(item4)) || (typeof(Texture).IsAssignableFrom(t) && t.IsAssignableFrom(typeof(RenderTexture)) && (text == ".rendertexture" || text == ".customrendertexture") && typeof(Texture).IsAssignableFrom(t)) || (t == typeof(VisualTreeAsset) && text == ".uxml") || (t == typeof(StyleSheet) && (text == ".uss" || text == ".tss") && t == typeof(StyleSheet)) || (t == typeof(VideoClip) && GameFiles.IsVideo(item4)) || (t == typeof(TimelineAsset) && text == ".playable") || (t == typeof(Star3D.VFX.VisualEffectAsset) && text == ".vfx") || (t == typeof(TerrainData) && text == ".terrain") || (t == typeof(TerrainLayer) && text == ".terrainlayer") || (t == typeof(Shader) && (text == ".shader" || text == ".shadergraph") && t == typeof(Shader)) || (typeof(ScriptableObject).IsAssignableFrom(t) && text == ".asset" && t.IsInstanceOfType(Assets.Get(gd))))
-            {
-                string? fileNameWithoutExtension = Path.GetFileNameWithoutExtension(item4);
-                string item;
-                if (text == ".mat")
-                {
-                    item = "palette";
-                }
-                else
-                {
-                    item = (GameFiles.IsImage(item4) ? "image" : "file");
-                }
-                list.Add((fileNameWithoutExtension, item4, item, () => Assets.Get(gd), gd));
-            }
-        }
+    /// The icon of a file that is of this type as a whole, or null.
+    static string Plain(Type t, string e, string f) {
+        bool Is(Type k, params string[] ends) => t.IsAssignableFrom(k) && ends.Contains(e);
+        if (t == typeof(AudioClip) && GameFiles.IsSound(f)) return "audio-waveform"; if (t == typeof(InputActionAsset) && e == ".inputactions") return "gamepad-2"; if (Is(typeof(Material), ".mat")) return "palette"; if (t.IsAssignableFrom(typeof(Texture2D)) && GameFiles.IsImage(f)) return "image";
+        if (Is(typeof(AnimationClip), ".anim")) return "film"; if (Is(typeof(AvatarMask), ".mask")) return "person-standing"; if (t.IsAssignableFrom(typeof(PrefabAsset)) && typeof(PrefabAsset).IsAssignableFrom(t) && (e == ".prefab" || Project.IsModel(f))) return "package";
+        if (typeof(RuntimeAnimatorController).IsAssignableFrom(t) && (Is(typeof(AnimatorController), ".controller") || Is(typeof(AnimatorOverrideController), ".overridecontroller"))) return "workflow";
+        return Is(typeof(PhysicsMaterial), ".physicmaterial") || Is(typeof(PhysicsMaterial2D), ".physicsmaterial2d") || typeof(Texture).IsAssignableFrom(t) && Is(typeof(RenderTexture), ".rendertexture", ".customrendertexture") || t == typeof(VisualTreeAsset) && e == ".uxml" || t == typeof(StyleSheet) && e is ".uss" or ".tss" && t == typeof(StyleSheet) || t == typeof(VideoClip) && GameFiles.IsVideo(f)
+            || t == typeof(TimelineAsset) && e == ".playable" || t == typeof(Star3D.VFX.VisualEffectAsset) && e == ".vfx" || t == typeof(TerrainData) && e == ".terrain" || t == typeof(TerrainLayer) && e == ".terrainlayer" || t == typeof(Shader) && e is ".shader" or ".shadergraph" && t == typeof(Shader) ? "file" : null;
     }
-    if (t.IsAssignableFrom(typeof(Tile)) && typeof(ScriptableObject).IsAssignableFrom(t) && t != typeof(ScriptableObject))
-    {
-        foreach (string item6 in from result in files
-            where GameFiles.IsImage(result) && (string?)Project.Meta(p.Full(result))?["type"] == "sprite"
-            orderby result
-            select result)
-        {
-            if (!(Assets.Get(p.GuidOf(item6)) is Texture2D texture2D))
-            {
-                continue;
-            }
-            foreach (Sprite sprite in texture2D.sprites)
-            {
-                Tile tl = texture2D.TileOf(sprite);
-                list.Add((sprite.name, item6, "layout-grid", () => tl, tl.guid));
-            }
-        }
+    static (string name, string detail, string icon, Func<Object> get, string key) Item(Type t, string f, Contents.Part x) => (x.Name, f, x.Type switch { "Mesh" => "cuboid", "AnimationClip" => "film", "Texture2D" or "Sprite" => "image", "Material" => "palette", "Tile" => "layout-grid", "Avatar" => "person-standing", "InputActionReference" => "zap", "AudioMixerGroup" => "sliders-horizontal", "TMP_FontAsset" => "type", _ => typeof(Component).IsAssignableFrom(t) ? "package" : "file" },
+        typeof(Component).IsAssignableFrom(t) ? () => (Assets.Get(x.Guid) as PrefabAsset)?.Root?.GetComponent(t) : () => Assets.Get(x.Guid), x.Guid);
+    /// Lets the person choose something for a field of this type. The list opens at once and grows while the files are looked into.
+    public static void Object(Type t, Object now, Action<Object> done) {
+        var later = new List<string>(); (string, string, string, Action) Row((string name, string detail, string icon, Func<Object> get, string key) i) => (i.name, i.detail, i.icon, async () => { await Ready(i.key); var o = i.get(); if (o is not null && !t.IsInstanceOfType(o)) { Ui.Toast(L.F("{0} is of another kind", i.name)); return; } done(o); });
+        var items = Options(t, null, later).Select(Row).ToList(); var p = Project.Current;
+        List(L.T("Choose") + ": " + t.Name, items, null, later.Count == 0 ? null : (add, at, stop) => Contents.Of(p).Search(t, later, (f, l) => add(l.Select(x => Row(Item(t, f, x))).ToList()), n => at(n, later.Count), () => stop() || Project.Current != p));
     }
-    if (t == typeof(Sprite))
-    {
-        foreach (string item7 in from result in files
-            where GameFiles.IsImage(result) && (string?)Project.Meta(p.Full(result))?["type"] == "sprite"
-            orderby result
-            select result)
-        {
-            if (!(Assets.Get(p.GuidOf(item7)) is Texture2D texture2D2))
-            {
-                continue;
-            }
-            foreach (Sprite sp in texture2D2.sprites)
-            {
-                list.Add((sp.name, item7, "image", () => sp, sp.guid));
-            }
-        }
-    }
-    foreach (string item8 in files.OrderBy((string result) => result))
-    {
-        string text2 = Path.GetExtension(item8).ToLowerInvariant();
-        string gd2 = p.GuidOf(item8);
-        string fileNameWithoutExtension2 = Path.GetFileNameWithoutExtension(item8);
-        if (Project.IsModel(item8))
-        {
-            if (t == typeof(GameObject))
-            {
-                list.Add((fileNameWithoutExtension2, item8, "package", () => (Assets.Get(gd2) as PrefabAsset)?.Root, gd2));
-            }
-            else
-            {
-                if (!typeof(Asset).IsAssignableFrom(t) || t.IsAssignableFrom(typeof(PrefabAsset)) || !(t != typeof(ScriptableObject)) || !(t.Assembly == typeof(Asset).Assembly) || !(Assets.Get(gd2) is ModelAsset modelAsset))
-                {
-                    continue;
-                }
-                foreach (KeyValuePair<string, Asset> part in modelAsset.Parts)
-                {
-                    var (_, x) = part;
-                    if (t.IsInstanceOfType(x))
-                    {
-                        string name = x.name;
-                        string item2;
-                        if (x is Mesh)
-                        {
-                            item2 = "cuboid";
-                        }
-                        else if (x is AnimationClip)
-                        {
-                            item2 = "film";
-                        }
-                        else if (x is Texture2D)
-                        {
-                            item2 = "image";
-                        }
-                        else
-                        {
-                            item2 = ((x is Material) ? "palette" : "person-standing");
-                        }
-                        list.Add((name, item8, item2, () => x, x.guid));
-                    }
-                }
-            }
-        }
-        else if ((t.IsAssignableFrom(typeof(AnimationClip)) && text2 == ".anim") || (t.IsAssignableFrom(typeof(AvatarMask)) && text2 == ".mask") || (typeof(RuntimeAnimatorController).IsAssignableFrom(t) && ((text2 == ".controller" && t.IsAssignableFrom(typeof(AnimatorController))) || (text2 == ".overridecontroller" && t.IsAssignableFrom(typeof(AnimatorOverrideController))))))
-        {
-            string item3;
-            if (text2 == ".anim")
-            {
-                item3 = "film";
-            }
-            else
-            {
-                item3 = ((text2 == ".mask") ? "person-standing" : "workflow");
-            }
-            list.Add((fileNameWithoutExtension2, item8, item3, () => Assets.Get(gd2), gd2));
-        }
-    }
-    if (t.IsAssignableFrom(typeof(Mesh)))
-    {
-        PrimitiveType[] values = Enum.GetValues<PrimitiveType>();
-        for (int num = 0; num < values.Length; num++)
-        {
-            PrimitiveType q = values[num];
-            list.Add((q.ToString(), "", "cuboid", () => Mesh.Builtin(q), "builtin/" + q));
-        }
-    }
-    if (t.IsAssignableFrom(typeof(TMP_FontAsset)) && typeof(Font).IsAssignableFrom(t))
-    {
-        list.Add((L.T("Default font"), "", "type", () => (Object)null, ""));
-        foreach (string item9 in from result in files.Where(GameFiles.IsFont)
-            orderby result
-            select result)
-        {
-            string gd3 = p.GuidOf(item9);
-            list.Add((Path.GetFileNameWithoutExtension(item9), item9, "type", () => Assets.Get(gd3), gd3));
-        }
-    }
-    if (t == typeof(Sprite))
-    {
-        string[] names = Skin.Names;
-        foreach (string n in names)
-        {
-            list.Add((n, L.T("Built in"), "square", () => Skin.Get(n), "builtin/UI/" + n));
-        }
-    }
-    if (t == typeof(Material))
-    {
-        list.Add(("Default-Material", "", "palette", () => Material.Default, "builtin/Default-Material"));
-    }
-    return list;
-}
-    public static void Object(Type t, Object now, Action<Object> done)
-{
-    List<(string name, string detail, string icon, Func<Object> get, string key)> list = Options(t);
-    List(L.T("Choose") + ": " + t.Name, list.Select(((string name, string detail, string icon, Func<Object> get, string key) i) => ((string name, string detail, string icon, Action))(name: i.name, detail: i.detail, icon: i.icon, () =>
-    {
-        done(i.get());
-    })).ToList());
-}
+    /// Reads a large thing and all that it needs beside the interface before it is used.
+    internal static async Task Ready(string key) { if (key is not { Length: >= 32 }) return; var g = key.Split('#')[0]; if (Project.Current?.PathOf(g) is not { } f || !Heavy(f)) return; using var w = Works.Begin(Path.GetFileName(f)); try { await Warmup.Load([g], async (s, at) => { w.Set(at, s); await Works.Breathe(); }); } catch (Exception e) when (e is not OutOfMemoryException) { Debug.LogException(e); } }
+    internal static bool Heavy(string f) => (Project.IsModel(f) || f.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase)) && Project.Current.GuidOf(f) is { } g && !Assets.Have(g);
     static string PathOf(GameObject g) { var l = new List<string>(); for (var t = g.transform.parent; t != null; t = t.parent) l.Insert(0, t.name); return string.Join("/", l); }
     /// A searchable list that stays quick with thousands of items.
-    public static Control List(string title, List<(string name, string detail, string icon, Action run)> items, Action closed = null) { Control top = null; var g = new Grid { RowDefinitions = new("Auto,*") }; var q = Ui.Input("", hint: L.T("Search")); q.Margin = new(12, 6); g.Children.Add(q); var lb = Virtual<(string name, string detail, string icon, Action run)>(i => { var r = new Grid { ColumnDefinitions = new("44,*"), MinHeight = S.Hit }; r.Children.Add(new Icon(i.icon, 20, C.Dim)); var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 4, 12, 4) }; s.Children.Add(Ui.Text(i.name, 14.5, wrap: false)); if (!string.IsNullOrEmpty(i.detail)) { var d = Ui.Text(i.detail, 12.5, C.Dim, false); s.Children.Add(d); } Grid.SetColumn(s, 1); r.Children.Add(s); return new Btn(null, null, () => { Ui.Close(top); i.run(); }, tip: i.name + (string.IsNullOrEmpty(i.detail) ? "" : "\n" + i.detail)) { Child = r, HorizontalAlignment = HorizontalAlignment.Stretch, Quiet = true }; }); lb.ItemsSource = items; q.TextChanged += (_, _) => { var s = q.Text ?? ""; lb.ItemsSource = s == "" ? items : items.Where(i => i.name.Contains(s, StringComparison.OrdinalIgnoreCase) || i.detail.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList(); }; Grid.SetRow(lb, 1); g.Children.Add(lb); return top = Ui.Sheet(title, g, tall: true, closed: closed); }
+    public static Control List(string title, List<(string name, string detail, string icon, Action run)> items, Action closed = null, Func<Action<List<(string name, string detail, string icon, Action run)>>, Action<int, int>, Func<bool>, Task> more = null) { Control top = null; bool gone = false; var g = new Grid { RowDefinitions = new("Auto,*,Auto") }; var q = Ui.Input("", hint: L.T("Search")); q.Margin = new(12, 6); g.Children.Add(q); var lb = Virtual<(string name, string detail, string icon, Action run)>(i => { var r = new Grid { ColumnDefinitions = new("44,*"), MinHeight = S.Hit }; r.Children.Add(new Icon(i.icon, 20, C.Dim)); var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 4, 12, 4) }; s.Children.Add(Ui.Text(i.name, 14.5, wrap: false)); if (!string.IsNullOrEmpty(i.detail)) { var d = Ui.Text(i.detail, 12.5, C.Dim, false); s.Children.Add(d); } Grid.SetColumn(s, 1); r.Children.Add(s); return new Btn(null, null, () => { Ui.Close(top); i.run(); }, tip: i.name + (string.IsNullOrEmpty(i.detail) ? "" : "\n" + i.detail)) { Child = r, HorizontalAlignment = HorizontalAlignment.Stretch, Quiet = true }; }); bool Fits((string name, string detail, string icon, Action run) i) => string.IsNullOrEmpty(q.Text) || i.name.Contains(q.Text, StringComparison.OrdinalIgnoreCase) || i.detail.Contains(q.Text, StringComparison.OrdinalIgnoreCase); var shown = new Avalonia.Collections.AvaloniaList<(string name, string detail, string icon, Action run)>(items); lb.ItemsSource = shown; q.TextChanged += (_, _) => lb.ItemsSource = shown = new(items.Where(Fits)); Grid.SetRow(lb, 1); g.Children.Add(lb); top = Ui.Sheet(title, g, tall: true, closed: () => { gone = true; closed?.Invoke(); }); if (more != null) Grow(); return top;
+        async void Grow() {
+            var text = Ui.Text("", 12.5, C.Dim, false); var bar = new ProgressLine { Margin = new(0, 4, 0, 0), Height = 4 }; var foot = new StackPanel { Margin = new(14, 6, 14, 8), Children = { text, bar }, IsVisible = false }; Grid.SetRow(foot, 2); g.Children.Add(foot); long since = Environment.TickCount64;
+            void At(int n, int of) { text.Text = L.F("Looking inside files: {0}", $"\u2066{n} / {of}\u2069"); bar.Value = n / (double)of; /* a short search shows nothing */ if (Environment.TickCount64 - since > 400) foot.IsVisible = true; }
+            try { await more(l => { items.AddRange(l); shown.AddRange(l.Where(Fits)); }, At, () => gone); } catch (Exception e) when (e is not OutOfMemoryException) { Debug.LogException(e); } foot.IsVisible = false;
+        }
+    }
     public static ListBox Virtual<T>(Func<T, Control> make) { var l = new ListBox { Background = C.Clear, BorderThickness = new(0), Padding = new(0), ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<T>((x, _) => x is null ? null : make(x), false) }; ScrollViewer.SetHorizontalScrollBarVisibility(l, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled); l.Styles.Add(new Avalonia.Styling.Style(x => Avalonia.Styling.Selectors.OfType<ListBoxItem>(x)) { Setters = { new Avalonia.Styling.Setter(ListBoxItem.PaddingProperty, new Thickness(0)), new Avalonia.Styling.Setter(ListBoxItem.MinHeightProperty, 0d), new Avalonia.Styling.Setter(ListBoxItem.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch), new Avalonia.Styling.Setter(ListBoxItem.FocusableProperty, false), new Avalonia.Styling.Setter(ListBoxItem.BackgroundProperty, C.Clear) } });
         // the rows show for themselves what is chosen: the list's own marking would stay on the row that was held
         l.Styles.Add(new Avalonia.Styling.Style(x => Avalonia.Styling.Selectors.OfType<Avalonia.Controls.Presenters.ContentPresenter>(Avalonia.Styling.Selectors.Template(Avalonia.Styling.Selectors.OfType<ListBoxItem>(x)))) { Setters = { new Avalonia.Styling.Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, C.Clear) } }); l.SelectionChanged += (_, _) => { if (l.SelectedIndex >= 0) Dispatcher.UIThread.Post(() => l.SelectedIndex = -1); }; return l; }

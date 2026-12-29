@@ -66,6 +66,8 @@ Pictures don't show behaviour. Write a script and drive the screen with [tools/u
 | `tap Name` | Presses a button by its English name, in any language |
 | `tapat X Y`, `drag X1 Y1 X2 Y2` | Pointer at a place (`drag` counts from the corner of the scene view) |
 | `tab Inspector`, `select Name`, `openfile PATH` | Opens a panel, selects an object, opens a file |
+| `listfor TYPE [all]` | Opens the list for a field of this type, waits until it is complete and prints its length and times; `all` also takes every item |
+| `stalls NAME` | Prints how long the interface did not answer since the last `stalls` |
 | `wait MS` | Waits |
 | `check NAME` | The layout check |
 | `shot FILE.png` | Takes a picture |

@@ -2,6 +2,8 @@ namespace Star3D;
 /// A picture kept as plain numbers: flat ones, cubes with all their sizes, volumes and stacks. Pictures that tools made inside Unity come across like this.
 static class PictureFile {
     static ReadOnlySpan<byte> Mark => "S3DP"u8; public static bool Is(byte[] d) => d is { Length: > 40 } && d.AsSpan(0, 4).SequenceEqual(Mark);
+    /// What kind of picture it is, from its first bytes.
+    public static string KindOf(byte[] d) => d.Length < 12 ? "" : (TextureDimension)BitConverter.ToInt32(d, 8) switch { TextureDimension.Tex2D => "Texture2D", TextureDimension.Cube => "Cubemap", TextureDimension.Tex3D => "Texture3D", _ => "" };
     public sealed class Head { public TextureDimension kind = TextureDimension.Tex2D; public int width, height, depth = 1, mips = 1; public TextureFormat format = TextureFormat.RGBA32; public bool linear; public FilterMode filter = FilterMode.Bilinear; public TextureWrapMode wrapU, wrapV; public int aniso = 1; }
     /// The numbers as Unity lays them out: one side, layer or volume after the other, each with its smaller sizes behind it.
     public static byte[] Write(Head h, byte[] data) { using var m = new MemoryStream(); using var w = new BinaryWriter(m); w.Write(Mark); w.Write(1); w.Write((int)h.kind); w.Write(h.width); w.Write(h.height); w.Write(h.depth); w.Write(h.mips); w.Write((int)h.format); w.Write(h.linear); w.Write((int)h.filter); w.Write((int)h.wrapU); w.Write((int)h.wrapV); w.Write(h.aniso); w.Flush(); using (var z = new System.IO.Compression.DeflateStream(m, System.IO.Compression.CompressionLevel.Optimal, true)) z.Write(data); return m.ToArray(); }

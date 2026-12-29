@@ -487,7 +487,7 @@ sealed class Main : UserControl, IDisposable {
     num += readOnlySpan2.Length;
     return array3;
 }
-    async void FindScripts() { var q = await Ui.Ask(L.T("Find in scripts"), "", L.T("Find")); if (string.IsNullOrEmpty(q)) return; var l = new List<(string, string, string, Action)>(); foreach (var f in Project.Current.AllFiles.Where(f => f.EndsWith(".cs"))) { int n = 0; foreach (var s in File.ReadLines(Project.Current.Full(f))) { n++; if (s.Contains(q, StringComparison.OrdinalIgnoreCase) && l.Count < 2000) { int ln = n; l.Add((s.Trim(), $"{Path.GetFileName(f)}:{ln}", "file-code", () => OpenCode(f, ln))); } } } Picker.List($"{q} ({l.Count})", l); }
+    async void FindScripts() { var q = await Ui.Ask(L.T("Find in scripts"), "", L.T("Find")); if (string.IsNullOrEmpty(q)) return; var l = new List<(string, string, string, Action)>(); var p = Project.Current; var all = p.AllFiles.Where(f => f.EndsWith(".cs")).ToArray(); using (Works.Begin(L.T("Find in scripts"))) await Task.Run(() => { foreach (var f in all) try { int n = 0; foreach (var s in File.ReadLines(p.Full(f))) { n++; if (s.Contains(q, StringComparison.OrdinalIgnoreCase) && l.Count < 2000) { int ln = n; l.Add((s.Trim(), $"{Path.GetFileName(f)}:{ln}", "file-code", () => OpenCode(f, ln))); } } } catch (IOException) { } }); if (Project.Current != p) return; Picker.List($"{q} ({l.Count})", l); }
 
     private Strip strip;
 
