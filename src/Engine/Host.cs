@@ -358,6 +358,8 @@ public enum GameTurn { AnyDirection, Portrait, Landscape, PortraitOnly, Landscap
 
     public bool location;
 
+    [Tooltip("Static values of scripts begin anew whenever the game is started in the editor, as they do on a phone. Off: they stay as the last play left them, and stopping is a little quicker"), InspectorName("Static values begin anew")] public bool freshStatics = true;
+
     [Tooltip("Words that code can test with #if, with ; between them")] public string scriptingDefineSymbols = "";
 
     [HideInInspector] public Rendering.Universal.UniversalRendererData renderer;

@@ -394,8 +394,8 @@ public sealed class PaniniProjection : VolumeComponent
 }
 [Serializable] public sealed class ShadowsMidtonesHighlights : VolumeComponent { public Vector4 shadows = new(1, 1, 1, 0), midtones = new(1, 1, 1, 0), highlights = new(1, 1, 1, 0); [Min(0)] public float shadowsStart, shadowsEnd = .3f, highlightsStart = .55f, highlightsEnd = 1; }
 [Serializable] public sealed class SplitToning : VolumeComponent { public Color shadows = Color.grey, highlights = Color.grey; [Range(-100, 100)] public float balance; }
-[Serializable] public sealed class Tonemapping : VolumeComponent { public TonemappingMode mode = TonemappingMode.ACES; }
-public enum TonemappingMode { None, Neutral, ACES }
+[Serializable] public sealed class Tonemapping : VolumeComponent { public TonemappingMode mode = TonemappingMode.ACES; [ShowIf("mode", TonemappingMode.AgX), Range(.5f, 2), InspectorName("Contrast")] public float agxContrast = 1.193f; [ShowIf("mode", TonemappingMode.AgX), Range(.05f, .5f), InspectorName("Middle grey")] public float agxMidGrey = .18f; }
+public enum TonemappingMode { None, Neutral, ACES, [Tooltip("Very bright colours fade to white without changing their hue")] AgX }
 [Serializable] public sealed class Vignette : VolumeComponent { public Color color = Color.black; public Vector2 center = new(.5f, .5f); [Range(0, 1)] public float intensity = .3f; [Range(.01f, 1)] public float smoothness = .3f; public bool rounded; internal override void Neutral() => intensity = 0; }
 [Serializable] public sealed class WhiteBalance : VolumeComponent { [Range(-100, 100)] public float temperature; [Range(-100, 100)] public float tint; }
 }
