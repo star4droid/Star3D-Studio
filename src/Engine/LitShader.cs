@@ -13,7 +13,7 @@ public static partial class RenderPipeline {
         #define S3TONE (uExposure >= 0.0)
         #endif
         S3H3 sky(vec3 d) { S3H y = clamp(d.y, -1.0, 1.0); bool up = y > 0.0; S3H3 far = uHorizon, end = up ? uSky : uGround; return mix(far, end, pow(abs(y), up ? 0.45 : 0.35)); }
-        S3H3 tone(S3H3 x) { if (!S3TONE) return min(x, vec3(60000.0)); S3H3 c = min(x * uExposure, vec3(100.0)); c = uPlain > 0.5 ? clamp(c, 1e-4, 1.0) : clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 1e-4, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+        S3H3 tone(S3H3 x) { if (!S3TONE) return min(x, vec3(60000.0)); S3H3 c = min(x * uExposure, vec3(100.0)); c = uPlain > 1.5 ? clamp((((c * 1.313386) * (0.2 * (c * 1.313386) + 0.0696) + 0.00544) / ((c * 1.313386) * (0.2 * (c * 1.313386) + 0.29) + 0.0816) - 0.0666667) * 1.313386, 1e-4, 1.0) : uPlain > 0.5 ? clamp(c, 1e-4, 1.0) : clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 1e-4, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
         S3H3 fog(S3H3 c, float d) { if (S3FOGM == 0) return c; S3H f = S3FOGM == 1 ? clamp((uFogR.z - d) / max(uFogR.z - uFogR.y, 1e-4), 0.0, 1.0) : S3FOGM == 2 ? exp(-uFog.w * d) : exp(-uFog.w * uFog.w * d * d); S3H3 m = uFog.rgb; return mix(m, c, f); }
 
         """;

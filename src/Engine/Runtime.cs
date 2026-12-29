@@ -299,18 +299,25 @@ public static class Runtime {
     static void Invokes() { foreach (var m in live.ToArray()) { if (m.invokes is not { Count: > 0 }) continue; for (int i = 0; i < m.invokes.Count; i++) { var v = m.invokes[i]; if (Time.time < v.at) continue; if (v.every > 0) m.invokes[i] = (v.m, v.at + v.every, v.every); else m.invokes.RemoveAt(i--); Msg(m, v.m); } } }
     static void Sort() { if (sorted) return; sorted = true; var s = live.OrderBy(m => m.info.order).ToArray(); live.Clear(); live.AddRange(s); } static void Starts() { for (int g = 0; g < 64 && starting.Count > 0; g++) { var s = starting.OrderBy(m => m.info.order).ToArray(); starting.Clear(); foreach (var m in s) if (!m.destroyed && !m.started && m.isActiveAndEnabled) { m.started = true; Msg(m, "Start"); } else if (!m.destroyed && !m.started && m.entered) starting.Add(m); if (s.All(m => !m.started)) break; } }
     static void Destroys(bool all) { for (int i = 0; i < pendingDestroy.Count; i++) if (all || Time.time >= pendingDestroy[i].at) { var o = pendingDestroy[i].o; pendingDestroy.RemoveAt(i--); Object.DestroyImmediate(o); } }
-    public static void Play()
+    public static void Play() { foreach (var _ in Begin()) { } }
+    /// True while a game begins in bites; no frame of it may run before all is awake.
+    internal static bool Beginning { get; private set; }
+    /// Begins the game a little at a time, so that whoever shows it can draw and hear touches between the objects that wake up.
+    public static IEnumerable<bool> Begin(bool starts = false)
 {
-    SynchronizationContext current = SynchronizationContext.Current;
-    SynchronizationContext.SetSynchronizationContext(GameSync.one);
+    var steps = Play_(starts).GetEnumerator(); Beginning = true;
     try
     {
-        Play_();
+        while (true)
+        {
+            var current = SynchronizationContext.Current; bool more;
+            SynchronizationContext.SetSynchronizationContext(GameSync.one);
+            try { more = steps.MoveNext(); } finally { SynchronizationContext.SetSynchronizationContext(current); }
+            if (!more) yield break;
+            yield return true;
+        }
     }
-    finally
-    {
-        SynchronizationContext.SetSynchronizationContext(current);
-    }
+    finally { Beginning = false; }
 }
     public static void Stop()
 {
@@ -465,7 +472,7 @@ public static class Runtime {
         }
     }
 
-    private static void Play_()
+    private static IEnumerable<bool> Play_(bool starts)
     {
         Time.Reset(); GameFiles.Tune();
         acc = 0f;
@@ -480,6 +487,7 @@ public static class Runtime {
         World.Start();
         World2D.Start();
         Sound.Begin();
+        yield return true; long rested = Environment.TickCount64;
         Unity.Entities.DefaultWorldInitialization.Begin(Types.User.FirstOrDefault()?.Assembly);
         Starters(RuntimeInitializeLoadType.BeforeSceneLoad);
         Scene[] array = SceneManager.loaded.ToArray();
@@ -498,7 +506,8 @@ public static class Runtime {
             GameObject[] array2 = scene.roots.ToArray();
             for (int j = 0; j < array2.Length; j++)
             {
-                array2[j].RefreshTree();
+                if (array2[j] is not null && array2[j] != null) array2[j].RefreshTree();
+                if (Environment.TickCount64 - rested > 24) { yield return true; rested = Environment.TickCount64; }
             }
         }
         Sound.Awaken();
@@ -507,6 +516,24 @@ public static class Runtime {
         VideoPlayer.Awaken();
         PlayableDirector.Awaken();
         Starters(RuntimeInitializeLoadType.AfterSceneLoad);
+        /* what the first frame would do in one go: every Start, in its order, with room between them */
+        if (starts && !SceneManager.Waiting)
+        {
+            Sort(); Time.frameCount = 1;
+            for (int g = 0; g < 64 && starting.Count > 0 && isPlaying && !SceneManager.Waiting; g++)
+            {
+                var s = starting.OrderBy(m => m.info.order).ToArray(); starting.Clear(); int i = 0;
+                for (; i < s.Length && !SceneManager.Waiting; i++)
+                {
+                    var m = s[i]; if (m.destroyed || m.started) continue;
+                    if (m.isActiveAndEnabled) { m.started = true; Msg(m, "Start"); } else if (m.entered) starting.Add(m);
+                    if (Environment.TickCount64 - rested > 24) { yield return true; rested = Environment.TickCount64; }
+                }
+                for (; i < s.Length; i++) if (!s[i].destroyed && !s[i].started) starting.Add(s[i]);
+                if (s.All(m => !m.started)) break;
+            }
+            Time.frameCount = 0;
+        }
     }
 
     private static void Starters(RuntimeInitializeLoadType k)

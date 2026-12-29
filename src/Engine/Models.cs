@@ -1373,7 +1373,10 @@ public sealed class ModelAsset : PrefabAsset {
         take = t.name,
         end = t.length
     })).ToList());
-    foreach (var item3 in list)
+    if (this.avatar is { isHuman: true } him) him.Rig();
+    /* every movement is worked out on its own, so several go at once */
+    return list.AsParallel().AsOrdered().Select(Ready).ToList();
+    AnimationClip Ready((AnimationClip, ClipSettings) item3)
     {
         AnimationClip item = item3.Item1;
         ClipSettings item2 = item3.Item2;
@@ -1428,7 +1431,7 @@ public sealed class ModelAsset : PrefabAsset {
                 track5.Reduce(err);
             }
         }
-        yield return animationClip2;
+        return animationClip2;
     }
 }
     /// Makes each rotation key take the short way from the one before it.

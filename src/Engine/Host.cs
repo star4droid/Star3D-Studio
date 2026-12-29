@@ -362,6 +362,8 @@ public enum GameTurn { AnyDirection, Portrait, Landscape, PortraitOnly, Landscap
 
     [Tooltip("Words that code can test with #if, with ; between them")] public string scriptingDefineSymbols = "";
 
+    [InspectorName("Volume profile")] public Rendering.VolumeProfile volumeProfile;
+
     [HideInInspector] public Rendering.Universal.UniversalRendererData renderer;
 
     [HideInInspector] public List<ScriptableObject> defaultPresets = new(); [HideInInspector] public List<VirtualAxis> axes = VirtualAxis.Usual(); [HideInInspector] public List<ScriptOrder> scriptOrder = new();

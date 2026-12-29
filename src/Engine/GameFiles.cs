@@ -374,6 +374,7 @@ public abstract class GameFiles {
     return asset;
 
 }
+    protected static void Fill(object o, JsonObject j) => Json.Fill(o, j, Ref);
     static Object Ref(JsonNode n, Type t) { var a = Assets.Get((string)n["guid"], t); return a is PrefabAsset p && t != typeof(PrefabAsset) ? typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : p.Root : t.IsInstanceOfType(a) ? a : null; }
     static void Nav_(JsonObject s) { AI.NavMesh.Defaults(); if (s["navigation"] is not JsonObject j) return; if (j["areas"] is JsonArray a) for (int i = 0; i < 32 && i < a.Count; i++) { AI.NavMesh.areas[i] = (string)a[i]?["name"]; AI.NavMesh.costs[i] = Math.Max(1, F(a[i]?["cost"], 1)); } AI.NavMesh.areas[0] ??= "Walkable"; AI.NavMesh.areas[1] ??= "Not Walkable"; AI.NavMesh.areas[2] ??= "Jump"; if (j["agents"] is JsonArray g && g.Count > 0) { AI.NavMesh.types.Clear(); foreach (var x in g) { var d = AI.NavMeshBuildSettings.Default; d.agentTypeID = (int)F(x["id"], 0); d.agentRadius = F(x["radius"], .5f); d.agentHeight = F(x["height"], 2); d.agentClimb = F(x["step"], .4f); d.agentSlope = F(x["slope"], 45); d.ledgeDropHeight = F(x["drop"], 0); d.maxJumpAcrossDistance = F(x["jump"], 0); AI.NavMesh.types.Add((d, (string)x["name"] ?? "Agent")); } } }
 

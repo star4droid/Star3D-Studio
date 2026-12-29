@@ -79,7 +79,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         bool ahead = Game && EditorState.Playing && !EditorState.Paused && GL.Fences; if (!ahead) next.Forget();
         if (ahead) { var (fx, fy, _, _) = Frame_(num3, num4); Profiler.Begin("Waiting for graphics"); shown = next.Show(fb, num3, num4, fx, fy); if (shown) { double f0 = clock.Elapsed.TotalSeconds; Profiler.Begin("Putting it on the screen"); GL.Finish(); Profiler.End(); putOn = (float)(clock.Elapsed.TotalSeconds - f0) * 1000; } else putOn = 0; Profiler.End(); }
         if (Hold && held++ < 2) Hold_ = false; else Hold_ = Hold; if (!Hold) held = 0;
-        if (EditorState.Playing && !EditorState.Paused && !Hold_)
+        if (EditorState.Playing && !EditorState.Paused && !Hold_ && !Runtime.Beginning)
         {
             Profiler.Begin("Game");
             double gameFrom = clock.Elapsed.TotalSeconds;

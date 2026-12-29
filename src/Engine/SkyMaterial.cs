@@ -3,7 +3,7 @@ namespace Star3D;
 /// A sky that a material with a shader of the project's own paints.
 public static partial class RenderPipeline {
     /// Colors go to the screen as they are, without the soft end of film.
-    internal static bool unfilmed;
+    internal static bool unfilmed; /* what a picture without effects ends with: 0 film, 1 nothing, 2 neutral; below 0 the scene says it */ static readonly VolumeProfile toned = new(); static float film = -1; internal static float Film => film >= 0 ? film : unfilmed ? 1 : 0;
     static Mesh dome; static Mesh Dome { get { if (dome is not null) return dome; const int W = 32, H = 20; var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>(); for (int y = 0; y <= H; y++) for (int x = 0; x <= W; x++) { float a = x * 2 * Mathf.PI / W, b = (y / (float)H - .5f) * Mathf.PI; v.Add(new(Mathf.Cos(b) * Mathf.Sin(a), Mathf.Sin(b), Mathf.Cos(b) * Mathf.Cos(a))); uv.Add(new(x / (float)W, y / (float)H)); }
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int i = y * (W + 1) + x; t.AddRange([i, i + 1, i + W + 1, i + 1, i + W + 2, i + W + 1]); } /* seen from inside */ return dome = new Mesh { name = "Sky", vertices = v.ToArray(), uv = uv.ToArray(), normals = v.Select(p => -p).ToArray(), triangles = t.ToArray() }; } }
     internal static bool Paints(Material m) => m is not null && m != null && m.customShader is { lab.passes.Count: > 0 };
