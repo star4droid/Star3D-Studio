@@ -24,7 +24,7 @@ sealed class Root : UserControl { readonly Grid host = new(); readonly ContentCo
     double test; public Action<double> fake; protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); var t = TopLevel.GetTopLevel(this); if (t == null) return; TopLevel.SetAutoSafeAreaPadding(this, false); fake = h => { test = h; Pad(); }; repad = Pad; t.ScalingChanged += (_, _) => Pad(); void Pad() { var s = t.InsetsManager?.SafeAreaPadding ?? default; /* before the screen's density is known the margins come in pixels */ if (s.Top > 90 || s.Bottom > 90) { var p = s; s = new(Math.Min(p.Left, 60), Math.Min(p.Top, 40), Math.Min(p.Right, 60), Math.Min(p.Bottom, 40)); } double k = test > 0 ? test : t.InputPane?.OccludedRect.Height ?? 0; var want = new Thickness(s.Left, s.Top, s.Right, s.Bottom + k); if (Keyboard == k && host.Margin == want) return; Keyboard = k; /* the keyboard is measured from the top of the navigation bar */ host.Margin = want; Main?.Relayout(); if (k > 80) Editor.Main.Bring(this); } if (t.InsetsManager is { } im) { im.DisplayEdgeToEdgePreference = true; im.SafeAreaChanged += (_, _) => Pad(); } if (t.InputPane is { } ip) ip.StateChanged += (_, _) => Pad(); Pad(); t.BackRequested += (_, a) => { if (Back()) a.Handled = true; }; }
     Opening opening; /// Opens a project behind a cover, so nothing of it, or of the one before, is seen or touched until it is ready. False when it was cancelled or could not be read.
     public async Task<bool> OpenProject(string dir) { if (opening != null) return false; Ui.CloseAll(); var o = opening = new Opening(Path.GetFileName(dir)); host.Children.Add(o); Project p = null;
-        try { await o.Step("Reading the files", .04); EditorState.Empty(); p = Project.Open(dir, false); await o.For(Task.Run(p.Scan)); p.Wear(); await o.Step("Opening the editor", .12); Main = new Main(this); page.Content = Main; await o.Breathe(); await Main.Start(o); Prefs.Set("last", dir); return true; }
+        try { await o.Step("Reading the files", .04); EditorState.Empty(); p = Project.Open(dir, false); await o.For(Task.Run(p.Scan)); p.Wear(); await o.For(Task.Run(p.Lenses)); await o.Step("Opening the editor", .12); Main = new Main(this); page.Content = Main; await o.Breathe(); await Main.Start(o); Prefs.Set("last", dir); return true; }
         catch (Opening.Left) { p?.Drop(); CloseProject(); return false; } catch (Exception e) { Debug.LogException(e); p?.Drop(); CloseProject(); Ui.Toast(e.Message); return false; } finally { host.Children.Remove(o); opening = null; } }
     public void CloseProject() { if (EditorState.Playing) EditorState.Stop(); Main?.Dispose(); Main = null; Ui.CloseAll(); page.Content = new Hub(this); EditorState.Empty(); } public bool Back() { if (opening != null) { opening.Cancel(); return true; } if (Ui.Back()) return true; if (Main != null) return Main.Back(); return false; } /// While the app goes away or comes back, Android gives it a window of almost no size. Laying out for that breaks rows, so the last real size is kept.
     Size real; static bool Tiny(Size s) => s.Width < 80 || s.Height < 80; protected override Size MeasureOverride(Size a) { if (!Tiny(a) && !double.IsInfinity(a.Width) && !double.IsInfinity(a.Height)) real = a; else if (real != default) { try { base.MeasureOverride(real); } catch (Exception e) { Broken(e); } return new(Math.Min(a.Width, real.Width), Math.Min(a.Height, real.Height)); } try { return base.MeasureOverride(a); } catch (Exception e) { Broken(e); return a; } }
@@ -350,30 +350,8 @@ sealed class Main : UserControl, IDisposable {
     {
         Name = "ball"
     });
-    Panel seen = new Panel { Name = "seen", FlowDirection = FlowDirection.LeftToRight };
-    viewGrid.Children.Add(seen);
+    viewGrid.Children.Add(new CameraBox(this));
     Carry.Scene(View, this);
-    View.SeenChanged += () =>
-    {
-        seen.Children.Clear();
-        if (View.Game || View.Preview != null) return;
-        foreach (var (cam, at) in View.Seen)
-        {
-            if (cam == null) continue;
-            TextBlock name = Ui.Text(cam.name, 11.5, C.Text, wrap: false);
-            name.Margin = new Thickness(5.0, 1.0);
-            seen.Children.Add(new Border
-            {
-                ClipToBounds = true, IsHitTestVisible = false,                 BorderBrush = EditorState.IsSelected(cam.gameObject) ? C.Accent : C.Line, BorderThickness = new Thickness(1.5), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Width = at.Width + 3.0, Height = at.Height + 3.0, Margin = new Thickness(at.X - 1.5, at.Y - 1.5, 0.0, 0.0),
-            });
-            name.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis; name.MaxWidth = Math.Max(20, at.Width - 26);
-            var tag = new StackPanel { Orientation = Orientation.Horizontal, Children = { name, new Icon("chevron-down", 14) { Margin = new Thickness(0, 0, 4, 0) } } };
-            var press = new Border { Name = "camera name", Background = C.Clear, Width = at.Width, Height = Math.Min(48, at.Height), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(at.X, at.Y, 0, 0), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), Child = new Border { Child = tag, Background = C.Hex("#C014171C"), CornerRadius = new CornerRadius(0, 0, 6, 0), MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top } };
-            press.Tapped += (_, e) => { e.Handled = true; View.PickCamera(press); };
-            press.PointerPressed += (_, e) => e.Handled = true;
-            seen.Children.Add(press);
-        }
-    };
     viewGrid.SizeChanged += (object? _, SizeChangedEventArgs _) =>
     {
         PlaceBall();

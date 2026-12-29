@@ -26,7 +26,7 @@ static class UnityBring {
         m.Working(null, null, 1);
         if (icons_ != null) foreach (var (n, id) in icons_) if (typeof(GameSettings).GetField(n) is { } gf && Assets.Get(id, gf.FieldType) is { } pic && gf.FieldType.IsInstanceOfType(pic)) gf.SetValue(GameSettings.now, pic);
         if (settings) { var sc = ProjectInfo.Scenes(n => u.settings.GetValueOrDefault(n), p.PathOf); if (fresh) SceneManager.buildScenes.Clear(); foreach (var s in sc) if (!SceneManager.buildScenes.Contains(s)) SceneManager.buildScenes.Add(s); }
-        p.SaveSettings(); if (EditorState.Scene != null) EditorState.SwapAssets(); m.Refresh(); var files = here.written.Distinct().Where(p.Has).ToArray(); if (!p.Compiling) await m.Compile(); Report(m, u, files); PicturePacks.Later(files); return files;
+        p.Settings["lens"] = 1; p.SaveSettings(); if (EditorState.Scene != null) EditorState.SwapAssets(); m.Refresh(); var files = here.written.Distinct().Where(p.Has).ToArray(); if (!p.Compiling) await m.Compile(); Report(m, u, files); PicturePacks.Later(files); return files;
     }
     /// The player's settings are kept in an object of their own, so they go into the file before it is read again.
     static JsonObject Wrote(Project p) { p.Settings["player"] = Json.Block(GameSettings.now, SceneFile.AssetRef); return p.Settings; }

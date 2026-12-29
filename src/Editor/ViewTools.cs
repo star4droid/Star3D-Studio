@@ -26,7 +26,17 @@ sealed partial class SceneView {
     /// The one camera whose picture is in the corner.
     Camera Shown() { if (CameraPics == 0) return null; if (Picked is { } p && p.gameObject.activeInHierarchy) return p; foreach (var g in EditorState.Selection) if (g.GetComponent<Camera>() is { } c && c != null && g.activeInHierarchy) return c; return CameraPics == 2 ? Camera.main ?? Cameras().FirstOrDefault(c => c.gameObject.activeInHierarchy) : null; }
     /// The list that opens from the name on the picture.
-    public void PickCamera(Control from) { var l = new List<MenuItem2> { new(L.T("Follow the chosen camera"), () => Picked = null, "mouse-pointer-2", Picked == null), null }; var now = Shown(); foreach (var c in Cameras()) { var k = c; l.Add(new(k.name, () => Picked = k, k.CompareTag("MainCamera") ? "video" : "camera", Picked == k || Picked == null && now == k, Off: !k.gameObject.activeInHierarchy)); } l.Add(null); l.Add(new(L.T("Hide the picture"), () => { Picked = null; CameraPics = 0; }, "eye-off")); Ui.Menu(from, l.ToArray(), L.T("Cameras"), true); }
+    public void PickCamera(Control from) { var l = new List<MenuItem2> { new(L.T("Follow the chosen camera"), () => Picked = null, "mouse-pointer-2", Picked == null), null }; var now = Shown(); foreach (var c in Cameras()) { var k = c; l.Add(new(k.name, () => Picked = k, k.CompareTag("MainCamera") ? "video" : "camera", Picked == k || Picked == null && now == k, Off: !k.gameObject.activeInHierarchy)); } l.Add(null); if (SeenPlaced) l.Add(new(L.T("Back to its corner"), ResetSeen, "rotate-ccw")); l.Add(new(L.T("Hide the picture"), () => { Picked = null; CameraPics = 0; }, "eye-off")); Ui.Menu(from, l.ToArray(), L.T("Cameras"), true); }
+    /// The smallest box a camera's picture can stand in.
+    public static readonly Size SeenLeast = new(96, 64); Rect? seenAt_; string seenKey; string SeenKey => Bounds.Width > Bounds.Height ? "cameraBox.wide" : "cameraBox.tall"; public bool SeenPlaced { get { SeenBox(1.6); return seenAt_ != null; } }
+    /// Where the box stands: in the corner in the shape of the game, or where it was put, as parts of the view so that it keeps its place when the view changes its size.
+    Rect SeenBox(double a) {
+        if (seenKey != SeenKey) { seenKey = SeenKey; seenAt_ = null; var q = Prefs.Get(seenKey).Split(' '); if (q.Length == 4 && q.All(x => double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out _))) { var n = q.Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); seenAt_ = new(n[0], n[1], n[2], n[3]); } }
+        double w = Bounds.Width, h = Bounds.Height; if (seenAt_ is { } o) { double bw = Math.Clamp(o.Width * w, Math.Min(SeenLeast.Width, w), w), bh = Math.Clamp(o.Height * h, Math.Min(SeenLeast.Height, h), h); return new(Math.Clamp(o.X * w, 0, w - bw), Math.Clamp(o.Y * h, 0, h - bh), bw, bh); }
+        double high = h * .34, wide = Math.Min(w * .4, 230.0); if (wide / a > high) wide = high * a; else high = wide / a; if (wide < 96) { wide = 96; high = Math.Min(wide / a, h * .5); } return new(L.Rtl ? 8.0 : w - wide - 8.0, h - Low - high, wide, high); }
+    /// Puts the box somewhere else, or gives it another size. It never leaves the view.
+    public void PlaceSeen(Rect r, int side) { double w = Math.Max(1, Bounds.Width), h = Math.Max(1, Bounds.Height); if (side == 0) r = new(Math.Clamp(r.X, 0, Math.Max(0, w - r.Width)), Math.Clamp(r.Y, 0, Math.Max(0, h - r.Height)), r.Width, r.Height); else { double x = Math.Max(0, r.X), y = Math.Max(0, r.Y); r = new(x, y, Math.Min(w, r.Right) - x, Math.Min(h, r.Bottom) - y); } seenAt_ = new(r.X / w, r.Y / h, r.Width / w, r.Height / h); Redraw(); }
+    public void KeepSeen() { if (seenAt_ is { } o) Prefs.Set(SeenKey, FormattableString.Invariant($"{o.X:0.####} {o.Y:0.####} {o.Width:0.####} {o.Height:0.####}")); Redraw(); } public void ResetSeen() { seenAt_ = null; Prefs.Set(SeenKey, ""); Redraw(); }
     Camera seenCam; int seenW, seenH, seenEpoch = -1, seenFbo, seenC, seenD; double seenAt;
     private void SeeCamera(int target, int w, int h, float k)
     {
@@ -34,11 +44,11 @@ sealed partial class SceneView {
         var now = new List<(Camera cam, Rect at)>();
         if (c != null)
         {
-            double a = c.targetTexture != null ? (double)c.targetTexture.width / Math.Max(1, c.targetTexture.height) : Aspect, high = Bounds.Height * .34, wide = Math.Min(Bounds.Width * .36, 230.0);
-            if (wide / a > high) wide = high * a; else high = wide / a;
-            if (wide < 96) { wide = 96; high = Math.Min(wide / a, Bounds.Height * .5); }
-            var r = new Rect(L.Rtl ? 8.0 : Bounds.Width - wide - 8.0, Bounds.Height - Low - high, wide, high); now.Add((c, r));
+            double a = c.targetTexture != null ? (double)c.targetTexture.width / Math.Max(1, c.targetTexture.height) : Aspect; var box = SeenBox(a); now.Add((c, box));
+            /* the picture keeps the shape of the game, what is left of the box stays black */
+            double wide = box.Width, high = box.Height; if (wide / a > high) wide = high * a; else high = wide / a; var r = new Rect(box.X + (box.Width - wide) / 2, box.Y + (box.Height - high) / 2, wide, high);
             var stats = RenderPipeline.stats;
+            if (box.Width - wide > 1 || box.Height - high > 1) { GL.BindFbo(target); GL.Enable(GL.SCISSOR); GL.Scissor((int)(box.X * k), (int)((Bounds.Height - box.Bottom) * k), (int)(box.Width * k), (int)(box.Height * k)); GL.Clear(Star3D.Color.black, true, false); }
             int px = (int)(r.X * (double)k), py = (int)((Bounds.Height - r.Bottom) * (double)k), pw = Math.Max(2, (int)(r.Width * (double)k)), ph = Math.Max(2, (int)(r.Height * (double)k));
             // on a phone that can't keep up, the small picture is not made again for every step of the big one
             if (!RenderPipeline.Shrinks(false)) RenderPipeline.Render(RenderPipeline.From(c), EditorState.Scene?.render ?? new SceneRender(), target, px, py, pw, ph);

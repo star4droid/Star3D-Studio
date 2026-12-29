@@ -42,6 +42,13 @@ public sealed class Project : GameFiles {
     if (scan) { project.Scan(); project.Wear(); }
     return project;
 }
+    /// Projects that were brought from Unity by earlier versions took every camera for one with a real lens, which showed all of it about three times too near. That is put right once.
+    public void Lenses() {
+        if (Settings["lens"] != null) return; int n = 0;
+        foreach (var f in AllFiles.Where(f => f.EndsWith(".scene") || f.EndsWith(".prefab")).ToArray()) try { var t = File.ReadAllText(Full(f)); if (!t.Contains("\"usePhysicalProperties\": true")) continue; var r = wrongLens.Replace(t, m => { n++; return m.Groups[1].Value + "false" + m.Groups[2].Value; }); if (r != t) Write(Full(f), r); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        Settings["lens"] = 1; if (n > 0) Debug.Log($"{n} cameras that came from Unity showed everything too near. They use their field of view again.");
+    }
+    static readonly System.Text.RegularExpressions.Regex wrongLens = new("(\"usePhysicalProperties\": )true(,\\s*\"gateFit\": \"Horizontal\",\\s*\"focalLength\": 50,\\s*\"sensorSize\": \\[\\s*36,\\s*24\\s*\\])");
     /// Files that the settings name, such as the icon, can only be found once the folder has been looked through. Without this they would be saved as nothing.
     public void Wear() { if (Settings["player"] is JsonObject pl) Fill(GameSettings.now, pl); }
     public override byte[] Read(string rel) => File.ReadAllBytes(Full(rel)); public override bool Has(string rel) => File.Exists(Full(rel)); public override JsonObject Info(string rel) => Meta(Full(rel)); public override string RealFile(string rel) => Full(rel); public override IEnumerable<string> All => byPath.Keys; public override long Stamp(string rel) => File.GetLastWriteTimeUtc(Full(rel)).Ticks;
