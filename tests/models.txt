@@ -1,0 +1,12 @@
+Files that the Model, Render, Toolkit and UI tests read from the folder in STAR3D_MODELS.
+They are not in the repository because of their size. All of them are free test files.
+
+Khronos glTF Sample Assets (glb):
+  AlphaBlendModeTest AnimatedMorphCube Box BoxTextured BoxVertexColors BrainStem CesiumMan
+  DamagedHelmet Duck Fox InterpolationTest MetalRoughSpheres MorphStressTest NormalTangentTest RiggedSimple
+
+three.js examples:
+  SambaDancing.fbx mixamo.fbx morph_test.fbx stanford-bunny.fbx male02.obj venice_sunset_1k.hdr
+
+2d/ (any small pictures of these names):
+  dude.png megaset-0.png megaset-1.png mushroom.png mushroom2.png
