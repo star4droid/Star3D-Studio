@@ -515,7 +515,7 @@ sealed class Main : UserControl, IDisposable {
 
     // --- the windows of tools, as tabs beside the other panels or over everything
     readonly List<WindowPage> wins = new(); EditorWindow touched; internal void Touched(EditorWindow w) { if (touched == w) return; var was = touched; touched = w; if (was != null && was != w) UnityEditor.Editor.Tell(was, "OnLostFocus"); if (w != null) UnityEditor.Editor.Tell(w, "OnFocus"); }
-    string TabOf(WindowPage p) { var t = p.Title; int same = wins.TakeWhile(x => x != p).Count(x => x.Title == t); return same == 0 ? t : t + " " + (same + 1); } (string, string, Control)[] ToolTabs => wins.Select(p => (TabOf(p), "app-window", (Control)p)).ToArray(); void Retab() { layout = null; Relayout(); Badges(); }
+    string TabOf(WindowPage p) { var t = "\u2060" + p.Title; /* the mark keeps the name of a tool apart from the names of the editor's own panels */ int same = wins.TakeWhile(x => x != p).Count(x => x.Title == p.Title); return same == 0 ? t : t + " " + (same + 1); } (string, string, Control)[] ToolTabs => wins.Select(p => (TabOf(p), "app-window", (Control)p)).ToArray(); void Retab() { layout = null; Relayout(); Badges(); }
     EditorWindow Front() { if (page is WindowPage p) return p.Window; var on = wins.Where(x => x.IsEffectivelyVisible).Select(x => x.Window).ToList(); return touched != null && on.Contains(touched) ? touched : on.LastOrDefault(); }
     public void OpenWindow(EditorWindow w)
     {
