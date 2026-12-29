@@ -14,16 +14,16 @@ static class UnityBring {
     /// Opens the file and asks which parts to take. done gets the paths of the new files, or null when the person changed their mind.
     public static async Task<string[]> Offer(Main m, string file, string title, bool ask = true) {
         if (busy || EditorState.Playing) { Ui.Toast(L.T(busy ? "Files are still being taken in" : "Stop the game first")); return null; } busy = true; UnityImporter u = null;
-        try { m.Working(L.T("Opening"), title, 0); u = await Read(file); m.Working(null, null, 0); bool whole = u.settings.Count > 0; if (ask) { var r = await Choose(u, title); if (r == null) return null; whole = r.Value; } return await Bring(m, u, whole, false); }
-        finally { m.Working(null, null, 0); u?.Dispose(); busy = false; GameFiles.unready = false; }
+        try { m.Box = await WaitBox.Show(m, L.T("Taking in") + ": " + title); m.Working(L.T("Opening"), title, 0); u = await Read(file); m.Box.Shut(); m.Box = null; bool whole = u.settings.Count > 0; if (ask) { var r = await Choose(u, title); if (r == null) return null; whole = r.Value; } return await Bring(m, u, whole, false); }
+        finally { m.Box?.Shut(); m.Box = null; m.Working(null, null, 0); u?.Dispose(); busy = false; GameFiles.unready = false; }
     }
     static async Task<string[]> Bring(Main m, UnityImporter u, bool settings, bool fresh) {
         Dictionary<string, string> icons_ = null;
-        var p = Project.Current; if (EditorState.PrefabPath != null) EditorState.ClosePrefab(); m.AutoSave(); await Task.Delay(30); var here = new Here(m);
+        m.Box ??= await WaitBox.Show(m, L.T("Taking in")); var p = Project.Current; if (EditorState.PrefabPath != null) EditorState.ClosePrefab(); m.AutoSave(); await Task.Delay(30); var here = new Here(m);
         if (settings) { ProjectInfo.Into(n => u.settings.GetValueOrDefault(n), p.Settings, GameSettings.now, u.Say); var files_ = u.items.Where(i => i.data != null && i.guid != null).GroupBy(i => i.guid).ToDictionary(g => g.Key, g => g.First()); ProjectInfo.Looks(n => u.settings.GetValueOrDefault(n), id => files_.TryGetValue(id, out var it) ? it.size < 4_000_000 ? System.Text.Encoding.UTF8.GetString(it.data()) : "" : null, p.Settings, icons_ = new()); p.Use(Wrote(p)); }
         await u.Run(here, (w, at) => m.Working(w == null ? null : L.T("Taking in"), w == null ? null : L.T(w.Split(": ")[0]) + (w.Contains(": ") ? "  \u2066" + w[(w.IndexOf(": ") + 2)..] + "\u2069" : ""), at));
         await PicturePacks.Make(here.written.Distinct().Where(p.Has).ToArray(), (f, at) => m.Working(L.T("Taking in"), L.T("Packing pictures") + "  \u2066" + f + "\u2069", at)); m.Working(null, null, 1);
-        if (icons_ != null) foreach (var (n, id) in icons_) if (Assets.Get(id, typeof(Texture2D)) is Texture2D pic) typeof(GameSettings).GetField(n).SetValue(GameSettings.now, pic);
+        if (icons_ != null) foreach (var (n, id) in icons_) if (typeof(GameSettings).GetField(n) is { } gf && Assets.Get(id, gf.FieldType) is { } pic && gf.FieldType.IsInstanceOfType(pic)) gf.SetValue(GameSettings.now, pic);
         if (settings) { var sc = ProjectInfo.Scenes(n => u.settings.GetValueOrDefault(n), p.PathOf); if (fresh) SceneManager.buildScenes.Clear(); foreach (var s in sc) if (!SceneManager.buildScenes.Contains(s)) SceneManager.buildScenes.Add(s); }
         p.SaveSettings(); if (EditorState.Scene != null) EditorState.SwapAssets(); m.Refresh(); var files = here.written.Distinct().Where(p.Has).ToArray(); if (!p.Compiling) await m.Compile(); Report(m, u, files); return files;
     }
@@ -48,7 +48,9 @@ static class UnityBring {
     static string BakeMenuSize(long b) => Ui.Ltr(b < 1 << 20 ? $"{b / 1024.0:0.#} KB" : $"{b / 1048576.0:0.##} MB");
     static string Kind(string p) => Path.GetExtension(p).ToLowerInvariant() switch { ".cs" => "file-code", ".png" or ".jpg" or ".jpeg" or ".tga" or ".psd" or ".tif" or ".tiff" or ".bmp" or ".exr" or ".hdr" => "file-image", ".wav" or ".mp3" or ".ogg" or ".flac" or ".aif" or ".aiff" => "volume-2", ".prefab" => "package", ".unity" => "box", ".anim" or ".controller" or ".overridecontroller" => "film", ".fbx" or ".obj" or ".gltf" or ".glb" or ".dae" or ".blend" => "box", _ => "file" };
     /// What came in, and honestly what did not.
+    public static List<string> Last = new();
     static void Report(Main m, UnityImporter u, string[] files) {
+        Last = u.Missed.OrderByDescending(x => x.Value).Select(x => x.Key + "  x" + x.Value).ToList();
         Control top = null; var p = new StackPanel { Margin = new(8, 4, 8, 12) }; void T(string s, double z = 14, IBrush b = null) { var t = Ui.Text(s, z, b ?? C.Text); t.Margin = new(8, 4); p.Children.Add(t); }
         T(L.F("{0} files came in.", files.Length)); if (Project.Current.ScriptsBroken) { T(L.T("Some scripts don't compile yet. Objects keep the values of those scripts, and get them back once the errors are fixed."), 14, C.Danger); p.Children.Add(new Btn("terminal", L.T("Show the errors"), () => { Ui.Close(top); m.Show("Console"); }) { HorizontalAlignment = HorizontalAlignment.Left }); }
         var scenes = files.Where(f => f.EndsWith(".scene")).ToList(); foreach (var s in scenes.Take(12)) p.Children.Add(new Btn("box", L.T("Open") + ": \u2066" + Path.GetFileNameWithoutExtension(s) + "\u2069", () => { Ui.Close(top); m.OpenScene(s); }) { HorizontalAlignment = HorizontalAlignment.Left });

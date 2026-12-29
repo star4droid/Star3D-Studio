@@ -39,8 +39,8 @@ public static partial class RenderPipeline {
         uniform mat4 uSM[4]; uniform vec4 uSRect[4]; out vec3 vSun0, vSun1; vec3 s3Sun(int c, vec3 p, vec3 n) { vec3 s = (uSM[c] * vec4(p + n * uSRect[c].w, 1.0)).xyz * 0.5 + 0.5; return vec3(uSRect[c].xy + s.xy * uSRect[c].z, s.z); }
         #endif
         vec3 s3One(vec3 a) { return a * inversesqrt(max(dot(a, a), 1e-20)); }
-        uniform vec4 uTime; //@VERTEX
-        void main() { mat4 M = model(); vec3 pos = aPos, nor = aNor; vertexHook(pos, nor, aUv, aCol, M); vec4 w = M * vec4(pos, 1.0); vPos = w.xyz; vec3 s = vec3(dot(M[0].xyz, M[0].xyz), dot(M[1].xyz, M[1].xyz), dot(M[2].xyz, M[2].xyz)); float side = dot(cross(M[0].xyz, M[1].xyz), M[2].xyz) < 0.0 ? -1.0 : 1.0; vNor = s3One(mat3(M) * (nor / max(s, vec3(1e-12)))); vTan = s3One(mat3(M) * aTan.xyz); vBit = cross(vNor, vTan) * aTan.w * side; vUv = aUv * uST.xy + uST.zw; vCol = aCol; if (iM[2].w > 0.0) { float tq = iM[2].w; vec3 tc = vec3(floor(tq / 65536.0), floor(mod(tq, 65536.0) / 256.0), mod(tq, 256.0)) / 255.0; vCol.rgb *= tc * tc / max(uColor.rgb, vec3(1e-4)); } vLm = uLmT.x != 0.0 ? w.xz * uLmT.xy + uLmT.zw : aLm + vec2(iM[0].w, iM[1].w); gl_Position = uVP * w;
+        uniform vec4 uTime; uniform float uNoCol; //@VERTEX
+        void main() { mat4 M = model(); vec3 pos = aPos, nor = aNor; vertexHook(pos, nor, aUv, aCol, M); vec4 w = M * vec4(pos, 1.0); vPos = w.xyz; vec3 s = vec3(dot(M[0].xyz, M[0].xyz), dot(M[1].xyz, M[1].xyz), dot(M[2].xyz, M[2].xyz)); float side = dot(cross(M[0].xyz, M[1].xyz), M[2].xyz) < 0.0 ? -1.0 : 1.0; vNor = s3One(mat3(M) * (nor / max(s, vec3(1e-12)))); vTan = s3One(mat3(M) * aTan.xyz); vBit = cross(vNor, vTan) * aTan.w * side; vUv = aUv * uST.xy + uST.zw; vCol = mix(aCol, vec4(1.0), uNoCol); if (iM[2].w > 0.0) { float tq = iM[2].w; vec3 tc = vec3(floor(tq / 65536.0), floor(mod(tq, 65536.0) / 256.0), mod(tq, 256.0)) / 255.0; vCol.rgb *= tc * tc / max(uColor.rgb, vec3(1e-4)); } vLm = uLmT.x != 0.0 ? w.xz * uLmT.xy + uLmT.zw : aLm + vec2(iM[0].w, iM[1].w); gl_Position = uVP * w;
         #ifdef S3NEAR
         vSun0 = s3Sun(0, vPos, vNor); vSun1 = S3NEAR > 1 ? s3Sun(1, vPos, vNor) : vec3(0.0);
         #endif

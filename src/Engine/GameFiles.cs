@@ -2,6 +2,14 @@ using System.Text.Json; using System.Text.Json.Nodes; using System.IO.Compressio
 namespace Star3D;
 /// Where a game's files are: a folder while it is being made, one packed file once it is finished. Both are read by the same code.
 public abstract class GameFiles {
+    /* files that were read and taken apart beside the drawing, until the thing itself is made */ readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long at, object what)> ahead = new(); object Taken(string rel) => ahead.TryRemove(rel, out var x) && x.at == Stamp(rel) ? x.what : null; JsonNode Tree(string rel) => Taken(rel) as JsonNode ?? JsonNode.Parse(Text(rel)); public void Forget_() => ahead.Clear();
+    static readonly System.Text.RegularExpressions.Regex leads = new("\"([0-9a-f]{32})[\"#]", System.Text.RegularExpressions.RegexOptions.Compiled);
+    byte[] Next(string rel, string x) {         x = x.Replace('\\', '/');         string rel2 = Flat(rel.Substring(0, rel.LastIndexOf('/') + 1) + x);         if (Has(rel2))         {             return Read(rel2);         }         string fn = x.Substring(x.LastIndexOf('/') + 1);         string text = All.FirstOrDefault((string k) =>         {             if (k.EndsWith(fn, StringComparison.OrdinalIgnoreCase))             {                 if (k.Length != fn.Length)                 {                     int num = fn.Length + 1;                     return k[k.Length - num] == '/';                 }                 return true;             }             return false;         });         if (text == null)         {             return null;         }         return Read(text);     }
+    /// Reads a file and takes it apart on any thread, so that making the thing itself is quick. Gives the files that it leads to.
+    public List<string> Ahead(string guid, string rel) { var o = new List<string>(); void Lead(string t) { foreach (System.Text.RegularExpressions.Match m in leads.Matches(t)) if (m.Groups[1].Value is var g && g != guid) o.Add(g); } try { long at = Stamp(rel); var info = Info(rel); if (info != null) Lead(info.ToJsonString());
+            if (ModelData.Is(rel)) { var st = new ModelSettings(); if (info?["model"] is JsonObject j) Json.Fill(st, j, (_, _) => null); if (Kept(guid) is { } kept) Lead(ModelChanges.Json(kept)); ahead[rel] = (at, ModelData.Load(Read(rel), rel, x => Next(rel, x), st.convertUnits, st.unityLayout)); }
+            else if (rel.EndsWith(".scene") || IsAsset(rel) || Path.GetExtension(rel) is ".mat" or ".prefab" or ".controller" or ".overridecontroller" or ".anim" or ".playable" or ".mask" or ".mixer" or ".terrainlayer") { var t = Text(rel); Lead(t); if (!rel.EndsWith(".prefab") && !rel.EndsWith(".scene")) ahead[rel] = (at, JsonNode.Parse(t)); } }
+        catch (Exception) { /* the real reading says what is wrong */ } return o; }
     public static GameFiles Current { get; private set; } /// What import scripts of the project made of a file, or null.
     public virtual byte[] Kept(string guid) => null; /// How large a file is.
     public virtual long Size(string rel) => Read(rel).Length;
@@ -45,7 +53,7 @@ public abstract class GameFiles {
         {
             Material material = new Material { guid = guid }; early = material;
             Assets.Put(material); // a picture inside a model may belong to it while the model wears it
-            Json.Fill(material, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            Json.Fill(material, Tree(rel).AsObject(), Ref);
             material.Sync();
             asset = material;
             break;
@@ -59,7 +67,7 @@ public abstract class GameFiles {
         case ".terrainlayer":
         {
             TerrainLayer terrainLayer = new TerrainLayer();
-            Json.Fill(terrainLayer, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            Json.Fill(terrainLayer, Tree(rel).AsObject(), Ref);
             asset = terrainLayer;
             break;
         }
@@ -150,7 +158,7 @@ public abstract class GameFiles {
         case ".physicmaterial":
         {
             PhysicsMaterial physicsMaterial = new PhysicsMaterial();
-            Json.Fill(physicsMaterial, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            Json.Fill(physicsMaterial, Tree(rel).AsObject(), Ref);
             asset = physicsMaterial;
             break;
         }
@@ -175,7 +183,7 @@ public abstract class GameFiles {
             };
             audioMixer.strips.Clear();
             audioMixer.snapshots.Clear();
-            Json.Fill(audioMixer, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            Json.Fill(audioMixer, Tree(rel).AsObject(), Ref);
             if (audioMixer.strips.Count == 0)
             {
                 audioMixer.strips.Add(new MixerStrip
@@ -211,21 +219,21 @@ public abstract class GameFiles {
         case ".playable":
         {
             TimelineAsset timelineAsset = new TimelineAsset { guid = guid }; early = timelineAsset; Assets.Put(timelineAsset);
-            Json.Fill(timelineAsset, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            Json.Fill(timelineAsset, Tree(rel).AsObject(), Ref);
             asset = timelineAsset;
             break;
         }
         case ".rendertexture":
         {
             RenderTexture renderTexture = new RenderTexture();
-            Json.Fill(renderTexture, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            Json.Fill(renderTexture, Tree(rel).AsObject(), Ref);
             asset = renderTexture;
             break;
         }
         case ".customrendertexture":
         {
             CustomRenderTexture customRenderTexture = new CustomRenderTexture();
-            Json.Fill(customRenderTexture, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            Json.Fill(customRenderTexture, Tree(rel).AsObject(), Ref);
             asset = customRenderTexture;
             break;
         }
@@ -235,7 +243,7 @@ public abstract class GameFiles {
         case ".physicsmaterial2d":
         {
             PhysicsMaterial2D physicsMaterial2D = new PhysicsMaterial2D();
-            Json.Fill(physicsMaterial2D, JsonNode.Parse(Text(rel)).AsObject(), Ref);
+            Json.Fill(physicsMaterial2D, Tree(rel).AsObject(), Ref);
             asset = physicsMaterial2D;
             break;
         }
@@ -256,7 +264,7 @@ public abstract class GameFiles {
             }
             try
             {
-                modelAsset.source = ModelData.Load(Read(rel), rel, Beside, modelAsset.settings.convertUnits, modelAsset.settings.unityLayout);
+                modelAsset.source = Taken(rel) as ModelData ?? ModelData.Load(Read(rel), rel, Beside, modelAsset.settings.convertUnits, modelAsset.settings.unityLayout);
             }
             catch (Exception ex)
             {
@@ -269,16 +277,16 @@ public abstract class GameFiles {
             break;
         }
         case ".anim":
-            asset = Json.Read(JsonNode.Parse(Text(rel)), new AnimationClip(), Ref);
+            asset = Json.Read(Tree(rel), new AnimationClip(), Ref);
             break;
         case ".controller":
-            Assets.Put(early = new AnimatorController { guid = guid }); asset = Json.Read(JsonNode.Parse(Text(rel)), (AnimatorController)early, Ref);
+            Assets.Put(early = new AnimatorController { guid = guid }); asset = Json.Read(Tree(rel), (AnimatorController)early, Ref);
             break;
         case ".overridecontroller":
-            Assets.Put(early = new AnimatorOverrideController { guid = guid }); asset = Json.Read(JsonNode.Parse(Text(rel)), (AnimatorOverrideController)early, Ref);
+            Assets.Put(early = new AnimatorOverrideController { guid = guid }); asset = Json.Read(Tree(rel), (AnimatorOverrideController)early, Ref);
             break;
         case ".mask":
-            asset = Json.Read(JsonNode.Parse(Text(rel)), new AvatarMask(), Ref);
+            asset = Json.Read(Tree(rel), new AvatarMask(), Ref);
             break;
         case ".prefab":
             asset = new PrefabAsset
@@ -292,7 +300,7 @@ public abstract class GameFiles {
             if (Read(rel) is { Length: > 4 } land && land.AsSpan(0, 4).SequenceEqual("S3DT"u8)) { asset = TerrainData.Load(land, Ref); break; }
             if (Read(rel) is { } pic && PictureFile.Is(pic)) { asset = PictureFile.Load(pic); asset.name = Path.GetFileNameWithoutExtension(rel); break; }
             if (Read(rel) is var whole && Mesh.IsFile(whole)) { asset = Mesh.FromFile(whole); asset.name = Path.GetFileNameWithoutExtension(rel); break; }
-            JsonObject jsonObject = JsonNode.Parse(Text(rel)).AsObject();
+            JsonObject jsonObject = Tree(rel).AsObject();
             if ((string?)jsonObject["type"] == "TMP_FontAsset") { asset = TMP_FontAsset.From(jsonObject["data"] as JsonObject, guid); break; }
             Type type = Types.Find((string?)jsonObject["type"]);
             if ((object)type != null && typeof(ScriptableObject).IsAssignableFrom(type))
@@ -355,34 +363,7 @@ public abstract class GameFiles {
         asset.assetPath = rel;
     }
     return asset;
-    byte[] Beside(string x)
-    {
-        x = x.Replace('\\', '/');
-        string rel2 = Flat(rel.Substring(0, rel.LastIndexOf('/') + 1) + x);
-        if (Has(rel2))
-        {
-            return Read(rel2);
-        }
-        string fn = x.Substring(x.LastIndexOf('/') + 1);
-        string text = All.FirstOrDefault((string k) =>
-        {
-            if (k.EndsWith(fn, StringComparison.OrdinalIgnoreCase))
-            {
-                if (k.Length != fn.Length)
-                {
-                    int num = fn.Length + 1;
-                    return k[k.Length - num] == '/';
-                }
-                return true;
-            }
-            return false;
-        });
-        if (text == null)
-        {
-            return null;
-        }
-        return Read(text);
-    }
+    byte[] Beside(string x) => Next(rel, x);
 }
     static Object Ref(JsonNode n, Type t) { var a = Assets.Get((string)n["guid"], t); return a is PrefabAsset p && t != typeof(PrefabAsset) ? typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : p.Root : t.IsInstanceOfType(a) ? a : null; }
     static void Nav_(JsonObject s) { AI.NavMesh.Defaults(); if (s["navigation"] is not JsonObject j) return; if (j["areas"] is JsonArray a) for (int i = 0; i < 32 && i < a.Count; i++) { AI.NavMesh.areas[i] = (string)a[i]?["name"]; AI.NavMesh.costs[i] = Math.Max(1, F(a[i]?["cost"], 1)); } AI.NavMesh.areas[0] ??= "Walkable"; AI.NavMesh.areas[1] ??= "Not Walkable"; AI.NavMesh.areas[2] ??= "Jump"; if (j["agents"] is JsonArray g && g.Count > 0) { AI.NavMesh.types.Clear(); foreach (var x in g) { var d = AI.NavMeshBuildSettings.Default; d.agentTypeID = (int)F(x["id"], 0); d.agentRadius = F(x["radius"], .5f); d.agentHeight = F(x["height"], 2); d.agentClimb = F(x["step"], .4f); d.agentSlope = F(x["slope"], 45); d.ledgeDropHeight = F(x["drop"], 0); d.maxJumpAcrossDistance = F(x["jump"], 0); AI.NavMesh.types.Add((d, (string)x["name"] ?? "Agent")); } } }

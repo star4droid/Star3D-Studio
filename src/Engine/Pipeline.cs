@@ -428,7 +428,7 @@ public static partial class RenderPipeline {
     UseLights(0L);
 }
     /// Shadows of lamps share one picture of 4 x 4 tiles: a spot takes one, a point light takes six.
-    private static void LocalShadows()
+    private static void LocalShadows(bool may)
 {
     for (int i = 0; i < 32; i++)
     {
@@ -440,7 +440,7 @@ public static partial class RenderPipeline {
     {
         flag |= item.shadows != LightShadows.None;
     }
-    if (!flag || casters.Count == 0)
+    if (!flag || !may || casters.Count == 0)
     {
         return;
     }
@@ -564,7 +564,7 @@ public static partial class RenderPipeline {
     private static void Setup(in Item it)
 {
     Material mat = it.mat;
-    UseProbe(it.probe, it.probe2, it.pw); GL.Set(cur["uFade"], it.fade / 32f);
+    UseProbe(it.probe, it.probe2, it.pw); GL.Set(cur["uFade"], it.fade / 32f); GL.Set(cur["uNoCol"], whole == lit && (mat.vertexColors == PointColors.Off || mat.vertexColors == PointColors.Automatic && it.mesh is { numbers: true }) ? 1f : 0f);
     Gi(in it);
     UseLights(it.lkey);
     int num = (((it.lkey & 0x1000000000000000L) != 0L) ? 128 : 0);
@@ -742,7 +742,7 @@ public static partial class RenderPipeline {
         far = c.farClipPlane,
         ortho = c.orthographic,
         mask = c.cullingMask,
-        clear = c.clearFlags,
+        clear = c.Begins,
         back = c.backgroundColor,
         cam = c,
         noPost = !c.renderPostProcessing
@@ -2127,20 +2127,21 @@ public static partial class RenderPipeline {
         }
         Profiler.Begin("Shadows"); GpuClock.Mark("Shadows");
         cascades = 0;
-        if ((object)light != null && light.shadows != LightShadows.None && QualitySettings.shadows != ShadowQuality.Disable && casters.Count > 0)
+        if ((object)light != null && light.shadows != LightShadows.None && QualitySettings.shadows != ShadowQuality.Disable && v.cam is not { renderShadows: false } && casters.Count > 0)
         {
             Shadows(light, in v, in vp);
         }
         Pick(in v);
         if (v.only == null)
         {
-            LocalShadows();
+            LocalShadows(v.cam is not { renderShadows: false });
         }
         Profiler.End();
         LightTable();
         LightSets(light);
         Cookies((v.only != null) ? null : light);
-        VolumeProfile volumeProfile = ((v.capture || v.noPost || now is { effects: false } || v.only != null || v.clear > CameraClearFlags.SolidColor) ? null : Volume.At(v.eye, v.mask));
+        VolumeProfile volumeProfile = ((v.capture || v.noPost || now is { effects: false } || v.only != null || v.clear > CameraClearFlags.SolidColor) ? null : Volume.At(v.cam is { volumeTrigger: { } vt } && vt != null ? vt.position : v.eye, v.cam is { } vc && vc is not null ? vc.volumeLayerMask : v.mask));
+        volumeProfile = Rendering.Universal.ScreenSpaceAmbientOcclusion.Wear(volumeProfile, in v);
         if (volumeProfile != null && !volumeProfile.components.Any((VolumeComponent c) => c.active))
         {
             volumeProfile = null;

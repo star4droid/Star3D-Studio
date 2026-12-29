@@ -219,7 +219,8 @@ public sealed partial class GameObject : Object {
     public string prefabGuid; /// Set on the root object of a loaded prefab file.
     public string assetGuid; public bool editorHidden, editorLocked; /// Made by a component that makes it again by itself, so it isn't saved, copied or listed.
     public bool hideSaved;
-    public Transform transform { get; private set; } public Scene scene => owner;
+    public Transform transform { get; private set; } /// An object of a prefab file is in no scene: the scene it gives has no name and is not valid.
+    public Scene scene => owner ?? Scene.none;
     public GameObject() : this("GameObject") { } public GameObject(string name) : this(name, SceneManager.current) { } public GameObject(string name, params Type[] components) : this(name) { foreach (var t in components) AddComponent(t); }
     internal GameObject(string n, Scene s, Type transformType = null) { name = n; transform = transformType == null ? new Transform() : (Transform)Activator.CreateInstance(transformType); transform.gameObject = this; parts.Add(transform); if (s != null) { owner = s; s.roots.Add(this); } }
     [Obsolete("Use SetActive, activeSelf or activeInHierarchy")] public bool active_ { get => active; set => SetActive(value); } public bool activeSelf => active; public bool activeInHierarchy { get { for (var t = transform; t is not null; t = t.parentRaw) if (!t.gameObject.active) return false; return !destroyed && owner != null; } } public void SetActive(bool value) { if (active == value) return; active = value; RefreshTree(); UI.LayoutRebuilder.KidsChanged(transform.parentRaw); } internal bool ActiveRaw { set => active = value; }

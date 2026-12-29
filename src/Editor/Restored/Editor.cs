@@ -1442,21 +1442,21 @@ internal sealed class AvatarPanel : UserControl, IShaper, ISceneTool
         }, primary: false, danger: false, null, C.Raised));
     }
 
-    private void Apply()
+    private async void Apply()
     {
         was = Text(s);
-        Project.Current.Reimport(rel, Copy(s));
+        await Project.Current.ReimportAsync(rel, Copy(s));
         Foot();
         Ui.Toast(L.T("Applied"));
     }
 
-    private void Finish(bool save)
+    private async void Finish(bool save)
     {
         Close();
         insp.Hold = null;
         if (save)
         {
-            Project.Current.Reimport(rel, Copy(s));
+            await Project.Current.ReimportAsync(rel, Copy(s));
         }
         done(s);
         EditorState.SelectFile(rel);
@@ -2594,7 +2594,7 @@ internal static class Scripted
                     }
                     return (GameObject)obj2;
                 })
-                where x != null && x.scene != null
+                where x != null && x.owner != null
                 select x).ToArray();
             if (array.Length != 0)
             {

@@ -219,11 +219,14 @@ static class Publish {
         c.ThrowIfCancellationRequested();
         say("Choosing the files", 0.12);
         List<string> source2 = GameContents.Of(pj, sc, set, P.everyFile);
+        try { UnityEditor.Build.BuildSteps.Shaders(source2.Select(pj.GuidOf).ToList()); } catch (Exception e) { Star3D.Debug.LogException(e); }
         say("Putting sprites together", 0.14);
         AtlasPacker.Plan plan = AtlasPacker.Prepare(pj, source2, Thumbs.Png);
         foreach (string x in plan.says) Debug.LogWarning(x);
         string text5 = Path.Combine(Work, "game.s3d");
         List<(string, long)> parts = new List<(string, long)>();
+        /* what the game was seen to use when it was played here is made ready while it starts */
+        var shaders = Path.Combine(pj.Root, "Library", "Shaders.bin"); try { var startAt = Path.Combine(pj.Root, "Library", "Start.json"); if (File.Exists(startAt) && JsonNode.Parse(File.ReadAllText(startAt))?["files"] is JsonArray begin) { var goes = source2.Select(pj.GuidOf).ToHashSet(); set["start"] = new JsonArray(begin.Select(x => (string)x).Where(goes.Contains).Select(x => (JsonNode)x).ToArray()); } } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { }
         say("Packing the files", 0.18);
         using (FileStream o = File.Create(text5))
         {
@@ -236,7 +239,7 @@ static class Publish {
                     parts.Add((u, array3.Length));
                     return array3;
                 }
-            })).Concat(plan.added.Select(a => (a.path, a.guid, a.info, (Func<byte[]>)(() => { lock (parts) parts.Add((a.path, a.data.Length)); return a.data; })))).Concat(source2.Where(u => !plan.changed.ContainsKey(u) && pj.Kept(pj.GuidOf(u)) != null).Select(u => ("//kept/" + pj.GuidOf(u), (string)null, (JsonObject)null, (Func<byte[]>)(() => pj.Kept(pj.GuidOf(u)))))).Concat(pj.Scripts.Libs.Where(l => !l.EditorOnly && l.Code != null).Select(l => (("//lib/" + l.Name, (string)null, (JsonObject)null, (Func<byte[]>)(() => l.Code))))).ToList(), (float k) =>
+            })).Concat(plan.added.Select(a => (a.path, a.guid, a.info, (Func<byte[]>)(() => { lock (parts) parts.Add((a.path, a.data.Length)); return a.data; })))).Concat(source2.Where(u => !plan.changed.ContainsKey(u) && pj.Kept(pj.GuidOf(u)) != null).Select(u => ("//kept/" + pj.GuidOf(u), (string)null, (JsonObject)null, (Func<byte[]>)(() => pj.Kept(pj.GuidOf(u)))))).Concat(File.Exists(shaders) ? new (string, string, JsonObject, Func<byte[]>)[] { ("//shaders", null, null, () => File.ReadAllBytes(shaders)) } : []).Concat(pj.Scripts.Libs.Where(l => !l.EditorOnly && l.Code != null).Select(l => (("//lib/" + l.Name, (string)null, (JsonObject)null, (Func<byte[]>)(() => l.Code))))).ToList(), (float k) =>
             {
                 say("Packing the files", 0.18 + 0.55 * (double)k);
             });
@@ -261,7 +264,7 @@ static class Publish {
         File.Delete(text5);
         say("Ready", 1.0);
         return (file: text7, parts: parts);
-    }, c); try { UnityEditor.Build.BuildSteps.After(done.file, new FileInfo(done.file).Length, clock.Elapsed); } catch (Exception e) { Star3D.Debug.LogException(e.InnerException ?? e); } return done;
+    }, c); try { UnityEditor.Build.BuildSteps.After(done.file, new FileInfo(done.file).Length, clock.Elapsed, done.parts); } catch (Exception e) { Star3D.Debug.LogException(e.InnerException ?? e); } return done;
 }
     static Stream Seek(Func<Stream> f, string name) { var s = f(); if (s.CanSeek) return s; var to = Path.Combine(Work, name); using (s) using (var o = File.Create(to)) s.CopyTo(o); return File.OpenRead(to); }
     /// The permissions that the scripts of the game need, found by what they use, as Unity does.

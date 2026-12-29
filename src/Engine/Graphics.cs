@@ -2,7 +2,8 @@ using System.Runtime.InteropServices; using System.Collections.Generic; using Sy
 namespace Star3D;
 public sealed partial class Mesh : Asset {
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Vert { public Vector3 p, n; public Vector4 t; public Vector2 uv; public Color c; }
-    Vector3[] v = [], n = []; Vector2[] uvs = [], uv2s = []; Vector4[] tan = []; Color[] col = []; readonly List<int[]> subs = new() { Array.Empty<int>() }; int vao, vbo, ebo, uvbo2, epoch, stamp = 1, sent; int[] first = [0], count = [0]; public Bounds bounds { get; set; }
+    /// The colours of the points are numbers for shaders rather than paint.
+    internal bool numbers; Vector3[] v = [], n = []; Vector2[] uvs = [], uv2s = []; Vector4[] tan = []; Color[] col = []; readonly List<int[]> subs = new() { Array.Empty<int>() }; int vao, vbo, ebo, uvbo2, epoch, stamp = 1, sent; int[] first = [0], count = [0]; public Bounds bounds { get; set; }
     public Vector3[] vertices { get => (Vector3[])rawVertices?.Clone(); set => rawVertices = (Vector3[])value?.Clone(); } public Vector3[] rawVertices { get => v; set { v = value ?? []; stamp++; if (bounds.extents == Vector3.zero) RecalculateBounds(); } } public Vector3[] normals { get => (Vector3[])rawNormals?.Clone(); set => rawNormals = (Vector3[])value?.Clone(); } public Vector3[] rawNormals { get => n; set { n = value ?? []; stamp++; } } public Vector2[] uv { get => (Vector2[])rawUv?.Clone(); set => rawUv = (Vector2[])value?.Clone(); } public Vector2[] rawUv { get => uvs; set { uvs = value ?? []; stamp++; } } public Vector2[] uv2 { get => (Vector2[])rawUv2?.Clone(); set => rawUv2 = (Vector2[])value?.Clone(); } public Vector2[] rawUv2 { get => uv2s; set { uv2s = value ?? []; stamp++; } } public Vector4[] tangents { get => (Vector4[])rawTangents?.Clone(); set => rawTangents = (Vector4[])value?.Clone(); } public Vector4[] rawTangents { get => tan; set { tan = value ?? []; stamp++; } } public Color[] colors { get => (Color[])rawColors?.Clone(); set => rawColors = (Color[])value?.Clone(); } public Color[] rawColors { get => col; set { col = value ?? []; stamp++; } } public int[] triangles { get => subs.SelectMany(s => s).ToArray(); set { subs.Clear(); subs.Add(value ?? []); stamp++; RecalculateBounds(); } } public int vertexCount => v.Length; public int subMeshCount { get => subs.Count; set { while (subs.Count < value) subs.Add([]); while (subs.Count > Math.Max(1, value)) subs.RemoveAt(subs.Count - 1); stamp++; } } public void SetTriangles(int[] triangles, int submesh) { if (submesh >= subs.Count) subMeshCount = submesh + 1; subs[submesh] = (int[])triangles.Clone(); stamp++; RecalculateBounds(); } public void SetTriangles(List<int> triangles, int submesh) => SetTriangles(triangles.ToArray(), submesh); public int[] GetTriangles(int submesh) => (int[])subs[submesh].Clone(); public int[] RawTriangles(int s) => subs[s]; public void SetVertices(List<Vector3> inVertices) => rawVertices = inVertices.ToArray(); public void SetNormals(List<Vector3> inNormals) => rawNormals = inNormals.ToArray(); public void SetUVs(int channel, List<Vector2> uvs) => SetUVs(channel, uvs.ToArray()); public void SetUVs(int channel, Vector2[] uvs) { if (channel < 0 || channel > 7) throw new ArgumentOutOfRangeException(nameof(channel), "Channels go from 0 to 7"); xs[channel] = channel > 1 ? Array.ConvertAll(uvs, u => new Vector4(u.x, u.y, 0, 0)) : null; if (channel == 0) rawUv = uvs; else if (channel == 1) rawUv2 = uvs; stamp++; } public void SetUVs(int channel, List<Vector3> uvs) => SetUVs(channel, uvs.ConvertAll(u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int channel, Vector3[] uvs) => SetUVs(channel, Array.ConvertAll(uvs, u => new Vector4(u.x, u.y, u.z, 0))); public void SetUVs(int channel, List<Vector4> uvs) => SetUVs(channel, uvs.ToArray()); public void SetUVs(int channel, Vector4[] uvs) { SetUVs(channel, Array.ConvertAll(uvs, u => new Vector2(u.x, u.y))); xs[channel] = uvs; } readonly Vector4[][] xs = new Vector4[8][]; readonly int[] xbo = new int[4]; Vector2[] Far(int ch) => xs[ch] is { } a ? Array.ConvertAll(a, u => new Vector2(u.x, u.y)) : []; public Vector2[] uv3 { get => Far(2); set => SetUVs(2, value ?? []); } public Vector2[] uv4 { get => Far(3); set => SetUVs(3, value ?? []); } public Vector2[] uv5 { get => Far(4); set => SetUVs(4, value ?? []); } public Vector2[] uv6 { get => Far(5); set => SetUVs(5, value ?? []); } public Vector2[] uv7 { get => Far(6); set => SetUVs(6, value ?? []); } public Vector2[] uv8 { get => Far(7); set => SetUVs(7, value ?? []); } public void GetUVs(int channel, List<Vector4> l) { l.Clear(); if (xs[channel] is { } a) l.AddRange(a); else l.AddRange((channel == 0 ? uvs : channel == 1 ? uv2s : []).Select(u => new Vector4(u.x, u.y, 0, 0))); } public void GetUVs(int channel, List<Vector3> uvs) { var a = new List<Vector4>(); GetUVs(channel, a); uvs.Clear(); uvs.AddRange(a.Select(u => (Vector3)u)); } public void Clear() { v = []; n = []; uvs = []; uv2s = []; Array.Clear(xs); tan = []; col = []; subs.Clear(); subs.Add([]); stamp++; bounds = default; }
     public void RecalculateBounds() { if (v.Length == 0) { bounds = default; return; } Vector3 a = v[0], b = v[0]; foreach (var p in v) { a = Vector3.Min(a, p); b = Vector3.Max(b, p); } var r = new Bounds(); r.SetMinMax(a, b); bounds = r; }
     public void RecalculateNormals() { var r = new Vector3[v.Length]; foreach (var t in subs) for (int i = 0; i + 2 < t.Length; i += 3) { var f = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]); r[t[i]] += f; r[t[i + 1]] += f; r[t[i + 2]] += f; } for (int i = 0; i < r.Length; i++) r[i] = r[i].normalized; rawNormals = r; }
@@ -765,9 +766,9 @@ public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> agai
     {
         id = GL.NewTexture(ref own);
     }
-    epoch = GL.epoch;
+    if (epoch != GL.epoch) stand = false; epoch = GL.epoch;
     sent = stamp;
-    GL.BindTexture(20, id);
+    GL.BindTexture(20, id); if (Standing()) return id; stand = false; long since = System.Diagnostics.Stopwatch.GetTimestamp();
     if (half != null)
     {
         GL.TexHalf(width, height, half);
@@ -817,7 +818,7 @@ public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> agai
     {
         GL.TexParam(33084, Math.Min(QualitySettings.globalTextureMipmapLimit, Math.Max(0, (int)MathF.Log2(Math.Max(width, height)) - 4)));
     }
-    limited = QualitySettings.globalTextureMipmapLimit;
+    limited = QualitySettings.globalTextureMipmapLimit; if (PictureWork.on) PictureWork.Spent((System.Diagnostics.Stopwatch.GetTimestamp() - since) * 1000 / System.Diagnostics.Stopwatch.Frequency); job = null;
     updateCount++;
     return id;
 } 
@@ -1157,12 +1158,12 @@ public sealed partial class Texture2D : Texture { byte[] held; Func<byte[]> agai
     }
 
     /// The picture and its smaller copies as the graphics chip reads them, with the size of the squares in front.
-    byte[] PackAll(int threads = 0)
+    byte[] PackAll(int threads = 0, byte[] of = null)
     {
         int side = Astc.Side(squeeze), w = width, h = height;
         var m = new MemoryStream();
         m.Write([0x53, (byte)side, (byte)side, 1]);
-        foreach (var p in mipmaps ? chain ?? TextureImport.Mips(px, width, height, !lin) : [px])
+        foreach (var p in mipmaps ? chain ?? TextureImport.Mips(of ?? px, width, height, !lin) : [of ?? px])
         {
             m.Write(Astc.Pack(p, w, h, side, !lin, threads) ?? throw new InvalidDataException("the picture could not be packed"));
             w = Math.Max(1, w / 2);
@@ -1384,7 +1385,7 @@ public enum SurfaceType
     Additive,
     Premultiplied,
     Multiply
-} public enum MaterialShader { Lit, Unlit }
+} public enum MaterialShader { Lit, Unlit } public enum PointColors { Automatic, On, Off }
 public sealed partial class Material : Asset {
     [FormerlySerializedAs("shader")] public MaterialShader shading; public SurfaceType surface; public bool doubleSided; public Color color = Color.white; public Texture mainTexture; [Range(0, 1)] public float metallic; [Range(0, 1)] public float smoothness = .5f; public Texture2D normalMap; [Range(0, 2)] public float normalScale = 1; public Texture2D occlusionMap; [Tooltip("Green: roughness, blue: metallic")] public Texture2D maskMap; public Color emission = Color.black; [Min(0)] public float emissionIntensity = 1; public Texture emissionMap; public Vector2 tiling = Vector2.one; public Vector2 offset; [Range(0, 1)] public float cutoff = .5f;
     public Material() { } public Material(Material source) { foreach (var f in Field.Of(typeof(Material))) f.Write(this, f.Read(source)); values = new(); overrides = new(source.overrides); source.Twin(this); } static Material def; public static Material Default => def ??= new() { color = new(.8f, .8f, .8f), name = "Default-Material", guid = "builtin/Default-Material" }; public Vector2 mainTextureOffset { get => offset; set => offset = value; } public Vector2 mainTextureScale { get => tiling; set => tiling = value; }
@@ -1410,6 +1411,9 @@ public sealed partial class Material : Asset {
     public bool backFacesOnly;
 
     public bool receiveShadows = true;
+
+    [Tooltip("The colours that a mesh has at its points. Automatic: they tint glTF models and meshes made here, but not FBX and OBJ models, which often keep other numbers in them")]
+    public PointColors vertexColors;
 
     public Texture2D heightMap;
 
@@ -2320,6 +2324,10 @@ public sealed partial class Light : Behaviour { [Show] public LightType type { g
 }
 public enum CameraClearFlags { Skybox = 1, SolidColor = 2, Depth = 3, Nothing = 4, [HideInInspector] Color = 2 }
 public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags clearFlags { get; set; } = CameraClearFlags.Skybox; [Show] public Color backgroundColor { get; set; } = new(.19f, .3f, .47f, 0); [Show] public LayerMask cullingMask { get; set; } = -1; [Show] public bool orthographic { get; set; } [Show, Min(.01f)] public float orthographicSize { get; set; } = 5; [Show, Range(1, 179)] public float fieldOfView { get; set; } = 60; [Show, Min(.01f)] public float nearClipPlane { get; set; } = .3f; [Show, Min(.02f)] public float farClipPlane { get; set; } = 1000; [Show] public Rect rect { get; set; } = new(0, 0, 1, 1); [Show] public float depth { get; set; } = -1; [Show] public bool renderPostProcessing { get; set; } = true; [Show, Tooltip("Leaves out what is hidden behind big static things")] public bool useOcclusionCulling { get; set; } = true; [Show] public AntialiasingMode antialiasing { get; set; } public RenderTexture targetTexture;
+    [Show, Tooltip("Off: this camera draws without any shadows")] public bool renderShadows { get; set; } = true; /// Tiny noise against stripes in soft gradients. The last step of the picture always adds it here, as it costs next to nothing.
+    public bool dithering { get; set; } = true; [Show, Tooltip("Only effects (Volume) on these layers reach this camera")] public LayerMask volumeLayerMask { get; set; } = -1; [Show, Tooltip("The place that decides which local effects are near. Empty means the camera itself")] public Transform volumeTrigger { get; set; }
+    [Show, Tooltip("Base draws the picture. Overlay draws over a base camera that has it in its stack")] public Rendering.Universal.CameraRenderType renderType { get; set; } [Show, ShowIf("renderType", Rendering.Universal.CameraRenderType.Base), InspectorName("Stack"), Tooltip("Cameras that draw over this one, the lowest first")] public List<Camera> stack { get; set; } = new(); /// What this camera begins with: one that draws over another keeps the picture and starts with fresh depth.
+    internal CameraClearFlags Begins => renderType == Rendering.Universal.CameraRenderType.Overlay ? CameraClearFlags.Depth : clearFlags;
     internal static readonly List<Camera> all = new(); internal override void Enter() => all.Add(this); internal override void Leave() => all.Remove(this); public static Camera main => all.Find(c => c.tag == "MainCamera"); public static Camera[] allCameras => all.ToArray(); float forced; public float aspect { get => forced > 0 ? forced : pixelRect.width / Mathf.Max(1, pixelRect.height); set => forced = value; } public void ResetAspect() => forced = 0; public Rect pixelRect { get { float w = targetTexture?.width ?? Screen.width, h = targetTexture?.height ?? Screen.height; return new(rect.x * w, rect.y * h, rect.width * w, rect.height * h); } set { float w = Math.Max(1, targetTexture?.width ?? Screen.width), h = Math.Max(1, targetTexture?.height ?? Screen.height); rect = new(value.x / w, value.y / h, value.width / w, value.height / h); } } public int pixelWidth => (int)pixelRect.width; public int pixelHeight => (int)pixelRect.height;
     public Matrix4x4 worldToCameraMatrix
 {
@@ -2516,7 +2524,7 @@ public sealed partial class Camera : Behaviour { [Show] public CameraClearFlags 
         depth = other.depth;
         renderPostProcessing = other.renderPostProcessing;
         useOcclusionCulling = other.useOcclusionCulling;
-        antialiasing = other.antialiasing;
+        antialiasing = other.antialiasing; renderShadows = other.renderShadows; dithering = other.dithering; volumeLayerMask = other.volumeLayerMask; volumeTrigger = other.volumeTrigger; renderType = other.renderType;
         targetTexture = other.targetTexture;
         forced = other.forced;
         ownProj = other.ownProj;

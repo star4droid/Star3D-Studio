@@ -6,7 +6,8 @@ enum Tool { Hand, Move, Rotate, Scale, Rect }
 sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHitTest {
     public bool HitTest(PA p) => new Rect(Bounds.Size).Contains(p);
     public Tool Tool = Tool.Move; public bool Local = true, Snap, ShowGrid = true, Game; public string Error { get; private set; } public event Action Frame, Tapped; Vector3 pivot = new(0, .5f, 0); float yaw = -35, pitch = 25, dist = 12; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); double last; int msFbo, msColor, msDepth, msW, msH, msS, msEpoch; /// How many pictures were finished.
-    public int Drawn { get; private set; } public float Fps { get; private set; } int frames; double fpsAt; public bool NoCamera { get; private set; } bool ready;
+    public int Drawn { get; private set; } /// While this is on, the game takes only its first two steps and then waits, so that its pictures can be prepared.
+    public bool Hold; bool Hold_; int held; public float Fps { get; private set; } int frames; double fpsAt; public bool NoCamera { get; private set; } bool ready;
     public SceneView() { Focusable = true; ClipToBounds = true; FlowDirection = Avalonia.Media.FlowDirection.LeftToRight; EditorState.SceneReplaced += Redraw; EditorState.UndoChanged += Later;  EditorState.HierarchyChanged += Redraw; EditorState.SelectionChanged += Redraw; EditorState.PlayChanged += () => { Game = EditorState.Playing; Redraw(); }; }
     Avalonia.Threading.DispatcherTimer later; void Later() { if (ReflectionProbe.any) { later ??= new(TimeSpan.FromMilliseconds(400), Avalonia.Threading.DispatcherPriority.Background, (_, _) => { later.Stop(); ReflectionProbe.Refresh(); Redraw(); }); later.Stop(); later.Start(); } }
     Avalonia.Threading.DispatcherTimer settle; bool settling; public void Redraw() => RequestNextFrameRendering(); protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); Again(); } protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs c) { base.OnPropertyChanged(c); if (c.Property == BoundsProperty || c.Property == IsVisibleProperty) Again(); } public int Starts; public ParticleBar Particles; bool alive; void Again() { Avalonia.Threading.Dispatcher.UIThread.Post(Redraw, Avalonia.Threading.DispatcherPriority.Background); } float Px => (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) * QualitySettings.SurfaceScale;
@@ -34,7 +35,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
     {
         return;
     }
-    double totalSeconds = clock.Elapsed.TotalSeconds;
+    PictureWork.Frame(); double totalSeconds = clock.Elapsed.TotalSeconds;
     float num = EditorState.Playing ? beat.Next(totalSeconds, 1 / Math.Max(30.0, Host.refresh), Work / 1000.0) : (float)Math.Min(totalSeconds - last, 0.25); if (!EditorState.Playing || EditorState.Paused) beat.Reset();
     last = totalSeconds;
     float num2 = (float)(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0);
@@ -77,7 +78,8 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         Profiler.Open();
         bool ahead = Game && EditorState.Playing && !EditorState.Paused && GL.Fences; if (!ahead) next.Forget();
         if (ahead) { var (fx, fy, _, _) = Frame_(num3, num4); Profiler.Begin("Waiting for graphics"); shown = next.Show(fb, num3, num4, fx, fy); if (shown) { double f0 = clock.Elapsed.TotalSeconds; Profiler.Begin("Putting it on the screen"); GL.Finish(); Profiler.End(); putOn = (float)(clock.Elapsed.TotalSeconds - f0) * 1000; } else putOn = 0; Profiler.End(); }
-        if (EditorState.Playing && !EditorState.Paused)
+        if (Hold && held++ < 2) Hold_ = false; else Hold_ = Hold; if (!Hold) held = 0;
+        if (EditorState.Playing && !EditorState.Paused && !Hold_)
         {
             Profiler.Begin("Game");
             double gameFrom = clock.Elapsed.TotalSeconds;
@@ -273,7 +275,7 @@ sealed partial class SceneView : OpenGlControlBase, Avalonia.Rendering.ICustomHi
         settle.Start();
     }
     if (EditorState.Playing && !EditorState.Paused) { double gap = (totalSeconds - lastEnd2) * 1000; double took = (clock.Elapsed.TotalSeconds - totalSeconds) * 1000; if (lastEnd2 > 0 && Math.Max(gap, took) > 90 && hitches.Count < 40) hitches.Add($"at {Star3D.Time.time:0.0} s: {Math.Max(gap, took):0} ms, here {took:0}, game {gameMs:0}, shaders {ShaderProgram.madeCount - madeWas} in {ShaderProgram.madeMs - madeMsWas:0}, memory rounds {GC.CollectionCount(0) - gcWas}"); lastEnd2 = clock.Elapsed.TotalSeconds; } else { lastEnd2 = 0; if (!EditorState.Playing) hitches.Clear(); } (madeWas, madeMsWas, gcWas) = (ShaderProgram.madeCount, ShaderProgram.madeMs, GC.CollectionCount(0));
-    bool still = settling; settling = false; Drawn++;
+    bool still = settling; settling = false; Drawn++; if (PictureWork.Waits || PictureWork.Left > 0 && !EditorState.Playing) Dispatcher.UIThread.Post(Redraw, DispatcherPriority.Background);
     float cost = (float)(clock.Elapsed.TotalSeconds - totalSeconds) * 1000f;
     Cost = Cost <= 0f || cost > Cost * 4f || cost < Cost / 4f ? cost : Mathf.Lerp(Cost, cost, 0.15f);
     if (ahead_) Host.worked?.Invoke(cost - waited, gpuNow, 1000 / Math.Max(30.0, Host.refresh) * beat.Pace); gpuCost = gpuNow; Work = ahead_ ? Math.Max(cost - waited, gpuNow) : cost; if (!still) ViewQuality.Of(EditorState.Playing).Took(ahead_ ? cost - waited : Math.Max(0, cost - gpuNow), gpuNow, ahead_, beat.Late, beat.Pace);

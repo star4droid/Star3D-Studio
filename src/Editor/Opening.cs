@@ -17,7 +17,7 @@ sealed class Opening : Border {
     public async Task<T> For<T>(Task<T> t) { await Task.WhenAny(t, gone.Task); Check(); return await t; } public async Task For(Task t) { await Task.WhenAny(t, gone.Task); Check(); await t; }
     /// Reads what the scene uses one by one, so the bar moves and Cancel answers.
     public async Task Warm(string scene, double from, double to) { string text; try { text = await Task.Run(() => File.ReadAllText(Project.Current.Full(scene))); } catch (IOException) { return; }
-        var ids = Regex.Matches(text, "\"guid\"\\s*:\\s*\"([^\"#]+)").Select(m => m.Groups[1].Value).Where(g => !g.StartsWith("builtin/")).Distinct().ToArray(); var w = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < ids.Length; i++) { try { if (Assets.Get(ids[i]) is ModelAsset m) _ = m.Root; } catch (Exception e) when (e is not Left) { Debug.LogException(e); } if (w.ElapsedMilliseconds < 40) continue; line.At = from + (to - from) * (i + 1) / ids.Length; says.Text = L.F("Loading files: {0}", $"\u2066{i + 1} / {ids.Length}\u2069"); await Breathe(); w.Restart(); } }
+        var ids = Regex.Matches(text, "\"([0-9a-f]{32})[\"#]").Select(m => m.Groups[1].Value).Where(g => !g.StartsWith("builtin/")).Distinct().ToArray();
+        await Warmup.Load(ids, async (what, at) => { if (at >= 0) line.At = from + (to - from) * at; says.Text = what; await Breathe(); }, () => Cancelled); Check(); }
     sealed class Line : Control { double at; public double At { set { at = Math.Clamp(value, 0, 1); InvalidateVisual(); } } public Line() { Height = 6; } public override void Render(DrawingContext c) { var r = new RoundedRect(new Rect(Bounds.Size), 3); c.DrawRectangle(C.Raised, null, r); if (at > 0) c.DrawRectangle(C.Accent, null, new RoundedRect(new Rect(0, 0, Math.Max(6, Bounds.Width * at), Bounds.Height), 3)); } }
 }

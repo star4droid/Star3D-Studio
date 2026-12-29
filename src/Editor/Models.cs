@@ -101,7 +101,7 @@ sealed class ModelInspector : UserControl {
 }
     static ModelSettings Copy(ModelSettings s) { var n = new ModelSettings(); Json.Fill(n, Json.Block(s, SceneFile.AssetRef), (j, t) => Assets.Get((string)j["guid"], t)); return n; }
     void Look(AnimationClip c) { playing = c; main.View.Look(new() { root = dummy, clip = c, name = rel, loop = true }); } void Stop() => main.View.Look(null); void Touch() { dirty = true; Foot(); }
-    void Foot() { foot.Children.Clear(); if (!dirty) return; foot.Children.Add(new Btn("check", L.T("Apply"), Apply, true)); foot.Children.Add(new Btn("undo-2", L.T("Undo change"), () => { s = Copy(asset.settings); dirty = false; Fill(); }, back: C.Raised)); } void Apply() { dirty = false; Project.Current.Reimport(rel, s); EditorState.SelectFile(rel); }
+    void Foot() { foot.Children.Clear(); if (!dirty) return; foot.Children.Add(new Btn("check", L.T("Apply"), Apply, true)); foot.Children.Add(new Btn("undo-2", L.T("Undo change"), () => { s = Copy(asset.settings); dirty = false; Fill(); }, back: C.Raised)); } bool putting; async void Apply() { if (putting) return; putting = true; try { dirty = false; await Project.Current.ReimportAsync(rel, s); EditorState.SelectFile(rel); } finally { putting = false; } }
     void Text(string t, IBrush b = null) { var x = Ui.Text(t, 13.5, b ?? C.Dim); x.Margin = new(12, 6); body.Children.Add(x); } void Head(string t) { var x = Ui.Text(L.T(t), 15, w: FontWeight.SemiBold); x.Margin = new(12, 10, 12, 4); body.Children.Add(x); }
     private void Fill()
 {
@@ -148,12 +148,12 @@ sealed class ModelInspector : UserControl {
     {
         Text(avatar.problem ?? "", C.X);
     }
-    body.Children.Add(new Btn("person-standing", L.T("Configure..."), () =>
+    body.Children.Add(new Btn("person-standing", L.T("Configure..."), async () =>
     {
         if (dirty)
         {
             dirty = false;
-            Project.Current.Reimport(rel, s);
+            await Project.Current.ReimportAsync(rel, s);
         }
         ModelAsset modelAsset = (Assets.Get(Project.Current.GuidOf(rel)) as ModelAsset) ?? asset;
         _ = modelAsset.Root;
@@ -1024,23 +1024,23 @@ sealed class ModelInspector : UserControl {
         }
     }
 
-    private void Out(bool all)
+    private bool taking; async void Out(bool all)
     {
         string folder = System.IO.Path.GetDirectoryName(rel).Replace('\\', '/');
-        Project pj = Project.Current;
+        if (taking) return; taking = true; using var work = Works.Begin(L.T(all ? "Taking out materials" : "Taking out textures")); Project pj = Project.Current;
         Dictionary<Texture2D, string> pics = new Dictionary<Texture2D, string>();
+        try { int done = 0, many = asset.Parts.Values.Count(x => x is Texture2D);
         foreach (KeyValuePair<string, Asset> part in asset.Parts)
         {
             part.Deconstruct(out var _, out var value);
             if (value is Texture2D texture2D)
             {
-                byte[] bytes = Thumbs.Png(texture2D);
-                string value2 = pj.Free(folder, Safe(texture2D.name), ".png");
-                File.WriteAllBytes(pj.Full(value2), bytes);
+                work.Set(done++ / (float)Math.Max(1, many), texture2D.name); string value2 = pj.Free(folder, Safe(texture2D.name), ".png");
+                await Task.Run(() => File.WriteAllBytes(pj.Full(value2), Thumbs.Png(texture2D)));
                 pics[texture2D] = value2;
             }
         }
-        pj.Scan();
+        work.Set(1); await Works.Breathe(); pj.Scan();
         if (!all)
         {
             Ui.Toast(L.T("Saved"));
@@ -1066,8 +1066,8 @@ sealed class ModelInspector : UserControl {
                 material = (Assets.Get(pj.GuidOf(text)) as Material)
             });
         }
-        Apply();
-        Ui.Toast(L.T("Saved"));
+        await Works.Breathe(); Apply();
+        Ui.Toast(L.T("Saved")); } finally { taking = false; }
         static string Safe(string n)
         {
             return string.Concat(n.Split(System.IO.Path.GetInvalidFileNameChars()));

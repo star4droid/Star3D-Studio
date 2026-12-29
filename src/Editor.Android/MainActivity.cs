@@ -31,6 +31,7 @@ public class MainActivity : AvaloniaMainActivity {
     var haste = new Haste(ApplicationContext); Host.worked = haste.Tell;
     Publish.Kit = () => ((Context)(object)this).Assets.Open("player.kit");
     Publish.Own = () => File.OpenRead(((Context)(object)this).ApplicationInfo.SourceDir);
+    ShaderStore.folder = Path.Combine(((Context)(object)this).CacheDir.AbsolutePath, "shaders"); ShaderStore.Tidy();
     Publish.KeysDir = Path.Combine(((Context)(object)this).FilesDir.AbsolutePath, "keys");
     Publish.Work = Path.Combine(((Context)(object)this).CacheDir.AbsolutePath, "publish");
     Publish.Install = (string f) =>
@@ -79,7 +80,7 @@ public class MainActivity : AvaloniaMainActivity {
         string Read(string f) { try { return System.IO.File.ReadAllText(f).Trim(); } catch (Exception) { return null; } } var l = new System.Collections.Generic.List<string>(); for (int i = 0; i < System.Environment.ProcessorCount; i++) if (Read($"/sys/devices/system/cpu/cpu{i}/cpufreq/scaling_cur_freq") is { } s && int.TryParse(s, out int k)) l.Add($"{k / 1000}/{(int.TryParse(Read($"/sys/devices/system/cpu/cpu{i}/cpufreq/cpuinfo_max_freq"), out int m) ? m / 1000 : 0)}"); if (l.Count > 0) b.Append(", processors MHz ").Append(string.Join(' ', l)); if (Read("/sys/class/kgsl/kgsl-3d0/gpuclk") is { } g && long.TryParse(g, out long hz)) b.Append(", graphics MHz ").Append(hz / 1_000_000); if (Read("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage") is { } bz) b.Append(", busy ").Append(bz); return b.ToString(); }
     protected override void OnResume()
 {
-    base.OnResume(); PerfTest.Phone = PhoneState;
+    base.OnResume(); Star3D.Editor.Outside.Front(true); PerfTest.Phone = PhoneState;
     Bars();
     Installer.Again((Activity)(object)this);
     hard?.Front(yes: true);
@@ -97,7 +98,7 @@ public class MainActivity : AvaloniaMainActivity {
     Handler pulse; /// Some phones drop what the surface shows while nothing changes, so it is drawn again now and then, and quickly after coming back.
     void Beat(int n) { Star3D.Editor.App.Pulse(n); /* a running game draws all the time by itself, and this would hold it up */ if (n < 8 || !Star3D.Editor.EditorState.Playing) Again(Window?.DecorView); pulse.PostDelayed(() => Beat(n + 1), n < 8 ? 120 : 600); } static void Again(View v) { if (v == null) return; v.Invalidate(); if (v is ViewGroup g) for (int i = 0; i < g.ChildCount; i++) Again(g.GetChildAt(i)); }
     public override void OnTrimMemory(TrimMemory level) { base.OnTrimMemory(level); if (level is TrimMemory.RunningCritical or TrimMemory.RunningLow || (int)level >= 60) Star3D.Application.LowMemory(); }
-    protected override void OnPause() { hard?.Front(false); Star3D.Sound.Active(false); pulse?.RemoveCallbacksAndMessages(null); Star3D.Editor.App.Leaving(); base.OnPause(); }
+    protected override void OnPause() { Star3D.Editor.Outside.Front(false); hard?.Front(false); Star3D.Sound.Active(false); pulse?.RemoveCallbacksAndMessages(null); Star3D.Editor.App.Leaving(); base.OnPause(); }
 
     private Senses senses;
 

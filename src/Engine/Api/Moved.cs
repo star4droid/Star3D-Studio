@@ -194,9 +194,11 @@ public sealed partial class Scene { public string name = "Untitled", path; inter
     /// Stays the same when the editor makes the scene again.
     public string key;
 
+    internal static readonly Scene none = new() { name = null };
+
     public bool IsValid()
     {
-        return true;
+        return this != none;
     }
 
     public void GetRootGameObjects(List<GameObject> rootGameObjects)
