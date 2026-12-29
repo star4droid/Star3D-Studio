@@ -2319,37 +2319,37 @@ internal sealed class Dot(bool has, bool need, bool bad) : Control
     }
 }
 
+/// The window of a tool. It stands beside the other panels as a tab, or over the whole editor.
 internal sealed class WindowPage : UserControl
 {
     public EditorWindow Window { get; }
 
-    public WindowPage(Main m, EditorWindow w)
+    public bool Docked { get; }
+
+    /// Set while the window only changes its place.
+    public bool Moving;
+
+    readonly TextBlock title;
+
+    public string Title => string.IsNullOrWhiteSpace(Window.titleContent?.text) ? Window.GetType().Name : Window.titleContent.text;
+
+    public WindowPage(Main m, EditorWindow w, bool docked = false)
     {
-        Window = w;
-        Avalonia.Controls.Grid grid = new Avalonia.Controls.Grid
-        {
-            RowDefinitions = new RowDefinitions("Auto,*")
-        };
-        TextBlock textBlock = Ui.Text(w.titleContent.text, 14.5, null, wrap: false, FontWeight.DemiBold);
-        textBlock.Margin = new Thickness(8.0, 0.0);
-        grid.Children.Add(new Bar().Pin(new Btn("arrow-left", null, () =>
-        {
-            m.ClosePage();
-        }, primary: false, danger: false, L.T("Back"))).With(textBlock));
-        m.Insp.Drop();
+        Window = w; Docked = docked;
+        var grid = new Avalonia.Controls.Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        title = Ui.Text(Title, docked ? 13.5 : 14.5, null, wrap: false, FontWeight.DemiBold); title.Margin = new Thickness(docked ? 12.0 : 8.0, 0.0); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis;
+        var more = new List<Btn>(); if (w is IHasCustomMenu menu) more.Add(new Btn("ellipsis-vertical", null, () => { var g = new GenericMenu(); menu.AddItemsToMenu(g); g.ShowAsContext(); }, tip: L.T("More")));
+        if (!docked) { var bar = new Bar().Pin(new Btn("arrow-left", null, () => m.ClosePage(), primary: false, danger: false, L.T("Back"))).With([title, .. more, .. w.floats ? new Btn[0] : [new Btn("minimize", null, () => m.DockWindow(w), tip: L.T("Beside the other panels"))]]); grid.Children.Add(bar); m.Insp.Drop(); }
+        else { var head = new Avalonia.Controls.Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Background = C.Panel }; head.Children.Add(title); var side = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var b in more) side.Children.Add(b); side.Children.Add(new Btn("maximize", null, () => m.FloatWindow(w), tip: L.T("Over the whole screen"))); side.Children.Add(new Btn("x", null, () => w.Close(), tip: L.T("Close") + ": " + Title)); Avalonia.Controls.Grid.SetColumn(side, 1); head.Children.Add(side); grid.Children.Add(head); }
         MethodInfo info = w.GetType().GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) ?? typeof(ScriptableWizard).GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic);
         var make = w.GetType().GetMethod("CreateGUI", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes); if (make != null && w.PanelNow == null) { _ = w.rootVisualElement; try { make.Invoke(w, null); } catch (TargetInvocationException e) { Debug.LogException(e.InnerException ?? e); } }
-        Control control = w.PanelNow is { } made ? new PageView(m, made, false, false) : ((info == null || !info.DeclaringType.IsInstanceOfType(w)) ? Ui.Empty("app-window", L.T("This window has no OnGUI method")) : Ui.Scroll(new FormView(m, m.Insp, () =>
-        {
-            info.Invoke(w, null);
-        }, w.titleContent.text, scene: false, window: w)
-        {
-            Margin = new Thickness(0.0, 6.0, 0.0, 24.0)
-        }));
-        Avalonia.Controls.Grid.SetRow(control, 1);
-        grid.Children.Add(control);
-        Content = grid;
+        Control control = w.PanelNow is { } made ? new PageView(m, made, false, false) : ((info == null || !info.DeclaringType.IsInstanceOfType(w)) ? Ui.Empty("app-window", L.T("This window has no OnGUI method")) : Ui.Scroll(new FormView(m, m.Insp, () => info.Invoke(w, null), Title, scene: false, window: w) { Margin = new Thickness(0.0, 6.0, 0.0, 24.0) }));
+        Avalonia.Controls.Grid.SetRow(control, 1); grid.Children.Add(control); Content = grid;
+        AddHandler(PointerPressedEvent, (_, _) => m.Touched(w), Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
     }
+
+    /// The title may have changed since. Tells whether it did.
+    public bool Retitle() { if (title.Text == Title) return false; title.Text = Title; return true; }
 }
 
 internal static class Scripted
@@ -2454,41 +2454,34 @@ internal static class Scripted
             {
                 EditorState.Undo();
             }
-            Ask();
-        }
-        async Task Ask()
-        {
-            if (q.kind == "ask")
-            {
-                if (q.no == "")
-                {
-                    await Ui.Tell(q.title, q.text, q.ok);
-                    mine.Add(true);
-                }
-                else
-                {
-                    bool? flag = await Ui.Choose(q.title, q.text, q.ok, q.no);
-                    if (!flag.HasValue)
-                    {
-                        return;
-                    }
-                    mine.Add(flag.Value);
-                }
-            }
-            else if (q.kind != "name") { var got = await Hooks.Answer(q.kind, q.title, q.value); if (got == null) return; mine.Add(got); }
-            else
-            {
-                string text = await Ui.Ask(q.title, q.value, L.T("Save"));
-                if (text == null)
-                {
-                    return;
-                }
-                mine.Add(text);
-            }
-            Guard(label, run, mine);
-            Again?.Invoke();
+            _ = Ask(label, run, mine, q);
         }
     }
+
+    /// The messages of tools that only want to be read come one after the other, and nothing waits for them.
+    private static Task telling = Task.CompletedTask;
+
+    private static bool pending;
+
+    /// Asks what a tool wants to know, and runs it once more with the answer.
+    private static async Task Ask(string label, Action run, List<object> mine, (string kind, string title, string text, string ok, string no, string value) q)
+    {
+        await telling; pending = true;
+        try
+        {
+            if (q.kind == "ask") { bool? flag = await Ui.Choose(q.title, q.text, q.ok, q.no); if (!flag.HasValue) return; mine.Add(flag.Value); }
+            else if (q.kind != "name") { var got = await Hooks.Answer(q.kind, q.title, q.value); if (got == null) return; mine.Add(got); }
+            else { string text = await Ui.Ask(q.title, q.value, L.T("Save")); if (text == null) return; mine.Add(text); }
+        }
+        finally { pending = false; }
+        Guard(label, run, mine);
+        Again?.Invoke();
+    }
+
+    /// Code that runs by itself, not at a tap, wants to know something.
+    public static bool Later(Action run) { if (pending || asked is not { } q) return false; asked = null; var mine = new List<object>(said); _ = Ask("Script", run, mine, q); return true; }
+
+    private static bool Told(string title, string text, string ok) { if (at < said.Count) return said[at++] is true; said.Add(true); at++; telling = Then(telling); return true; async Task Then(Task was) { await was; await Task.Yield(); await Ui.Tell(title, text, ok); } }
 
     private static object Said(string kind, string title, string text, string ok, string no, string value)
     {
@@ -2508,9 +2501,9 @@ internal static class Scripted
         main = m;
         editors.Clear();
         Project p = Project.Current;
-        EditorHost.ask = (string t, string x, string ok, string no) => (bool?)Said("ask", t, x, ok, no ?? "", null);
+        EditorHost.ask = (string t, string x, string ok, string no) => string.IsNullOrEmpty(no) ? Told(t, x, ok) : (bool?)Said("ask", t, x, ok, no, null); EditorHost.later = Later;
         EditorHost.askName = (string t, string n, string x) => (string)Said("name", t, x, null, null, n);
-        EditorHost.toast = Ui.Toast; Hooks.Join(m, Said); EditorHost.scenePath = () => EditorState.ScenePath;
+        EditorHost.toast = Ui.Toast; EditorHost.wait = ToolWait.Step; EditorHost.icon = ToolIcons.Get; EditorHost.menu = x => BuiltInMenu.Run(main, x); GUISkin.named = EditorStyles.Named; Hooks.Join(m, Said); EditorHost.scenePath = () => EditorState.ScenePath;
         EditorHost.openScene = (string s) => { if (s != EditorState.ScenePath || EditorState.Dirty) EditorState.OpenScene(s); };
         EditorHost.save = EditorState.Save; EditorHost.saveScene = (path, copy) => { if (string.IsNullOrEmpty(path)) return EditorState.ScenePath != null ? EditorState.Save() : false; Directory.CreateDirectory(Path.GetDirectoryName(p.Full(path))); if (copy) { Project.Write(p.Full(path), SceneFile.Write(EditorState.Scene)); p.Scan(); } else if (path == EditorState.ScenePath) return EditorState.Save(); else EditorState.SaveAs(path); return true; };
         EditorHost.play = (string k, bool on) =>
@@ -3407,7 +3400,7 @@ internal sealed partial class FormView : UserControl
                         if (!any && (!(c.kind == "button") || c.wide) && (!(c.kind == "label") || !l.Any((Form.Cell x) =>
                         {
                             string kind2 = x.kind;
-                            return kind2 == "value" || kind2 == "slider" || kind2 == "popup";
+                            return kind2 == "value" || kind2 is "slider" or "minmax" || kind2 == "popup";
                         })))
                         {
                             return "*";
@@ -3725,11 +3718,13 @@ internal sealed partial class FormView : UserControl
             b.Margin = new Thickness(10.0, 4.0);
             return b;
         }
+        case "minmax":
+            return Ends(c, () => N().value is Vector2 q ? q : (Vector2)c.value, v => Quiet(id, v), tight);
         case "slider":
-            return insp.Ranged(c.label, c.type, () => N().value ?? c.value, (object v) =>
+            { var ranged = insp.Ranged(c.label, c.type, () => N().value ?? c.value, (object v) =>
             {
                 Quiet(id, v);
-            }, c.min, c.max);
+            }, c.min, c.max); return c.label == "" && ranged is Row rr ? rr.Bare() : ranged; }
         case "value":
             return Value(c, id, N, tight);
         case "space":
@@ -3890,6 +3885,16 @@ internal sealed partial class FormView : UserControl
             }
             return obj;
         }
+    }
+
+    /// A line with two ends. With a name there are also two numbers.
+    private Control Ends(Form.Cell c, Func<Vector2> get, Action<object> set, bool tight)
+    {
+        var slide = new Slide2(c.min, c.max, get, v => set(v), () => { }, () => { }); live.Add(slide.InvalidateVisual);
+        if (string.IsNullOrEmpty(c.label)) return new Border { Child = slide, Margin = tight ? new Thickness(2.0) : new Thickness(10.0, 2.0) };
+        NumBox One(int i) { var n = new NumBox(null, C.Dim, () => get()[i], x => { var v = get(); v[i] = Mathf.Clamp((float)x, i == 0 ? c.min : v.x, i == 0 ? v.y : c.max); set(v); }, () => { }, () => { }) { Title = c.label + "  " + L.T(i == 0 ? "From" : "To") }; live.Add(n.Refresh); return n; }
+        var g = new Avalonia.Controls.Grid { ColumnDefinitions = new ColumnDefinitions("62,*,62"), ColumnSpacing = 2, FlowDirection = FlowDirection.LeftToRight }; var a = One(0); var b = One(1); Avalonia.Controls.Grid.SetColumn(slide, 1); Avalonia.Controls.Grid.SetColumn(b, 2); g.Children.Add(a); g.Children.Add(slide); g.Children.Add(b); slide.MinWidth = 60;
+        return new Row(Ui.Text(c.label, 14.0, C.Dim), g, 200.0);
     }
 
     private Control Lab(Form.Cell c, Control e, bool tight)

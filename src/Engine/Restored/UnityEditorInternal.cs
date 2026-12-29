@@ -14,7 +14,7 @@ public class ReorderableList
     public HeaderCallbackDelegate drawHeaderCallback; public FooterCallbackDelegate drawFooterCallback; public ElementCallbackDelegate drawElementCallback, drawElementBackgroundCallback; public DrawNoneElementCallback drawNoneElementCallback; public ElementHeightCallbackDelegate elementHeightCallback;
     public ReorderCallbackDelegateWithDetails onReorderCallbackWithDetails; public ReorderCallbackDelegate onReorderCallback; public SelectCallbackDelegate onSelectCallback, onMouseUpCallback; public AddCallbackDelegate onAddCallback; public AddDropdownCallbackDelegate onAddDropdownCallback; public RemoveCallbackDelegate onRemoveCallback; public DragCallbackDelegate onMouseDragCallback; public CanRemoveCallbackDelegate onCanRemoveCallback; public CanAddCallbackDelegate onCanAddCallback; public ChangedCallbackDelegate onChangedCallback;
 
-    public float elementHeight = 21f, headerHeight = 20f, footerHeight = 20f; public bool displayAdd, displayRemove, showDefaultBackground = true;
+    public float elementHeight = 34f, headerHeight = 28f, footerHeight = 30f; public bool displayAdd, displayRemove, showDefaultBackground = true;
     public bool draggable { get; set; } public bool multiSelect { get; set; } public bool displayHeader { get; }
     Type et; int at = -1; readonly HashSet<int> more = new(); int drag = -1, over; float grab;
 
@@ -22,7 +22,7 @@ public class ReorderableList
         public void DrawHeader(Rect headerRect, SerializedObject serializedObject, SerializedProperty element, IList elementList) => EditorGUI.LabelField(headerRect, element?.displayName ?? "List", EditorStyles.boldLabel);
         public void DrawHeaderBackground(Rect headerRect) => EditorGUI.DrawRect(headerRect, new Color(.15f, .17f, .2f));
         public void DrawFooter(Rect rect, ReorderableList list) => list.Foot(rect);
-        public void DrawElementBackground(Rect rect, int index, bool selected, bool focused, bool draggable) { if (index >= 0 && selected) EditorGUI.DrawRect(rect, new Color(.2f, .36f, .56f, .7f)); }
+        public void DrawElementBackground(Rect rect, int index, bool selected, bool focused, bool draggable) { if (index >= 0 && selected) EditorGUI.DrawRect(rect, new Color(.14f, .36f, .31f, .8f)); }
         public void DrawElementDraggingHandle(Rect rect, int index, bool selected, bool focused, bool draggable) { if (draggable) for (int i = 0; i < 3; i++) EditorGUI.DrawRect(new Rect(rect.x + 5, rect.center.y - 4 + i * 4, 10, 1.5f), new Color(.6f, .63f, .68f)); }
         public void DrawElement(Rect rect, SerializedProperty element, object listItem, bool selected, bool focused, bool draggable) { if (element != null) EditorGUI.PropertyField(rect, element, true); else EditorGUI.LabelField(rect, listItem?.ToString() ?? "Null"); }
         public void DrawNoneElement(Rect rect, bool draggable) => EditorGUI.LabelField(rect, "List is Empty");

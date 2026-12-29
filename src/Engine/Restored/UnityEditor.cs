@@ -177,15 +177,15 @@ public sealed class GenericMenu
 
 public partial class ScriptableWizard : EditorWindow
 {
-    public string helpString = "";
+    [HideInInspector] public string helpString = "";
 
-    public string errorString = "";
+    [HideInInspector] public string errorString = "";
 
-    public string createButton = "Create";
+    [HideInInspector] public string createButton = "Create";
 
-    public string otherButton = "";
+    [HideInInspector] public string otherButton = "";
 
-    public bool isValid = true;
+    [HideInInspector] public bool isValid = true;
 
     public static T DisplayWizard<T>(string title, string createButtonName = "Create", string otherButtonName = "") where T : ScriptableWizard
     {
@@ -194,7 +194,7 @@ public partial class ScriptableWizard : EditorWindow
         val.createButton = createButtonName;
         val.otherButton = otherButtonName;
         Editor.Call(val, "OnWizardUpdate");
-        val.Show();
+        val.ShowUtility();
         return val;
     }
 
@@ -205,9 +205,8 @@ public partial class ScriptableWizard : EditorWindow
             EditorGUILayout.HelpBox(helpString, MessageType.Info);
         }
         EditorGUI.BeginChangeCheck();
-        DrawWizardGUI();
-        Editor.Call(this, "OnWizardUpdate");
-        EditorGUI.EndChangeCheck();
+        bool drawn = DrawWizardGUI();
+        if (EditorGUI.EndChangeCheck() || drawn) Editor.Call(this, "OnWizardUpdate");
         if (errorString != "")
         {
             EditorGUILayout.HelpBox(errorString, MessageType.Error);
@@ -520,6 +519,7 @@ public static partial class Handles
     public static void BeginGUI()
     {
         if (inGui) return;
+        if (!flatOnly) { if (GuiPaint.pen != null) return; /* a window is flat already */ if (Form.On) Form.Now.Ask(); }
         inGui = wanted = true;
         kept = Gizmos.matrix;
         Gizmos.matrix = Matrix4x4.identity;
@@ -2477,7 +2477,11 @@ public partial class EditorWindow : ScriptableObject
 
     public bool wantsMouseMove { get; set; }
 
-    public static EditorWindow focusedWindow => open.LastOrDefault();
+    /// Set by the editor: the window that was touched last and can still be seen.
+    internal static Func<EditorWindow> front; public static EditorWindow focusedWindow => front != null ? front() : open.LastOrDefault();
+
+    /// Stands over the editor for a moment instead of beside the other panels.
+    internal bool floats;
 
     public static T GetWindow<T>(bool utility = false, string title = null, bool focus = true) where T : EditorWindow
     {
@@ -2498,9 +2502,9 @@ public partial class EditorWindow : ScriptableObject
         }
         else if (editorWindow.titleContent.text == "")
         {
-            editorWindow.titleContent = new GUIContent(ObjectNames.NicifyVariableName(t.Name));
+            editorWindow.titleContent = new GUIContent((Attribute.GetCustomAttribute(t, typeof(EditorWindowTitleAttribute)) as EditorWindowTitleAttribute)?.title ?? ObjectNames.NicifyVariableName(t.Name));
         }
-        editorWindow.Show();
+        if (utility) editorWindow.floats = true; editorWindow.Show();
         return editorWindow;
     }
 
@@ -2529,23 +2533,30 @@ public partial class EditorWindow : ScriptableObject
 
     public void ShowUtility()
     {
-        Show();
+        floats = true; Show();
     }
 
     public void ShowPopup()
     {
-        Show();
+        floats = true; Show();
     }
 
     public void ShowModal()
     {
-        Show();
+        floats = true; Show();
     }
 
     public void Focus()
     {
         Show();
     }
+
+    /// Comes back with a project that is opened again.
+    internal void Restore_() { if (open.Contains(this)) return; open.Add(this); Editor.Call(this, "OnEnable"); }
+
+    /// The window goes on as an object of the newly built scripts, with the values it had.
+    internal static EditorWindow Renewed(EditorWindow old) { int at = open.IndexOf(old); if (at < 0) return null; string json = null; try { json = EditorJsonUtility.ToJson(old); } catch (Exception e) { Debug.LogException(e); } old.ClosePage(); Editor.Call(old, "OnDisable"); var t = Types.Every.FirstOrDefault(x => x.FullName == old.GetType().FullName) ?? (old.GetType().Assembly == typeof(EditorWindow).Assembly ? old.GetType() : null); if (t == null || !typeof(EditorWindow).IsAssignableFrom(t)) { open.RemoveAt(at); return null; }
+        var w = (EditorWindow)CreateInstance(t); if (json != null) try { EditorJsonUtility.FromJsonOverwrite(json, w); } catch (Exception e) { Debug.LogException(e); } w.titleContent = old.titleContent; w.minSize = old.minSize; w.maxSize = old.maxSize; w.position = old.position; w.floats = old.floats; open[at] = w; Editor.Call(w, "OnEnable"); return w; }
 
     public void Close()
     {
@@ -2610,15 +2621,17 @@ public static partial class EditorUtility
 
     public static void DisplayProgressBar(string title, string info, float progress)
     {
+        EditorHost.wait?.Invoke(title, info, progress, false);
     }
 
     public static bool DisplayCancelableProgressBar(string title, string info, float progress)
     {
-        return false;
+        return EditorHost.wait?.Invoke(title, info, progress, true) ?? false;
     }
 
     public static void ClearProgressBar()
     {
+        EditorHost.wait?.Invoke(null, null, 0, false);
     }
 
     public static void CopySerialized(Star3D.Object source, Star3D.Object dest)
@@ -2808,11 +2821,13 @@ public static partial class EditorGUI
     {
     }
 
+    static GUIStyle prefix;
+
     public static Rect PrefixLabel(Rect totalPosition, GUIContent l)
     {
         A(new Rect(totalPosition.x, totalPosition.y, EditorGUIUtility.labelWidth, totalPosition.height), () =>
         {
-            Form.Now?.Label(l, EditorStyles.label);
+            Form.Now?.Label(l, prefix ??= new GUIStyle(EditorStyles.label) { normal = { textColor = new Color(.67f, .7f, .73f) } });
             return 0;
         });
         return new Rect(totalPosition.x + EditorGUIUtility.labelWidth, totalPosition.y, totalPosition.width - EditorGUIUtility.labelWidth, totalPosition.height);
@@ -3095,7 +3110,7 @@ public static partial class EditorGUI
 
     public static void ProgressBar(Rect position, float value, string text)
     {
-        if (GuiPaint.pen != null) { GuiPaint.Fill(position, new Color(.1f, .11f, .13f), 4); GuiPaint.Fill(new Rect(position.x, position.y, position.width * Mathf.Clamp01(value), position.height), new Color(.2f, .45f, .75f), 4); GUI.Label(position, text, new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter }); return; }
+        if (GuiPaint.pen != null) { GuiPaint.Fill(position, new Color(.1f, .11f, .13f), 4); GuiPaint.Fill(new Rect(position.x, position.y, position.width * Mathf.Clamp01(value), position.height), new Color(.13f, .52f, .45f), 4); GUI.Label(position, text, new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter }); return; }
         A(position, () =>
         {
             Form.Now?.Add("progress", text, value);
@@ -3554,20 +3569,13 @@ public static partial class EditorGUILayout
 
     public static void MinMaxSlider(string label, ref float minValue, ref float maxValue, float minLimit, float maxLimit, params GUILayoutOption[] options)
     {
-        float v = minValue;
-        float v2 = maxValue;
-        v = Slider(label + " min", v, minLimit, maxLimit);
-        v2 = Slider(label + " max", v2, minLimit, maxLimit);
-        if (v != minValue && v > v2)
+        var both = F.Take("minmax", label, new Vector2(minValue, maxValue), typeof(Vector2), options, (Form.Cell c) =>
         {
-            v2 = v;
-        }
-        if (v2 != maxValue && v2 < v)
-        {
-            v = v2;
-        }
-        minValue = v;
-        maxValue = v2;
+            c.min = minLimit;
+            c.max = maxLimit;
+        });
+        minValue = both.x;
+        maxValue = both.y;
     }
 
     public static void MinMaxSlider(GUIContent label, ref float minValue, ref float maxValue, float minLimit, float maxLimit, params GUILayoutOption[] options)
@@ -3577,7 +3585,7 @@ public static partial class EditorGUILayout
 
     public static void MinMaxSlider(ref float minValue, ref float maxValue, float minLimit, float maxLimit, params GUILayoutOption[] options)
     {
-        MinMaxSlider("Range", ref minValue, ref maxValue, minLimit, maxLimit);
+        MinMaxSlider("", ref minValue, ref maxValue, minLimit, maxLimit);
     }
 
     public static int Popup(string label, int selectedIndex, string[] displayedOptions, params GUILayoutOption[] o)
@@ -3922,7 +3930,7 @@ public static partial class EditorGUILayout
 
     public static Rect GetControlRect(bool hasLabel, float height, params GUILayoutOption[] options)
     {
-        return GuiPaint.pen != null ? GUILayoutUtility.GetRect(60f, height <= 20f ? 34f : height, [GUILayout.ExpandWidth(true), .. options]) : new Rect(0f, rects++ * 20, 320f, height);
+        return GuiPaint.pen != null ? GUILayoutUtility.GetRect(60f, height <= 20f ? 34f : height, [GUILayout.ExpandWidth(true), .. options.Select(o => o.kind is 0 or 3 && o.v < 28f ? new GUILayoutOption { kind = o.kind, v = 28f } : o)]) : new Rect(0f, rects++ * 20, 320f, height);
     }
 }
 
@@ -4022,7 +4030,7 @@ public sealed class SceneView : EditorWindow
 
     public static void Forget()
     {
-        EditorTools.ToolManager.Forget(); MaterialPropertyDrawer.Forget(); ShortcutManagement.ShortcutManager.Forget(); SceneVisibilityManager.Forget();
+        EditorTools.ToolManager.Forget(); DecoratorDrawer.Forget(); MaterialPropertyDrawer.Forget(); ShortcutManagement.ShortcutManager.Forget(); SceneVisibilityManager.Forget();
         beforeSceneGui = null;
         duringSceneGui = null;
     }
@@ -4127,6 +4135,8 @@ public static partial class EditorApplication
                 return true;
             }
         }
+        if (EditorHost.menu?.Invoke(menuItemPath) == true) return true;
+        Debug.LogError("ExecuteMenuItem failed because there is no menu named '" + menuItemPath + "'");
         return false;
     }
 
@@ -4138,6 +4148,7 @@ public static partial class EditorApplication
         }
         catch (Exception e)
         {
+            for (var w = e; w != null; w = w.InnerException) if (w is Waiting) { EditorHost.later?.Invoke(a); return; }
             Debug.LogException(e);
         }
     }
@@ -4148,10 +4159,7 @@ public static partial class EditorApplication
         if (d != null)
         {
             delayCall = null;
-            T(() =>
-            {
-                d();
-            });
+            foreach (CallbackFunction one in d.GetInvocationList()) T(() => one());
         }
         CallbackFunction u = update;
         if (u != null)
@@ -4233,7 +4241,8 @@ public static partial class EditorApplication
 
 public static partial class EditorGUIUtility
 {
-    public static float singleLineHeight => 18f;
+    /// As high as a finger needs.
+    public static float singleLineHeight => 30f;
 
     public static float standardVerticalSpacing => 2f;
 
@@ -4265,7 +4274,7 @@ public static partial class EditorGUIUtility
 
     public static GUIContent IconContent(string name, string text = "")
     {
-        return new GUIContent("", text);
+        var i = EditorHost.icon?.Invoke(name) ?? AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Editor Default Resources/Icons/" + name + ".png"); return i != null ? new GUIContent(i) { tooltip = text ?? "" } : new GUIContent("", text);
     }
 
     public static GUIContent TrTextContent(string t, string tip = null)
@@ -4355,6 +4364,18 @@ public abstract class DecoratorDrawer : GUIDrawer
     {
         return EditorGUIUtility.singleLineHeight;
     }
+
+    /// The decorations of the scripts that belong over a field.
+    public static List<DecoratorDrawer> For(FieldInfo f)
+    {
+        var l = new List<DecoratorDrawer>(); if (f == null || Types.Every.Length == 0) return l;
+        known ??= Types.Every.Where(t => typeof(DecoratorDrawer).IsAssignableFrom(t) && !t.IsAbstract).ToArray();
+        if (known.Length > 0) foreach (var a in f.GetCustomAttributes().OfType<PropertyAttribute>().OrderBy(a => a.order)) foreach (var t in known) if (t.GetCustomAttributes<CustomPropertyDrawer>().Any(c => c.type == a.GetType() || c.kids && c.type.IsInstanceOfType(a))) { var d = (DecoratorDrawer)Activator.CreateInstance(t); d.attribute = a; l.Add(d); break; }
+        return l;
+    }
+    static Type[] known; internal static void Forget() => known = null;
+
+    public void Draw() { float h = GetHeight(); OnGUI(GuiPaint.pen != null ? GUILayoutUtility.GetRect(60f, h, [GUILayout.ExpandWidth(true)]) : new Rect(0f, 0f, 320f, h)); }
 }
 
 [Flags]

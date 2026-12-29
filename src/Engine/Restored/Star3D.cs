@@ -1846,7 +1846,9 @@ public static partial class GUILayoutUtility
                 growH = s.stretchHeight,
                 high = high
             };
-            Opt(node, o);
+            /* a fixed size does not stretch, and nothing that is pressed is smaller than a finger can hit */
+            bool pressed = s.normal.back.a > .01f || s.name is "toggle" or "iconButton"; if (s.fixedWidth > 0) { node.w = node.minW = node.maxW = pressed ? Mathf.Max(s.fixedWidth, 30) : s.fixedWidth; node.growW = false; } if (s.fixedHeight > 0) { node.h = node.minH = node.maxH = pressed ? Mathf.Max(s.fixedHeight, 28) : s.fixedHeight; node.growH = false; }
+            Opt(node, o); if (s.name == "toggle" && node.w < 24) node.w = node.minW = node.maxW = 24;
             return node;
         }).r;
     }
@@ -1885,7 +1887,7 @@ public static partial class GUILayoutUtility
                 n.h = Mathf.Min(n.h, gUILayoutOption.v);
                 break;
             case 6:
-                n.growW = gUILayoutOption.v != 0f;
+                n.growW = gUILayoutOption.v != 0f; if (n.growW == true) n.maxW = float.MaxValue;
                 break;
             case 7:
                 n.growH = gUILayoutOption.v != 0f;
@@ -1910,7 +1912,7 @@ public static partial class GUILayoutUtility
             Keep(node, o);
         }
         open.Push(node);
-        if (s != GUIStyle.none)
+        if (s != null && s != GUIStyle.none)
         {
             s.Draw(node.r, c, isHover: false, isActive: false, on: false, hasKeyboardFocus: false);
         }
@@ -2091,6 +2093,8 @@ public static partial class GUILayoutUtility
                 }
             }
             float num8 = ((num7 > 0f && num6 == 0f && num5 > 0f) ? (num7 / num5) : 0f);
+            /* what cannot take its share leaves it to the others */
+            if (num8 > 0f) for (int round = 0; round < 6; round++) { float left = num7; int free = 0; foreach (Node k in n.kids) if (!k.space && k.growW == true) { if (k.w + num8 >= k.maxW) left -= Mathf.Max(0f, k.maxW - k.w); else free++; } if (free == 0) break; float each = left / free; if (each <= num8 + .1f) break; num8 = each; }
             float b = ((num7 < 0f) ? ((0f - num7) / Mathf.Max(1f, n.kids.Where((Node k) => !k.space).Sum((Node k) => Mathf.Max(0f, k.w - k.minW)))) : 0f);
             foreach (Node kid4 in n.kids)
             {
@@ -2281,7 +2285,7 @@ public static partial class GUILayoutUtility
     public static Rect GetRect(float width, float height, GUIStyle style, params GUILayoutOption[] options) => GetRect(width, height, options);
 
     /// A place that takes at least the first width and height and grows up to the second ones.
-    public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, params GUILayoutOption[] options) => Next(() => { var n = new Node { w = minWidth, minW = minWidth, maxW = maxWidth, h = minHeight, minH = minHeight, maxH = maxHeight, growW = maxWidth > minWidth, growH = maxHeight > minHeight }; Opt(n, options); return n; }).r;
+    public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, params GUILayoutOption[] options) => Next(() => { var n = new Node { w = minWidth, minW = minWidth, maxW = maxWidth, h = minHeight, minH = minHeight, maxH = maxHeight, growW = maxWidth > minWidth, growH = maxHeight > minHeight }; if (minHeight == maxHeight && minHeight is >= 14 and <= 24) n.h = n.minH = n.maxH = 30; Opt(n, options); return n; }).r;
 
     public static Rect GetRect(float minWidth, float maxWidth, float minHeight, float maxHeight, GUIStyle style, params GUILayoutOption[] options) => GetRect(minWidth, maxWidth, minHeight, maxHeight, options);
 
@@ -12074,7 +12078,7 @@ public sealed class Form
     private void PlaceCell(Cell c, GUILayoutOption[] o)
     {
         float h = talls.TryGetValue(c.id, out var t) ? t : c.kind is "area" ? 76f : 34f;
-        Rect r = at ?? GUILayoutUtility.GetRect(c.width > 0f ? c.width : 60f, h, [GUILayout.ExpandWidth(c.width <= 0f && c.wide), .. (o ?? [])]);
+        Rect r = at ?? GUILayoutUtility.GetRect(c.width > 0f ? c.width : 60f, h, [GUILayout.ExpandWidth(c.width <= 0f && c.wide), .. (o ?? []).Select(x => x.kind == 0 && x.v < 32 ? GUILayout.Width(32) : x)]);
         if (at == null && c.depth > 0) { r.xMin += c.depth * 15; c.depth = 0; }
         if (GUILayoutUtility.layout) return;
         c.rect = GuiPaint.Whole(r);
@@ -13935,9 +13939,12 @@ public sealed partial class GUISkin : ScriptableObject
         return FindStyle(styleName) ?? GUIStyle.none;
     }
 
+    /// The styles of the editor, which its tools ask for by name.
+    internal static Func<string, GUIStyle> named;
+
     public GUIStyle FindStyle(string styleName)
     {
-        return customStyles.FirstOrDefault((GUIStyle s) => s.name == styleName) ?? new GUIStyle[14]
+        return customStyles.FirstOrDefault((GUIStyle s) => s.name == styleName) ?? named?.Invoke(styleName) ?? new GUIStyle[14]
         {
             label, box, button, toggle, textField, textArea, window, horizontalSlider, horizontalSliderThumb, verticalSlider,
             verticalSliderThumb, horizontalScrollbar, verticalScrollbar, scrollView

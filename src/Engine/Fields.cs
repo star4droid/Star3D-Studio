@@ -15,6 +15,9 @@ public sealed class Field {
     OldName = Get<FormerlySerializedAsAttribute>()?.oldName;
 }
     public T Get<T>() where T : Attribute => Attributes.OfType<T>().FirstOrDefault(); public object Read(object o) => f != null ? f.GetValue(o) : p.GetValue(o); public void Write(object o, object v) { if (f != null) f.SetValue(o, v); else p.SetValue(o, v); }
+    static readonly ConditionalWeakTable<Type, Field[]> needs = new();
+    /// Saved fields of scripts are never null, as in Unity: a text is empty, a list has nothing in it, and a class of the script is a new one.
+    public static void Settle(object o, int deep = 0) { if (o == null || deep > 6) return; var t = o.GetType(); if (t.Assembly == typeof(Field).Assembly) return; foreach (var x in needs.GetValue(t, k => Of(k).Where(x => x.f != null && !x.ByRef && !x.Type.IsValueType && (x.Type == typeof(string) || Element(x.Type) != null || IsBlock(x.Type))).ToArray())) { var v = x.f.GetValue(o); if (v == null) { try { v = New(x.Type); } catch { continue; } x.f.SetValue(o, v); } if (IsBlock(x.Type)) Settle(v, deep + 1); } }
     static readonly ConditionalWeakTable<Type, Field[]> cache = new(); public static Field[] Of(Type t) => cache.GetValue(t, Build);
     private static Field[] Build(Type t)
 {
@@ -34,7 +37,7 @@ public sealed class Field {
         {
             if (item2 is FieldInfo fieldInfo)
             {
-                if (!fieldInfo.IsInitOnly && !fieldInfo.IsLiteral && !fieldInfo.IsNotSerialized && (fieldInfo.IsPublic || fieldInfo.IsDefined(typeof(SerializeField)) || fieldInfo.IsDefined(typeof(SerializeReference))) && !fieldInfo.IsDefined(typeof(CompilerGeneratedAttribute)) && (Saves(fieldInfo.FieldType) || fieldInfo.IsDefined(typeof(SerializeReference))))
+                if (!fieldInfo.IsInitOnly && !fieldInfo.IsLiteral && !fieldInfo.IsNotSerialized && (fieldInfo.IsPublic || fieldInfo.IsDefined(typeof(SerializeField)) || fieldInfo.IsDefined(typeof(SerializeReference))) && (!fieldInfo.IsDefined(typeof(CompilerGeneratedAttribute)) || fieldInfo.IsDefined(typeof(SerializeField)) || fieldInfo.IsDefined(typeof(SerializeReference))) && (Saves(fieldInfo.FieldType) || fieldInfo.IsDefined(typeof(SerializeReference))))
                 {
                     list2.Add(new Field(fieldInfo));
                 }

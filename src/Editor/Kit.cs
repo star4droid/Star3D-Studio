@@ -144,11 +144,13 @@ static class Ui {
     public static string Ltr(string s) => L.Rtl ? "\u2066" + s + "\u2069" : s;
     public static string Soft(string s) { if (s == null || s.Length < 14 || s.Any(c => c > 0x2FF)) return s; var b = new System.Text.StringBuilder(); for (int i = 0; i < s.Length; i++) { b.Append(s[i]); if (i + 1 < s.Length && (char.IsLower(s[i]) && char.IsUpper(s[i + 1]) || s[i] is ':' && s[i + 1] != ' ' || s[i] is '_' or '(' or '/' or '.')) b.Append('\u200B'); } return b.ToString(); }
     /// Shows a number and never selects its text, so the phone puts no selection mark over the page.
-    sealed class NumField : TextBox { protected override Type StyleKeyOverride => typeof(TextBox); protected override void OnPointerPressed(PointerPressedEventArgs e) { } protected override void OnPointerMoved(PointerEventArgs e) { } protected override void OnPointerReleased(PointerReleasedEventArgs e) { } }
+    /// A finger that slides over a box scrolls the page. Only a tap starts typing.
+    internal sealed class TapBox : TextBox { protected override Type StyleKeyOverride => typeof(TextBox); bool later; Point down; protected override void OnPointerPressed(PointerPressedEventArgs e) { later = e.Pointer.Type == Avalonia.Input.PointerType.Touch && !IsFocused && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ScrollViewer>(this) != null; down = e.GetPosition(this); if (!later) base.OnPointerPressed(e); } protected override void OnPointerMoved(PointerEventArgs e) { if (!later) base.OnPointerMoved(e); } protected override void OnPointerReleased(PointerReleasedEventArgs e) { if (!later) { base.OnPointerReleased(e); return; } later = false; var p = e.GetPosition(this); if (Math.Abs(p.X - down.X) + Math.Abs(p.Y - down.Y) > 14 || !IsEffectivelyEnabled || !new Rect(Bounds.Size).Contains(p)) return; Focus(NavigationMethod.Pointer); if (Avalonia.VisualTree.VisualExtensions.FindDescendantOfType<Avalonia.Controls.Presenters.TextPresenter>(this) is { } t && e.GetPosition(t) is var q) { var hit = t.TextLayout.HitTestPoint(q); CaretIndex = Math.Clamp(hit.TextPosition + (hit.IsTrailing ? 1 : 0), 0, Text?.Length ?? 0); } e.Handled = true; } }
+    internal sealed class NumField : TextBox { public Func<string> Full; protected override Type StyleKeyOverride => typeof(TextBox); protected override void OnPointerPressed(PointerPressedEventArgs e) { } protected override void OnPointerMoved(PointerEventArgs e) { } protected override void OnPointerReleased(PointerReleasedEventArgs e) { } }
     static void Dress(TextBox t, string hint, bool multi) { t.FontSize = S.Pt(14); t.MinHeight = S.Hit; t.Padding = new(10, 8); t.Background = C.Field; t.Foreground = C.Text; t.BorderBrush = C.Line; t.BorderThickness = new(1); t.CornerRadius = new(6); t.PlaceholderText = hint; t.PlaceholderForeground = C.Dim; t.VerticalContentAlignment = multi ? VerticalAlignment.Top : VerticalAlignment.Center; t.CaretBrush = C.Text; t.SelectionBrush = C.Accent; t.MinWidth = 0; t.AcceptsReturn = multi; t.TextWrapping = multi ? TextWrapping.Wrap : TextWrapping.NoWrap; }
     public static TextBox Input(string s, Action<string> done = null, string hint = null, bool number = false, bool multi = false)
 {
-    TextBox t = (number ? new NumField() : new TextBox());
+    TextBox t = (number ? new NumField() : new TapBox());
     t.Text = s;
     Dress(t, hint, multi);
     if (number)
@@ -162,7 +164,7 @@ static class Ui {
         {
             if (t.IsEffectivelyEnabled)
             {
-                NumPad.Open((t.Tag as string) ?? hint, t.Text, whole: false, (string v) =>
+                NumPad.Open((t.Tag as string) ?? hint, (t as NumField)?.Full?.Invoke() is { Length: > 0 } full ? full : t.Text, whole: false, (string v) =>
                 {
                     t.Text = v;
                     done?.Invoke(v);
@@ -2263,6 +2265,8 @@ static class L { public static string Lang { get; private set; } = "en"; public 
     ["Static values"] = "القيم الثابتة (static)",
     ["Static values begin anew"] = "تبدأ القيم الثابتة من جديد",
     ["Static values of scripts begin anew whenever the game is started in the editor, as they do on a phone. Off: they stay as the last play left them, and stopping is a little quicker"] = "القيم الثابتة (static) في السكربتات تبدأ من جديد كلما شُغّلت اللعبة في المحرر، كما يحدث على الهاتف. عند الإيقاف تبقى كما تركها آخر تشغيل، ويصبح إيقاف اللعبة أسرع قليلاً",
+    ["Beside the other panels"] = "بجانب بقية اللوحات",
+    ["Over the whole screen"] = "بملء الشاشة",
     ["Tap the state the arrow should lead to"] = "اضغط على الحالة التي يصل إليها السهم",
     ["The bone that carries the whole model along. Its movement becomes root motion."] = "العظم الذي يحمل النموذج كله. حركته تصبح Root Motion.",
     ["The first arrow whose conditions hold is taken; otherwise the default state starts."] = "يؤخذ أول سهم تتحقق شروطه، وإلا تبدأ الحالة الافتراضية.",

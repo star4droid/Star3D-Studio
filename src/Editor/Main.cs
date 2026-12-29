@@ -428,7 +428,7 @@ sealed class Main : UserControl, IDisposable {
     double laidW; /// Scrolls to the field being typed in, once the new sizes are in place.
     public static void Bring(Control at) => Dispatcher.UIThread.Post(() => (TopLevel.GetTopLevel(at)?.FocusManager?.GetFocusedElement() as Control)?.BringIntoView(), DispatcherPriority.Background);
     /// Places the bars and panels for the window's shape. They are only moved, never taken out: a field that is taken out loses the keyboard, and the scene its picture.
-    public void Relayout() { double w = Bounds.Width, h = Bounds.Height; if (w < 10 || h < 10) return; bool typing = Root.Keyboard > 80, wide = w >= 1000 && h >= 480, side = !wide && w > h && w >= 470; string mode = wide ? "wide" : side ? "side" : "tall"; if (typing && layout != null && Math.Abs(w - laidW) < 1) { mode = layout; wide = mode == "wide"; side = mode == "side"; } laidW = w; if (layout != mode) { layout = mode; var T = ("Hierarchy", "list-tree", (Control)tree); var I = ("Inspector", "sliders-horizontal", (Control)insp); var P = ("Project", "folder", (Control)files); var K = ("Console", "terminal", (Control)console); var N = ("Animation", "film", (Control)anim); var Q = ("Tiles", "layout-grid", (Control)tiles); var X = ("Terrain", "mountain", (Control)land); var W = ("Visual", "blocks", (Control)vis); var Z = ("Profiler", "activity", (Control)prof); var Y = ("Shader", "workflow", (Control)graph); var F = ("Effect", "sparkles", (Control)effect); var E = ("Entities", "boxes", (Control)entsP); var V = ("Shape", "cuboid", (Control)shape); var U = ("Timeline", "clapperboard", (Control)seq); var was = new[] { a.Current, low.Current }; string keep = low.Current is "Shape" or "Terrain" or "Shader" or "Effect" or "Timeline" or "Animation" or "Tiles" or "Profiler" or "Visual" or "Entities" ? low.Current : a.Current == "Hierarchy" && b.Current != null ? "Inspector" : a.Current; a.Set([], null, true); b.Set([], null, true); low.Set([], null, true); if (wide) { a.Set([T], null); b.Set([I], null); low.Set([P, K, V, X, N, U, Q, Y, F, W, Z, E], null); } else a.Set([T, I, P, K, V, X, N, U, Q, Y, F, W, Z, E], hide); foreach (var k in was) if (k != null) { if (low.Has(k)) low.Show(k); } if (keep != null && a.Has(keep)) a.Show(keep); }
+    public void Relayout() { double w = Bounds.Width, h = Bounds.Height; if (w < 10 || h < 10) return; bool typing = Root.Keyboard > 80, wide = w >= 1000 && h >= 480, side = !wide && w > h && w >= 470; string mode = wide ? "wide" : side ? "side" : "tall"; if (typing && layout != null && Math.Abs(w - laidW) < 1) { mode = layout; wide = mode == "wide"; side = mode == "side"; } laidW = w; if (layout != mode) { layout = mode; var T = ("Hierarchy", "list-tree", (Control)tree); var I = ("Inspector", "sliders-horizontal", (Control)insp); var P = ("Project", "folder", (Control)files); var K = ("Console", "terminal", (Control)console); var N = ("Animation", "film", (Control)anim); var Q = ("Tiles", "layout-grid", (Control)tiles); var X = ("Terrain", "mountain", (Control)land); var W = ("Visual", "blocks", (Control)vis); var Z = ("Profiler", "activity", (Control)prof); var Y = ("Shader", "workflow", (Control)graph); var F = ("Effect", "sparkles", (Control)effect); var E = ("Entities", "boxes", (Control)entsP); var V = ("Shape", "cuboid", (Control)shape); var U = ("Timeline", "clapperboard", (Control)seq); var was = new[] { a.Current, low.Current }; string keep = wins.Any(t => TabOf(t) == low.Current) || low.Current is "Shape" or "Terrain" or "Shader" or "Effect" or "Timeline" or "Animation" or "Tiles" or "Profiler" or "Visual" or "Entities" ? low.Current : a.Current == "Hierarchy" && b.Current != null ? "Inspector" : a.Current; a.Set([], null, true); b.Set([], null, true); low.Set([], null, true); if (wide) { a.Set([T], null); b.Set([I], null); low.Set([P, K, V, X, N, U, Q, Y, F, W, Z, E, .. ToolTabs], null); } else a.Set([T, I, P, K, V, X, N, U, Q, Y, F, W, Z, E, .. ToolTabs], hide); foreach (var k in was) if (k != null) { if (low.Has(k)) low.Show(k); } if (keep != null && a.Has(keep)) a.Show(keep); }
         var put = new HashSet<Control>(); void Put(Control c, int r, int col, int rs = 1, int cs = 1) { Grid.SetRow(c, r); Grid.SetColumn(c, col); Grid.SetRowSpan(c, rs); Grid.SetColumnSpan(c, cs); put.Add(c); } bool focusIn = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual f && a.IsVisualAncestorOf(f);
         if (wide) { double l = Math.Clamp(w * .21, 240, 380), rr = Math.Clamp(w * .26, 300, 460); grid.ColumnDefinitions = new($"{(int)l},*,{(int)rr}"); grid.RowDefinitions = new($"Auto,*,{(int)Math.Clamp(h * .36, 190, 420)}"); Put(top, 0, 0, 1, 3); Put(a, 1, 0); Put(viewBox, 1, 1); Put(b, 1, 2, 2); Put(low, 2, 0, 1, 2); } else if (side) { bool gone = typing && typeBar != null; double pw = panel ? Math.Clamp(w * .46, 250, 460) : 52; if (typing && focusIn) pw = w; if (gone) pw = 0; grid.ColumnDefinitions = pw >= w ? new("0,*") : new($"*,{(int)pw}"); grid.RowDefinitions = new("Auto,*"); if (!(typing && h < 260) && pw < w) Put(top, 0, 0); if (panel || gone) { if (pw < w) Put(viewBox, 1, 0); if (!gone) Put(a, 0, 1, 2); } else { Put(viewBox, 1, 0, 1, 2); Put(a, 0, 1); } } else { bool gone = typing && typeBar != null; double free = h - S.Hit; bool only = typing && focusIn && free < 420; double ph = !panel ? Math.Max(S.Hit, Math.Ceiling(S.Pt(14) * 1.65) + 8) + 1 : only ? free : Math.Clamp(h * frac, Math.Min(200, free), Math.Max(200, free - 160)); if (free - ph < 90 && panel && !only) ph = Math.Max(S.Hit, free - 90); if (gone) ph = 0; grid.ColumnDefinitions = new("*"); grid.RowDefinitions = new($"Auto,*,{(int)ph}"); Put(top, 0, 0); if (ph < free - 1) Put(viewBox, 1, 0); if (!gone) Put(a, 2, 0); bool gr = panel && !only && !gone; if (gr) Put(grip, 2, 0); a.Margin = new(0, gr ? 12 : 0, 0, 0); } if (wide || side) a.Margin = default; foreach (var c in new Control[] { viewBox, a, b, low, top, grip }) c.IsVisible = put.Contains(c); if (typing && focusIn) Bring(this);
         a.ShowBody(wide || panel, side && !panel); a.BorderSide(side, L.Rtl); Swap(hide, side ? panel ? "chevron-right" : "chevron-left" : panel ? "chevron-down" : "chevron-up"); View.Redraw(); }
@@ -440,7 +440,7 @@ sealed class Main : UserControl, IDisposable {
             list.Took(w.ElapsedMilliseconds); } finally { View.Hold = false; box?.Shut(); starting = false; } } bool starting;
     /// Says so when something is about to fall through everything.
     static void Bodiless() { var l = EditorState.All().Where(g => g.activeInHierarchy && (g.GetComponent<Rigidbody>() is { isKinematic: false } && g.GetComponentsInChildren<Collider>().Length == 0 || g.GetComponent<Rigidbody2D>() is { bodyType: RigidbodyType2D.Dynamic } && g.GetComponentsInChildren<Collider2D>().Length == 0)).ToArray(); foreach (var g in l) Debug.LogWarning(L.F("{0} has a body but no collider, so it falls through everything", g.name), g); if (l.Length > 0) Ui.Toast(L.F("{0} has a body but no collider, so it falls through everything", l[0].name)); }
-    public HierarchyPanel Tree_ => tree; Works.Work working; public WaitBox Box; public void Working(string name, string text, float at) { if (Box != null) { if (name != null) Box.Set(name + (string.IsNullOrEmpty(text) ? "" : "  " + text), at > 0 ? at : -1); return; } if (name == null) { working?.Dispose(); working = null; return; } working ??= Works.Begin(name); working.Name = name; working.Set(at > 0 ? at : -1, text); } Works.Work compiling; void Compiling() { bool on = Project.Current?.Compiling == true && !disposed; if (on) compiling ??= Works.Begin(L.T("Compiling scripts")); else { compiling?.Dispose(); compiling = null; } }
+    public HierarchyPanel Tree_ => tree; public ProjectPanel Files_ => files; Works.Work working; public WaitBox Box; public void Working(string name, string text, float at) { if (Box != null) { if (name != null) Box.Set(name + (string.IsNullOrEmpty(text) ? "" : "  " + text), at > 0 ? at : -1); return; } if (name == null) { working?.Dispose(); working = null; return; } working ??= Works.Begin(name); working.Name = name; working.Set(at > 0 ? at : -1, text); } Works.Work compiling; void Compiling() { bool on = Project.Current?.Compiling == true && !disposed; if (on) compiling ??= Works.Begin(L.T("Compiling scripts")); else { compiling?.Dispose(); compiling = null; } }
     /// Asks for a name and keeps the scene under it. True when it was saved.
     public async Task<bool> SaveAs() { if (EditorState.Playing || EditorState.PrefabPath != null) return false; var was = EditorState.ScenePath; var n = await Ui.Ask(L.T("Save the scene as"), was == null ? "New Scene" : Path.GetFileNameWithoutExtension(was), L.T("Save"), L.T("Name")); n = string.Concat((n ?? "").Split(Path.GetInvalidFileNameChars())).Trim(); if (n == "") return false; EditorState.SaveAs(Project.Current.Free(was == null ? "Assets/Scenes" : was[..was.LastIndexOf('/')], n, ".scene")); Paint(); Ui.Toast(L.T("Saved")); return true; }
     public void Save() { if (EditorState.Playing) return; anim.Quit(); codePage?.Store(); if (EditorState.ScenePath == null) { _ = SaveAs(); return; } if (EditorState.Save()) Ui.Toast(L.T("Saved")); else if (EditorState.ScenePath == null) _ = SaveAs(); } public void AutoSave() { codePage?.Store(); if (!EditorState.Playing) anim.Quit(); if (!EditorState.Playing && EditorState.Dirty) EditorState.Save(); }
@@ -481,7 +481,7 @@ sealed class Main : UserControl, IDisposable {
     page = null;
     if (userControl is WindowPage windowPage)
     {
-        windowPage.Window.Close();
+        if (!windowPage.Moving) windowPage.Window.Close();
     }
     Cover(null);
     insp.Build();
@@ -513,35 +513,36 @@ sealed class Main : UserControl, IDisposable {
 
     private Strip strip;
 
+    // --- the windows of tools, as tabs beside the other panels or over everything
+    readonly List<WindowPage> wins = new(); EditorWindow touched; internal void Touched(EditorWindow w) { if (touched == w) return; var was = touched; touched = w; if (was != null && was != w) UnityEditor.Editor.Tell(was, "OnLostFocus"); if (w != null) UnityEditor.Editor.Tell(w, "OnFocus"); }
+    string TabOf(WindowPage p) { var t = p.Title; int same = wins.TakeWhile(x => x != p).Count(x => x.Title == t); return same == 0 ? t : t + " " + (same + 1); } (string, string, Control)[] ToolTabs => wins.Select(p => (TabOf(p), "app-window", (Control)p)).ToArray(); void Retab() { layout = null; Relayout(); Badges(); }
+    EditorWindow Front() { if (page is WindowPage p) return p.Window; var on = wins.Where(x => x.IsEffectivelyVisible).Select(x => x.Window).ToList(); return touched != null && on.Contains(touched) ? touched : on.LastOrDefault(); }
     public void OpenWindow(EditorWindow w)
     {
-        if (page is WindowPage { Window: { } window } && (object)window == w)
-        {
-            Scripted.Again?.Invoke();
-            return;
-        }
-        View.Look(null);
-        ClosePage(sure: true);
-        page = new WindowPage(this, w);
-        Cover(page);
+        EditorWindow.front = Front; if (page is WindowPage { Window: { } window } && (object)window == w) { Scripted.Again?.Invoke(); return; }
+        if (wins.Find(x => x.Window == w) is { } there) { if (there.Retitle()) Retab(); if (page is WindowPage) ClosePage(sure: true); Show(TabOf(there)); Touched(w); Scripted.Again?.Invoke(); return; }
+        View.Look(null); if (w.floats) { ClosePage(sure: true); page = new WindowPage(this, w); Cover(page); Touched(w); } else DockWindow(w);
     }
-
+    public void DockWindow(EditorWindow w) { if (page is WindowPage p && p.Window == w) { p.Moving = true; ClosePage(sure: true); } else if (page != null) ClosePage(sure: true); if (wins.All(x => x.Window != w)) wins.Add(new WindowPage(this, w, true)); Retab(); Show(TabOf(wins.Find(x => x.Window == w))); Touched(w); KeepTools(); }
+    public void FloatWindow(EditorWindow w) { if (wins.RemoveAll(x => x.Window == w) > 0) Retab(); ClosePage(sure: true); page = new WindowPage(this, w); Cover(page); Touched(w); }
     public void CloseWindow(EditorWindow w)
     {
-        if (page is WindowPage windowPage && (object)windowPage.Window == w)
-        {
-            ClosePage(sure: true);
-        }
+        if (touched == w) touched = null; if (page is WindowPage windowPage && (object)windowPage.Window == w) ClosePage(sure: true); if (wins.RemoveAll(x => x.Window == w) > 0) { Retab(); KeepTools(); }
     }
 
+    /// After new scripts were loaded the windows go on where they were.
     public void Reopen()
     {
-        if (page is WindowPage)
-        {
-            ClosePage(sure: true);
-        }
+        var full = page as WindowPage; var old = wins.ToArray(); bool first = !restored; restored = true; if (full != null) { full.Moving = true; ClosePage(sure: true); } string on = low.Current ?? a.Current; wins.Clear(); touched = null;
+        foreach (var p in old) if (EditorWindow.Renewed(p.Window) is { } n) wins.Add(new WindowPage(this, n, true)); if (first) Restore();
+        if (old.Length > 0 || wins.Count > 0) { Retab(); if (on != null && (a.Has(on) || low.Has(on))) { if (low.Has(on)) low.Show(on); else a.Show(on); } }
+        if (full != null && EditorWindow.Renewed(full.Window) is { } f) { page = new WindowPage(this, f); Cover(page); }
         Insp.Build();
     }
+    bool restored; string ToolFile => Path.Combine(Project.Current.Root, "Library", "Windows.json");
+    /// Which windows stand beside the panels is remembered for the next time the project is opened.
+    internal void KeepTools() { try { Directory.CreateDirectory(Path.GetDirectoryName(ToolFile)); var l = new System.Text.Json.Nodes.JsonArray(); foreach (var p in wins) l.Add(new System.Text.Json.Nodes.JsonObject { ["type"] = p.Window.GetType().FullName, ["title"] = p.Title, ["data"] = UnityEditor.EditorJsonUtility.ToJson(p.Window) }); File.WriteAllText(ToolFile, l.ToJsonString()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { } }
+    void Restore() { try { if (!File.Exists(ToolFile) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(ToolFile)) is not System.Text.Json.Nodes.JsonArray l) return; foreach (var x in l) { var t = Types.Every.FirstOrDefault(y => y.FullName == (string)x["type"]); if (t == null || !typeof(EditorWindow).IsAssignableFrom(t) || EditorWindow.Opened.Any(w => w.GetType() == t)) continue; var w = (EditorWindow)ScriptableObject.CreateInstance(t); UnityEditor.EditorJsonUtility.FromJsonOverwrite((string)x["data"], w); w.titleContent = new GUIContent((string)x["title"]); EditorWindow.front = Front; w.Restore_(); wins.Add(new WindowPage(this, w, true)); } } catch (Exception e) { Debug.LogException(e); } }
 
     public void OpenAny(string f)
     {

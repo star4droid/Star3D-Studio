@@ -109,7 +109,7 @@ public static class Json {
             Debug.LogWarning($"{target.GetType().Name}.{field.Name} was not loaded: {ex.Message}");
         }
     }
-    (target as Component)?.AfterLoad();
+    Field.Settle(target); (target as Component)?.AfterLoad();
 }
     public static T Read<T>(JsonNode n, T into, Func<JsonNode, Type, Object> refs) { if (n is JsonObject o) Fill(into, o, refs); return into; }
     public static bool Same(JsonNode a, JsonNode b) => JsonNode.DeepEquals(a, b); public static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, IndentSize = 1, TypeInfoResolver = JsonSerializerOptions.Default.TypeInfoResolver, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

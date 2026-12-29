@@ -273,44 +273,6 @@ public sealed partial class VisualTreeAsset : Asset
 }
 
 
-public partial class FloatField : TextField, INotifyValueChanged<float>
-{
-    public new float value
-    {
-        get
-        {
-            if (!float.TryParse(base.value, NumberStyles.Float, CultureInfo.InvariantCulture, out var result))
-            {
-                return 0f;
-            }
-            return result;
-        }
-        set
-        {
-            float num = this.value;
-            if (num != value)
-            {
-                base.SetValueWithoutNotify(value.ToString(CultureInfo.InvariantCulture));
-                Send(ChangeEvent<float>.GetPooled(num, value));
-            }
-        }
-    }
-
-    public void SetValueWithoutNotify(float v)
-    {
-        base.SetValueWithoutNotify(v.ToString(CultureInfo.InvariantCulture));
-    }
-
-    private protected override void Typed(string s)
-    {
-        float num = value;
-        base.SetValueWithoutNotify(s);
-        if (value != num)
-        {
-            Send(ChangeEvent<float>.GetPooled(num, value));
-        }
-    }
-}
 
 
 public enum Overflow
@@ -993,12 +955,15 @@ public partial class VisualElement : Focusable, ITransform
         }
     }
 
+    /// What the box inside holds has changed.
+    internal virtual void Childed() { }
+
     internal void PutIn(int i, VisualElement e)
     {
         e.RemoveFromHierarchy();
         kids.Insert(Math.Min(i, kids.Count), e);
         e.up = this;
-        Dirty();
+        Dirty(); up?.Childed();
         e.Send(new AttachToPanelEvent
         {
             bubbles = false
@@ -1011,8 +976,8 @@ public partial class VisualElement : Focusable, ITransform
         {
             element.Let();
             element.up.kids.Remove(element);
-            Dirty();
-            element.up = null;
+            Dirty(); var from = element.up;
+            element.up = null; from.up?.Childed();
             element.Send(new DetachFromPanelEvent
             {
                 bubbles = false
@@ -1268,6 +1233,12 @@ internal sealed partial class PanelBox : MaskableGraphic, IPointerDownHandler, I
                 V(-1f, 0.6f);
                 V(1f, 0.6f);
                 V(0f, -0.6f);
+            }
+            else if (e.arrow == 3)
+            {
+                V(-1f, -0.6f);
+                V(0f, 0.6f);
+                V(1f, -0.6f);
             }
             else
             {
@@ -1556,116 +1527,6 @@ public partial class TemplateContainer : BindableElement
 }
 
 
-public partial class TextField : BaseField<string>
-{
-    internal readonly VisualElement input;
-
-    private TMP_InputField f;
-
-    public bool multiline { get; set; }
-
-    public bool isPasswordField { get; set; }
-
-    public int maxLength { get; set; } = -1;
-
-    public bool isReadOnly { get; set; }
-
-    public string placeholderText { get; set; } = "";
-
-    public string text => value;
-
-    private protected virtual string Shown => value ?? "";
-
-    public TextField()
-    {
-        input = In("unity-text-field__input");
-        SetValueWithoutNotify("");
-    }
-
-    public TextField(string l)
-        : this()
-    {
-        label = l;
-    }
-
-    private protected virtual void Typed(string s)
-    {
-        value = s;
-    }
-
-    internal override void Built()
-    {
-        if (Doc?.Frame == null && !(input.go == null) && ((object)f == null || f.destroyed || (object)f.gameObject != input.go))
-        {
-            f = input.go.AddComponent<TMP_InputField>();
-            GameObject gameObject = UIDocument.New("text");
-            gameObject.transform.SetParent(input.go.transform, worldPositionStays: false);
-            TextMeshProUGUI textMeshProUGUI = gameObject.AddComponent<TextMeshProUGUI>();
-            RectTransform rectTransform = textMeshProUGUI.rectTransform;
-            rectTransform.anchorMin = default;
-            rectTransform.anchorMax = Vector2.one;
-            rectTransform.offsetMin = new Vector2(8f, 2f);
-            rectTransform.offsetMax = new Vector2(-8f, -2f);
-            textMeshProUGUI.enableWordWrapping = multiline;
-            textMeshProUGUI.alignment = (multiline ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.Left);
-            f.textViewport = rectTransform;
-            f.textComponent = textMeshProUGUI;
-            f.onValueChanged.AddListener(Typed);
-        }
-    }
-
-    internal override void Laid()
-    {
-        if ((object)f != null && !f.destroyed)
-        {
-            TMP_Text textComponent = f.textComponent;
-            textComponent.fontSize = input.V<StyleLength>("font-size").Of(0f) ?? 14f;
-            StyleColor styleColor = input.V<StyleColor>("color");
-            textComponent.color = (styleColor.set ? styleColor.value : Color.black);
-            f.readOnly = isReadOnly;
-            f.interactable = enabledInHierarchy;
-            if (maxLength > 0)
-            {
-                f.characterLimit = maxLength;
-            }
-            if (isPasswordField)
-            {
-                f.contentType = InputFieldBase.ContentType.Password; f.asteriskChar = maskChar;
-            }
-            else if (multiline)
-            {
-                f.lineType = InputFieldBase.LineType.MultiLineNewline;
-            }
-            if (!f.isFocused && f.text != Shown)
-            {
-                f.SetTextWithoutNotify(Shown);
-            }
-        }
-    }
-
-    internal override void Attribute(string k, string v)
-    {
-        switch (k)
-        {
-        case "multiline":
-            multiline = v == "true";
-            break;
-        case "password":
-        case "is-password-field":
-            isPasswordField = v == "true";
-            break;
-        case "max-length":
-            maxLength = int.Parse(v);
-            break;
-        case "readonly":
-            isReadOnly = v == "true";
-            break;
-        default:
-            base.Attribute(k, v);
-            break;
-        }
-    }
-}
 
 public sealed class ClickEvent : PointerEventBase<ClickEvent>
 {
@@ -2527,190 +2388,7 @@ public sealed class GeometryChangedEvent : EventBase<GeometryChangedEvent>
     public static GeometryChangedEvent GetPooled(Rect a, Rect b) => new() { oldRect = a, newRect = b, bubbles = false };
 }
 
-public partial class DropdownField : BaseField<string>
-{
-    private readonly Label shown = new Label();
 
-    private VisualElement list;
-
-    public List<string> choices { get; set; } = new List<string>();
-
-    public int index
-    {
-        get
-        {
-            return choices.IndexOf(value);
-        }
-        set
-        {
-            this.value = ((value >= 0 && value < choices.Count) ? choices[value] : "");
-        }
-    }
-
-    public DropdownField()
-    {
-        VisualElement visualElement = In("unity-popup-field__input");
-        visualElement.Add(shown);
-        shown.AddToClassList("unity-popup-field__text");
-        VisualElement visualElement2 = new VisualElement
-        {
-            arrow = 1
-        };
-        visualElement2.AddToClassList("unity-popup-field__arrow");
-        visualElement.Add(visualElement2);
-    }
-
-    public DropdownField(List<string> c, int i = 0)
-        : this()
-    {
-        choices = c;
-        index = i;
-    }
-
-    public DropdownField(string l, List<string> c, int i = 0)
-        : this(c, i)
-    {
-        label = l;
-    }
-
-    private protected override void Show()
-    {
-        if (shown != null)
-        {
-            shown.text = formatSelectedValueCallback != null && value != null ? formatSelectedValueCallback(value) : value ?? "";
-        }
-    }
-
-    private protected override void Own(EventBase e)
-    {
-        if (e is ClickEvent && enabledInHierarchy)
-        {
-            if (list != null)
-            {
-                Shut();
-            }
-            else
-            {
-                Open();
-            }
-        }
-    }
-
-    private void Shut()
-    {
-        list?.RemoveFromHierarchy();
-        list = null;
-    }
-
-    private void Open()
-    {
-        UIDocument uIDocument = Doc;
-        if ((object)uIDocument == null)
-        {
-            return;
-        }
-        this.list = new VisualElement();
-        this.list.AddToClassList("unity-popup__shade");
-        this.list.RegisterCallback((ClickEvent _) =>
-        {
-            Shut();
-        });
-        this.list.RegisterCallback<NavigationCancelEvent>(_ => Shut());
-        ScrollView scrollView = new ScrollView();
-        scrollView.AddToClassList("unity-popup__list");
-        List<VisualElement> list = kids;
-        Rect rect = list[list.Count - 1].worldBound;
-        float num = uIDocument.root.rect.height - rect.yMax - 8f;
-        bool flag = num < 120f && rect.y > num;
-        scrollView.style.left = rect.x;
-        scrollView.style.width = rect.width;
-        if (flag)
-        {
-            scrollView.style.bottom = uIDocument.root.rect.height - rect.y + 2f;
-        }
-        else
-        {
-            scrollView.style.top = rect.yMax + 2f;
-        }
-        scrollView.style.maxHeight = Math.Max(80f, flag ? (rect.y - 8f) : num);
-        foreach (string choice in choices)
-        {
-            string q = choice;
-            Button button = new Button(() =>
-            {
-                Shut();
-                value = q;
-            })
-            {
-                text = formatListItemCallback != null ? formatListItemCallback(choice) : choice
-            };
-            button.AddToClassList("unity-popup__item");
-            if (choice == value)
-            {
-                button.AddToClassList("unity-popup__item--chosen");
-            }
-            scrollView.Add(button);
-        }
-        this.list.Add(scrollView);
-        uIDocument.root.Add(this.list);
-    }
-
-    internal override void Attribute(string k, string v)
-    {
-        if (k == "choices")
-        {
-            choices = (from x in v.Split(',')
-                select x.Trim()).ToList();
-        }
-        else if (k == "index")
-        {
-            index = int.Parse(v);
-        }
-        else
-        {
-            base.Attribute(k, v);
-        }
-    }
-}
-
-public partial class IntegerField : TextField, INotifyValueChanged<int>
-{
-    public new int value
-    {
-        get
-        {
-            if (!int.TryParse(base.value, out var result))
-            {
-                return 0;
-            }
-            return result;
-        }
-        set
-        {
-            int num = this.value;
-            if (num != value)
-            {
-                base.SetValueWithoutNotify(value.ToString());
-                Send(ChangeEvent<int>.GetPooled(num, value));
-            }
-        }
-    }
-
-    public void SetValueWithoutNotify(int v)
-    {
-        base.SetValueWithoutNotify(v.ToString());
-    }
-
-    private protected override void Typed(string s)
-    {
-        int num = value;
-        base.SetValueWithoutNotify(s);
-        if (value != num)
-        {
-            Send(ChangeEvent<int>.GetPooled(num, value));
-        }
-    }
-}
 
 public interface INotifyValueChanged<T>
 {
@@ -2778,7 +2456,7 @@ public partial class Foldout : BaseField<bool>
 
     public Foldout()
     {
-        h.AddToClassList("unity-foldout__text");
+        AddToClassList("unity-foldout"); h.AddToClassList("unity-foldout__text");
         top.AddToClassList("unity-foldout__toggle");
         tick.AddToClassList("unity-foldout__arrow");
         top.PutIn(0, tick);
@@ -3367,9 +3045,9 @@ public sealed partial class UIDocument : MonoBehaviour
                 num2++;
             }
         }
-        if (e is TextField textField)
+        if (e is ITyped)
         {
-            textField.Built();
+            e.Built();
         }
         e.Laid();
         if (size != rect.size)
@@ -3399,48 +3077,6 @@ public sealed partial class UIDocument : MonoBehaviour
     }
 }
 
-public partial class EnumField : DropdownField
-{
-    private Type t;
-
-    public new Enum value
-    {
-        get
-        {
-            if (!(t == null))
-            {
-                return (Enum)Enum.Parse(t, base.value);
-            }
-            return null;
-        }
-        set
-        {
-            base.value = value.ToString();
-        }
-    }
-
-    public EnumField()
-    {
-    }
-
-    public EnumField(Enum v)
-    {
-        Init(v);
-    }
-
-    public EnumField(string l, Enum v)
-        : this(v)
-    {
-        label = l;
-    }
-
-    public void Init(Enum v)
-    {
-        t = v.GetType();
-        choices = Enum.GetNames(t).ToList();
-        SetValueWithoutNotify(v.ToString());
-    }
-}
 
 public partial class RadioButton : Toggle
 {
@@ -4240,4 +3876,236 @@ public enum TrickleDown
 {
     NoTrickleDown,
     TrickleDown
+}
+/// What every field that is typed into shares, whatever the kind of its value.
+public abstract partial class TextInputBaseField<T> : BaseField<T>, ITyped
+{
+    internal readonly VisualElement input;
+
+    private TMP_InputField f;
+
+    public bool multiline { get; set; }
+
+    public bool isPasswordField { get; set; }
+
+    public int maxLength { get; set; } = -1;
+
+    public bool isReadOnly { get; set; }
+
+    public string placeholderText { get; set; } = "";
+
+    private protected string raw = "";
+
+    public string text { get => raw; protected set => raw = value ?? ""; }
+
+    protected abstract string ValueToString(T value);
+
+    protected abstract bool StringToValue(string str, out T value);
+
+    public override void SetValueWithoutNotify(T newValue)
+    {
+        raw = ValueToString(newValue) ?? "";
+        base.SetValueWithoutNotify(newValue);
+    }
+
+    private protected virtual string Shown => raw;
+
+    protected TextInputBaseField()
+    {
+        input = In("unity-text-field__input"); input.AddToClassList("unity-base-text-field__input");
+    }
+
+    private protected virtual void Typed(string s)
+    {
+        T was = value;
+        raw = s;
+        if (!StringToValue(s, out T now) || EqualityComparer<T>.Default.Equals(was, now)) return;
+        base.SetValueWithoutNotify(now);
+        Send(ChangeEvent<T>.GetPooled(was, now));
+    }
+
+    internal override void Built()
+    {
+        if (Doc?.Frame == null && !(input.go == null) && ((object)f == null || f.destroyed || (object)f.gameObject != input.go))
+        {
+            f = input.go.AddComponent<TMP_InputField>();
+            GameObject gameObject = UIDocument.New("text");
+            gameObject.transform.SetParent(input.go.transform, worldPositionStays: false);
+            TextMeshProUGUI textMeshProUGUI = gameObject.AddComponent<TextMeshProUGUI>();
+            RectTransform rectTransform = textMeshProUGUI.rectTransform;
+            rectTransform.anchorMin = default;
+            rectTransform.anchorMax = Vector2.one;
+            rectTransform.offsetMin = new Vector2(8f, 2f);
+            rectTransform.offsetMax = new Vector2(-8f, -2f);
+            textMeshProUGUI.enableWordWrapping = multiline;
+            textMeshProUGUI.alignment = (multiline ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.Left);
+            f.textViewport = rectTransform;
+            f.textComponent = textMeshProUGUI;
+            f.onValueChanged.AddListener(Typed);
+        }
+    }
+
+    internal override void Laid()
+    {
+        if ((object)f != null && !f.destroyed)
+        {
+            TMP_Text textComponent = f.textComponent;
+            textComponent.fontSize = input.V<StyleLength>("font-size").Of(0f) ?? 14f;
+            StyleColor styleColor = input.V<StyleColor>("color");
+            textComponent.color = (styleColor.set ? styleColor.value : Color.black);
+            f.readOnly = isReadOnly;
+            f.interactable = enabledInHierarchy;
+            if (maxLength > 0)
+            {
+                f.characterLimit = maxLength;
+            }
+            if (isPasswordField)
+            {
+                f.contentType = InputFieldBase.ContentType.Password; f.asteriskChar = maskChar;
+            }
+            else if (multiline)
+            {
+                f.lineType = InputFieldBase.LineType.MultiLineNewline;
+            }
+            if (!f.isFocused && f.text != Shown)
+            {
+                f.SetTextWithoutNotify(Shown);
+            }
+        }
+    }
+
+    internal override void Attribute(string k, string v)
+    {
+        switch (k)
+        {
+        case "multiline":
+            multiline = v == "true";
+            break;
+        case "password":
+        case "is-password-field":
+            isPasswordField = v == "true";
+            break;
+        case "max-length":
+            maxLength = int.Parse(v);
+            break;
+        case "readonly":
+            isReadOnly = v == "true";
+            break;
+        default:
+            base.Attribute(k, v);
+            break;
+        }
+    }
+}
+/// A field that opens a list to choose from.
+public abstract partial class BasePopupField<TValueType, TValueChoice> : BaseField<TValueType>
+{
+    private protected readonly Label shown = new Label();
+
+    private protected VisualElement list;
+
+    public virtual List<TValueChoice> choices { get; set; } = new List<TValueChoice>();
+
+    public string text => shown.text;
+
+    private protected abstract string Name(TValueType v);
+
+    private protected abstract IEnumerable<(string name, TValueType v)> Options();
+
+    protected BasePopupField()
+    {
+        VisualElement visualElement = In("unity-popup-field__input");
+        visualElement.Add(shown);
+        shown.AddToClassList("unity-popup-field__text");
+        VisualElement visualElement2 = new VisualElement
+        {
+            arrow = 1
+        };
+        visualElement2.AddToClassList("unity-popup-field__arrow");
+        visualElement.Add(visualElement2);
+    }
+
+    private protected override void Show()
+    {
+        if (shown != null)
+        {
+            shown.text = Name(value) ?? "";
+        }
+    }
+
+    private protected override void Own(EventBase e)
+    {
+        if (e is ClickEvent && enabledInHierarchy)
+        {
+            if (list != null)
+            {
+                Shut();
+            }
+            else
+            {
+                Open();
+            }
+        }
+    }
+
+    private protected void Shut()
+    {
+        list?.RemoveFromHierarchy();
+        list = null;
+    }
+
+    private protected void Open()
+    {
+        UIDocument uIDocument = Doc;
+        if ((object)uIDocument == null)
+        {
+            return;
+        }
+        this.list = new VisualElement();
+        this.list.AddToClassList("unity-popup__shade");
+        this.list.RegisterCallback((ClickEvent _) =>
+        {
+            Shut();
+        });
+        this.list.RegisterCallback<NavigationCancelEvent>(_ => Shut());
+        ScrollView scrollView = new ScrollView();
+        scrollView.AddToClassList("unity-popup__list");
+        List<VisualElement> list = kids;
+        Rect rect = list[list.Count - 1].worldBound;
+        float num = uIDocument.root.rect.height - rect.yMax - 8f;
+        bool flag = num < 120f && rect.y > num;
+        scrollView.style.left = rect.x;
+        scrollView.style.width = rect.width;
+        if (flag)
+        {
+            scrollView.style.bottom = uIDocument.root.rect.height - rect.y + 2f;
+        }
+        else
+        {
+            scrollView.style.top = rect.yMax + 2f;
+        }
+        scrollView.style.maxHeight = Math.Max(80f, flag ? (rect.y - 8f) : num);
+        foreach (var (name, choice) in Options())
+        {
+            TValueType q = choice;
+            Button button = new Button(() =>
+            {
+                Shut();
+                value = q;
+            })
+            {
+                text = name
+            };
+            button.AddToClassList("unity-popup__item");
+            if (EqualityComparer<TValueType>.Default.Equals(choice, value))
+            {
+                button.AddToClassList("unity-popup__item--chosen");
+            }
+            scrollView.Add(button);
+        }
+        this.list.Add(scrollView);
+        uIDocument.root.Add(this.list);
+    }
+
+    protected override void ExecuteDefaultActionAtTarget(EventBase evt) { if (evt is NavigationSubmitEvent && enabledInHierarchy && list == null) Open(); }
 }
