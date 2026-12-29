@@ -4,10 +4,19 @@ namespace Star3D;
 public abstract class GameFiles {
     /* files that were read and taken apart beside the drawing, until the thing itself is made */ readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long at, object what)> ahead = new(); object Taken(string rel) => ahead.TryRemove(rel, out var x) && x.at == Stamp(rel) ? x.what : null; JsonNode Tree(string rel) => Taken(rel) as JsonNode ?? JsonNode.Parse(Text(rel)); public void Forget_() => ahead.Clear();
     static readonly System.Text.RegularExpressions.Regex leads = new("\"([0-9a-f]{32})[\"#]", System.Text.RegularExpressions.RegexOptions.Compiled);
-    byte[] Next(string rel, string x) {         x = x.Replace('\\', '/');         string rel2 = Flat(rel.Substring(0, rel.LastIndexOf('/') + 1) + x);         if (Has(rel2))         {             return Read(rel2);         }         string fn = x.Substring(x.LastIndexOf('/') + 1);         string text = All.FirstOrDefault((string k) =>         {             if (k.EndsWith(fn, StringComparison.OrdinalIgnoreCase))             {                 if (k.Length != fn.Length)                 {                     int num = fn.Length + 1;                     return k[k.Length - num] == '/';                 }                 return true;             }             return false;         });         if (text == null)         {             return null;         }         return Read(text);     }
+    string Beside(string rel, string x) {         x = x.Replace('\\', '/');         string rel2 = Flat(rel.Substring(0, rel.LastIndexOf('/') + 1) + x);         if (Has(rel2))         {             return rel2;         }         string fn = x.Substring(x.LastIndexOf('/') + 1);         string text = All.FirstOrDefault((string k) =>         {             if (k.EndsWith(fn, StringComparison.OrdinalIgnoreCase))             {                 if (k.Length != fn.Length)                 {                     int num = fn.Length + 1;                     return k[k.Length - num] == '/';                 }                 return true;             }             return false;         });         if (text == null)         {             return null;         }         return text;     }
+    byte[] Next(string rel, string x) => Beside(rel, x) is { } p ? Read(p) : null;
+    /// Takes a model apart. Pictures that lie in the project keep their place there, so that the model wears the picture of the project with its own settings.
+    internal ModelData Open(string rel, ModelSettings st)
+    {
+        var from = new Dictionary<byte[], string>(ReferenceEqualityComparer.Instance);
+        var m = ModelData.Load(Read(rel), rel, x => { if (Beside(rel, x) is not { } p) return null; var b = Read(p); lock (from) from[b] = p; return b; }, st.convertUnits, st.unityLayout);
+        foreach (var t in m.textures) if (t.data != null && from.TryGetValue(t.data, out var p)) t.rel = p;
+        return m;
+    }
     /// Reads a file and takes it apart on any thread, so that making the thing itself is quick. Gives the files that it leads to.
     public List<string> Ahead(string guid, string rel) { var o = new List<string>(); void Lead(string t) { foreach (System.Text.RegularExpressions.Match m in leads.Matches(t)) if (m.Groups[1].Value is var g && g != guid) o.Add(g); } try { long at = Stamp(rel); var info = Info(rel); if (info != null) Lead(info.ToJsonString());
-            if (ModelData.Is(rel)) { var st = new ModelSettings(); if (info?["model"] is JsonObject j) Json.Fill(st, j, (_, _) => null); if (Kept(guid) is { } kept) Lead(ModelChanges.Json(kept)); ahead[rel] = (at, ModelData.Load(Read(rel), rel, x => Next(rel, x), st.convertUnits, st.unityLayout)); }
+            if (ModelData.Is(rel)) { var st = new ModelSettings(); if (info?["model"] is JsonObject j) Json.Fill(st, j, (_, _) => null); if (Kept(guid) is { } kept) Lead(ModelChanges.Json(kept)); ahead[rel] = (at, Open(rel, st)); }
             else if (rel.EndsWith(".scene") || IsAsset(rel) || Path.GetExtension(rel) is ".mat" or ".prefab" or ".controller" or ".overridecontroller" or ".anim" or ".playable" or ".mask" or ".mixer" or ".terrainlayer") { var t = Text(rel); Lead(t); if (!rel.EndsWith(".prefab") && !rel.EndsWith(".scene")) ahead[rel] = (at, JsonNode.Parse(t)); } }
         catch (Exception) { /* the real reading says what is wrong */ } return o; }
     public static GameFiles Current { get; private set; } /// What import scripts of the project made of a file, or null.
@@ -264,7 +273,7 @@ public abstract class GameFiles {
             }
             try
             {
-                modelAsset.source = Taken(rel) as ModelData ?? ModelData.Load(Read(rel), rel, Beside, modelAsset.settings.convertUnits, modelAsset.settings.unityLayout);
+                modelAsset.source = Taken(rel) as ModelData ?? Open(rel, modelAsset.settings);
             }
             catch (Exception ex)
             {
@@ -363,7 +372,7 @@ public abstract class GameFiles {
         asset.assetPath = rel;
     }
     return asset;
-    byte[] Beside(string x) => Next(rel, x);
+
 }
     static Object Ref(JsonNode n, Type t) { var a = Assets.Get((string)n["guid"], t); return a is PrefabAsset p && t != typeof(PrefabAsset) ? typeof(Component).IsAssignableFrom(t) ? p.Root.GetComponent(t) : p.Root : t.IsInstanceOfType(a) ? a : null; }
     static void Nav_(JsonObject s) { AI.NavMesh.Defaults(); if (s["navigation"] is not JsonObject j) return; if (j["areas"] is JsonArray a) for (int i = 0; i < 32 && i < a.Count; i++) { AI.NavMesh.areas[i] = (string)a[i]?["name"]; AI.NavMesh.costs[i] = Math.Max(1, F(a[i]?["cost"], 1)); } AI.NavMesh.areas[0] ??= "Walkable"; AI.NavMesh.areas[1] ??= "Not Walkable"; AI.NavMesh.areas[2] ??= "Jump"; if (j["agents"] is JsonArray g && g.Count > 0) { AI.NavMesh.types.Clear(); foreach (var x in g) { var d = AI.NavMeshBuildSettings.Default; d.agentTypeID = (int)F(x["id"], 0); d.agentRadius = F(x["radius"], .5f); d.agentHeight = F(x["height"], 2); d.agentClimb = F(x["step"], .4f); d.agentSlope = F(x["slope"], 45); d.ledgeDropHeight = F(x["drop"], 0); d.maxJumpAcrossDistance = F(x["jump"], 0); AI.NavMesh.types.Add((d, (string)x["name"] ?? "Agent")); } } }

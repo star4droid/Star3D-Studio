@@ -4,7 +4,7 @@ namespace Star3D;
 public sealed class ModelData { /// The colours of the points came from a kind of file that often keeps other things in them.
     public bool numbers; /// The name of the scene inside a glTF file. Null for other kinds of files.
     public string scene;
-    public sealed class Tex { public string name = "", file; public byte[] data; public bool linear; public TextureWrapMode wrap; public FilterMode filter = FilterMode.Trilinear; }
+    public sealed class Tex { public string name = "", file; /* its place in the project, when it lies outside the model */ public string rel; public byte[] data; public bool linear; public TextureWrapMode wrap; public FilterMode filter = FilterMode.Trilinear; }
     public sealed class Mat { public string name = ""; public Color color = Color.white; public float metallic, roughness = .7f, cutoff = .5f, normalScale = 1; public Color emission = Color.black; public float emissionStrength = 1; public bool twoSided, unlit; public SurfaceType surface; public int baseTex = -1, normalTex = -1, emissionTex = -1, occlusionTex = -1, metalTex = -1, roughTex = -1, opacityTex = -1; public bool packed; public Vector2 tiling = Vector2.one, offset; }
     public sealed class Shape { public string name; public Vector3[] dv, dn; public int id; public float weight; } public sealed class Skin { public int[] bones; public Matrix4x4[] bind; }
     public sealed class Geo { public string name = ""; public Vector3[] v, n; public Vector4[] tan; public Vector2[] uv, uv2; public Color[] col; public List<(int mat, int[] tri)> parts = new(); public BoneWeight[] w; public Skin skin; public List<Shape> shapes = new(); }
@@ -57,7 +57,24 @@ static class Gltf {
 }
 /// FBX and OBJ, read by native/model.cpp.
 static unsafe class Fbx {
-    [ThreadStatic] internal static float unit; [DllImport("star3dphys")] static extern void px_model_like(int v); [DllImport("star3dphys")] static extern float px_model_unit(); [DllImport("star3dphys")] static extern int px_model_read(byte* d, int n, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, float scale, int rate); [DllImport("star3dphys")] static extern byte* px_model_data(); [DllImport("star3dphys")] static extern void px_model_done(); [DllImport("star3dphys")] static extern byte* px_model_error(); static readonly object gate = new();
+    /// The material files an OBJ names, one after the other. They come from the project or the packed game, which has no folder on the disk.
+    static byte[] Mtl(byte[] d, string path, Func<string, byte[]> beside)
+    {
+        if (beside == null || !path.EndsWith(".obj", StringComparison.OrdinalIgnoreCase)) return [];
+        var all = new MemoryStream(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string f) { if (f != "" && seen.Add(f) && beside(f) is { } b) { all.Write(b); all.WriteByte((byte)'\n'); } }
+        var left = d.AsSpan(); var word = "mtllib"u8;
+        while (left.Length > 0)
+        {
+            int n = left.IndexOf((byte)'\n'); var line = (n < 0 ? left : left[..n]).Trim(" \t\r"u8); left = n < 0 ? default : left[(n + 1)..];
+            if (line.Length <= 7 || !line.StartsWith(word) || line[6] is not ((byte)' ' or (byte)'\t')) continue;
+            string s = Encoding.UTF8.GetString(line[7..]).Trim().Trim('"'); long was = all.Length; Add(s);
+            if (all.Length == was) foreach (var one in s.Split(' ', '\t')) Add(one); // several files on one line
+        }
+        if (all.Length == 0) Add(System.IO.Path.GetFileNameWithoutExtension(path) + ".mtl");
+        return all.ToArray();
+    }
+    [ThreadStatic] internal static float unit; [DllImport("star3dphys")] static extern void px_model_like(int v); [DllImport("star3dphys")] static extern void px_model_mtl(byte* d, int n); [DllImport("star3dphys")] static extern float px_model_unit(); [DllImport("star3dphys")] static extern int px_model_read(byte* d, int n, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, float scale, int rate); [DllImport("star3dphys")] static extern byte* px_model_data(); [DllImport("star3dphys")] static extern void px_model_done(); [DllImport("star3dphys")] static extern byte* px_model_error(); static readonly object gate = new();
     
 
     public unsafe static ModelData Read(byte[] d, string path, Func<string, byte[]> beside, bool metres = true, bool like = false)
@@ -69,7 +86,7 @@ static unsafe class Fbx {
             int num;
             fixed (byte* d2 = d)
             {
-                px_model_like(like ? 1 : 0); num = px_model_read(d2, d.Length, path, metres ? 1 : 0, 30);
+                px_model_like(like ? 1 : 0); var mtl = Mtl(d, path, beside); fixed (byte* m = mtl) px_model_mtl(m, mtl.Length); num = px_model_read(d2, d.Length, path, metres ? 1 : 0, 30);
             }
             if (num == 0)
             {
@@ -599,7 +616,7 @@ public sealed class ModelAsset : PrefabAsset {
     public ModelSettings settings = new(); readonly Dictionary<string, Asset> parts = new(); public IReadOnlyDictionary<string, Asset> Parts { get { _ = Root; return parts; } } public ModelData source; public Avatar avatar; public string problem;
     Dictionary<string, Asset> before; /// Takes the settings that point to other files. When one of those asked for a part of this model meanwhile, the model is put together again around the pictures it already gave away.
     internal void Wear(ModelSettings full) { settings = full; if (!Built) return; before = new(parts); Unbuild(); _ = Root; before = null; }
-    public Asset Part(string key) { _ = Root; return parts.GetValueOrDefault(key); } static long Id(string s) { ulong h = 14695981039346656037; foreach (var c in s) h = (h ^ c) * 1099511628211; return (long)(h >> 14) + 1; }
+    public Asset Part(string key) { _ = Root; return parts.GetValueOrDefault(key) ?? (key.StartsWith("texture/") && source?.textures.FirstOrDefault(t => t.rel != null && t.name == key[8..]) is { } o && GameFiles.Current?.GuidOf(o.rel) is { } g ? Assets.Get(g, typeof(Texture2D)) : null); } static long Id(string s) { ulong h = 14695981039346656037; foreach (var c in s) h = (h ^ c) * 1099511628211; return (long)(h >> 14) + 1; }
     T Add<T>(string kind, string name, T a) where T : Asset { var k = kind + "/" + name; for (int i = 1; parts.ContainsKey(k); i++) k = $"{kind}/{name} {i}"; if (a is Texture2D && before != null && before.TryGetValue(k, out var had) && had is T given) { parts[k] = had; return given; } a.name = k[(kind.Length + 1)..]; a.guid = guid + "#" + k; a.assetPath = assetPath; parts[k] = a; return a; }
     /// What import scripts of the project changed.
     internal byte[] after; protected override GameObject Load() { try { var made = Build(); return after == null ? made : ModelChanges.Put(this, made, after); } catch (Exception e) { problem = e.Message; Debug.LogError($"{assetPath}: {e.Message}"); parts.Clear(); return new GameObject(name, (Scene)null) { assetGuid = guid }; } }
@@ -1234,6 +1251,11 @@ public sealed class ModelAsset : PrefabAsset {
         {
             Debug.LogWarning(assetPath + ": the picture '" + (tex2.file ?? tex2.name) + "' was not found");
             return tex[(num5, lin)] = null;
+        }
+        /* a picture of the project is worn as it is there, with the settings it has; only one that is read the other way (a normal map that nobody marked as one) is read again */
+        if (tex2.rel != null && GameFiles.Current?.GuidOf(tex2.rel) is { } its && Assets.Get(its, typeof(Texture2D)) is Texture2D own && (own.Linear == lin || Texture2D.IsStub(tex2.data)))
+        {
+            return tex[(num5, lin)] = own;
         }
         value = new Texture2D(1, 1, lin)
         {

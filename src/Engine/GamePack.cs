@@ -13,12 +13,28 @@ public sealed class GamePack : GameFiles {
     /// Puts Assets/StreamingAssets in a real folder.
     public void Unpack(string to, string stamp) { var all = items.Keys.Where(k => k.StartsWith("Assets/StreamingAssets/")).ToArray(); if (all.Length == 0) return; var mark = Path.Combine(to, ".stamp"); if (File.Exists(mark) && File.ReadAllText(mark) == stamp) return; foreach (var k in all) { var f = Path.Combine(to, k["Assets/StreamingAssets/".Length..]); Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllBytes(f, Read(k)); } File.WriteAllText(mark, stamp); }
     static bool Small(string p) => Path.GetExtension(p).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".mp3" or ".ogg" or ".flac" or ".mp4" or ".webm" or ".mkv" or ".3gp" or ".mov" or ".m4v" or ".zip";
+    /// Pictures that a model reads as plain numbers (normals, metal) although nobody marked them so. Their packed form would be wrong there, so they go into the game as they are.
+    static HashSet<string> Whole(IEnumerable<string> files)
+    {
+        var o = new HashSet<string>(); if (GameFiles.Current is not { } g) return o; var all = files.ToList(); var pics = all.Where(GameFiles.IsImage).Select(p => Encoding.UTF8.GetBytes(Path.GetFileNameWithoutExtension(p))).ToList();
+        foreach (var f in all) if (ModelData.Is(f) && g.Has(f))
+        {
+            try
+            {
+                var st = new ModelSettings(); if (g.Info(f)?["model"] is JsonObject j) Json.Fill(st, j, (_, _) => null); if (st.materials == ModelMaterials.None) continue;
+                var b = g.Read(f); if (!f.EndsWith(".obj", StringComparison.OrdinalIgnoreCase) && !pics.Any(p => b.AsSpan().IndexOf(p) >= 0)) continue;
+                var d = g.Open(f, st); foreach (var m in d.materials) { if ((g.Info(f)?["model"]?["swaps"] as JsonArray)?.Any(x => (string)x?["name"] == m.name && x["material"] != null) == true) continue; foreach (int i in new[] { m.normalTex, m.occlusionTex, m.packed ? m.metalTex : -1 }) if (i >= 0 && i < d.textures.Count && d.textures[i].rel is { } r) o.Add(r); }
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or System.Text.Json.JsonException) { /* the game says what is wrong with the model */ }
+        }
+        return o;
+    }
     public static void Write(Stream o, JsonObject settings, byte[] code, IReadOnlyList<(string path, string guid, JsonObject info, Func<byte[]> read)> files, Action<float> progress = null)
 {
     string tempFileName = Path.GetTempFileName();
     try
     {
-        FileStream d = new FileStream(tempFileName, FileMode.Create, FileAccess.ReadWrite);
+        FileStream d = new FileStream(tempFileName, FileMode.Create, FileAccess.ReadWrite); var whole_ = new Lazy<HashSet<string>>(() => Whole(files.Select(f => f.path)));
         JsonArray list;
         try
         {
@@ -31,7 +47,7 @@ public sealed class GamePack : GameFiles {
             foreach (var file in files)
             {
                 byte[] b = file.read();
-                if (GameFiles.IsImage(file.path) && file.info?["texture"] is JsonObject && TextureImport.Of(file.info) is { compression: not TextureCompression.None } import && import.Make(b, file.info, later: true) is var picture)
+                if (GameFiles.IsImage(file.path) && file.info?["texture"] is JsonObject && TextureImport.Of(file.info) is { compression: not TextureCompression.None } import && import.Make(b, file.info, later: true) is var picture && !(picture is Texture2D { Linear: false } && whole_.Value.Contains(file.path)))
                 {
                     if (picture is Texture2DArray layers && layers.Packs() is { } lp) { Add("//pack/" + lp.name, null, null, lp.data); b = layers.Stub(); }
                     if (picture is Texture2D t)
@@ -214,6 +230,7 @@ public static class GameContents {
             continue;
         }
         byte[] array2 = g.Read(result);
+        if (result.EndsWith(".obj", StringComparison.OrdinalIgnoreCase)) Take(Path.ChangeExtension(result, ".mtl"));
         if (Model(result) || result.EndsWith(".uxml") || result.EndsWith(".uss") || result.EndsWith(".tss"))
         {
             (string, byte[])[] array3 = array;
