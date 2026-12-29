@@ -2165,7 +2165,7 @@ public static partial class RenderPipeline {
         if (!v.capture && v.only == null) Rendering.Universal.FeatureRunner.Begin(in v, v.cam ?? (Runtime.isPlaying ? null : sceneEye), (object)v.cam == null, w, h, true, 1); else if (!Rendering.Universal.FeatureRunner.busy) Rendering.Universal.FeatureRunner.Any = false;
         bool own = Rendering.Universal.FeatureRunner.Any;
         flag8 |= own && Rendering.Universal.FeatureRunner.Depth;
-        bool flag10 = (volumeProfile != null || v.smooth) | flag8 | flag9 | own | (!v.capture && v.cam?.buffers is { Count: > 0 });
+        bool flag10 = (volumeProfile != null || v.smooth) | flag8 | flag9 | own | (!v.capture && v.cam?.buffers is { Count: > 0 }) | (!v.capture && v.cam is { allowMSAA: true, targetTexture: { antiAliasing: > 1 } } && GL.maxSamples > 1); /* a picture with smooth edges is drawn beside it first */
         lastEffects = flag10; Now = (fbo, x, y, w, h, flag10 && HdrFormat(1) == GL.RGBA16F);
         sceneOn = sceneLast = false;
         int num3 = fbo;
@@ -2179,7 +2179,7 @@ public static partial class RenderPipeline {
                 volumeProfile = plain;
             }
             cam2 = v.cam;
-            int num6 = (((object)cam2 != null && !cam2.allowMSAA) ? 1 : Math.Min(QualitySettings.antiAliasing, GL.maxSamples));
+            int num6 = (((object)cam2 != null && !cam2.allowMSAA) ? 1 : Math.Min(Math.Max(QualitySettings.antiAliasing, v.cam?.targetTexture?.antiAliasing ?? 1), GL.maxSamples));
             bool deep = editorGrid || overlay != null || Debug.lines.Count > 0 || Gizmos.lines.Count > 0 || Gizmos.sheets.Count > 0 || Gizmos.solids.Count > 0 || flag9 || volumeProfile.ambientOcclusion.active || volumeProfile.depthOfField.active || volumeProfile.motionBlur.active; target = Target.Get("scene", w, h, own || v.back.a < 1 && v.clear == CameraClearFlags.SolidColor && v.cam?.targetTexture is not null ? HdrFormat(num6) : SceneFormat(num6), Math.Max(1, num6), z: true, inside: !deep && !flag8 && !ssr && !own);
             num3 = target.fbo;
             num4 = (num5 = 0);
