@@ -2111,6 +2111,7 @@ public static partial class AssetDatabase
 
     public static Star3D.Object LoadAssetAtPath(string assetPath, Type type)
     {
+        if (assetPath != null && assetPath.StartsWith("ProjectSettings/")) return SettingsFile.At(assetPath);
         string text = EditorHost.guidOf?.Invoke(assetPath);
         if (text == null)
         {
@@ -4030,7 +4031,7 @@ public sealed class SceneView : EditorWindow
 
     public static void Forget()
     {
-        EditorTools.ToolManager.Forget(); DecoratorDrawer.Forget(); MaterialPropertyDrawer.Forget(); ShortcutManagement.ShortcutManager.Forget(); SceneVisibilityManager.Forget();
+        EditorTools.ToolManager.Forget(); DecoratorDrawer.Forget(); SettingsFile.Forget(); MaterialPropertyDrawer.Forget(); ShortcutManagement.ShortcutManager.Forget(); SceneVisibilityManager.Forget();
         beforeSceneGui = null;
         duringSceneGui = null;
     }
@@ -4666,6 +4667,7 @@ public partial class SerializedObject : IDisposable
             {
                 Runtime.Validate(c);
             }
+            if (obj is SettingsFile file) { file.Write(); continue; }
             EditorHost.store?.Invoke(obj, null);
         }
         EditorHost.dirty?.Invoke();

@@ -180,7 +180,8 @@ public static partial class HandleUtility {
 }
 public static partial class EditorHost { /// Shows how far a long job of a script is: the title, what it is doing, how far, whether it may be stopped. No title takes it away. Gives true when it should stop.
     public static Func<string, string, float, bool, bool> wait; /// A picture that the editor has built in.
-    public static Func<string, Texture2D> icon; /// Code that runs by itself asked something: gives it to the editor, that asks and runs it again.
+    public static Func<string, Texture2D> icon; /// Reads and keeps a list of the project's settings. No name: everything that is set now.
+    public static Func<string, string[]> readSettings; public static Action<string, string[]> keepList; /// Code that runs by itself asked something: gives it to the editor, that asks and runs it again.
     public static Func<Action, bool> later; /// Does what a menu entry of the editor itself does.
     public static Func<string, bool> menu; public static Func<string, string, string, string> askFile; public static Action<string, int> openAt; public static Action<string[], string> exportPackage; public static Action<string, bool, Action<string[]>, Action<string>> importPackage; public static Action beep, quit, forgetUndo; public static Func<Object, Texture2D> preview; public static Func<bool> previewing, broken; public static Action<Type, Object, bool, Action<Object>> pickObject; public static Action<bool> newScene; public static Func<BuildPlayerOptions, Build.Reporting.BuildReport> build; }
 }

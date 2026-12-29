@@ -2617,7 +2617,7 @@ internal static class Scripted
             Asset selectedAsset = EditorState.SelectedAsset;
             return ((object)selectedAsset != null) ? new Object[1] { selectedAsset } : EditorState.Selection.Cast<Object>().ToArray();
         };
-        EditorHost.store = Store;
+        EditorHost.store = Store; EditorHost.readSettings = n => (Project.Current.Settings[n] as System.Text.Json.Nodes.JsonArray)?.Select(x => (string)x).ToArray(); EditorHost.keepList = (n, l) => { if (n != null) Project.Current.Settings[n] = new System.Text.Json.Nodes.JsonArray(l.Select(x => (System.Text.Json.Nodes.JsonNode)x).ToArray()); Project.Current.StorePhysics(); };
         EditorHost.prefab = (GameObject g, string f) =>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(p.Full(f)));
