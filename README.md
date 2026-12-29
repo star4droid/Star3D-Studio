@@ -97,7 +97,18 @@ Use the script rather than building `Editor.Android` alone. It builds the player
 
 **Actions → Build APK → Run workflow.** It only runs when started by hand. The APK appears at the bottom of the run's page.
 
-Without a signing key in the repository secrets, each run signs with a temporary key, so its APK can't be installed over one signed with another key. To keep one key, add the secret `ANDROID_KEYSTORE_BASE64`: a `debug.keystore` file in base64, with alias `androiddebugkey` and password `android`.
+Tick **Publish a GitHub release** to also publish the APK as a release when the build succeeds. The tag is `v` and the app's version unless you type another. If a draft with that tag exists, it is published with its own text; otherwise the text comes from [RELEASE_NOTES.md](RELEASE_NOTES.md). A version that is already published is never replaced: raise `ApplicationDisplayVersion` and `ApplicationVersion` in `src/Editor.Android/Editor.Android.csproj` first.
+
+The signing key is read from these repository secrets:
+
+| Secret | Contents |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The keystore file in base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | Password of the keystore |
+| `ANDROID_KEY_ALIAS` | Name of the key inside it |
+| `ANDROID_KEY_PASSWORD` | Password of the key |
+
+Without them each run signs with a temporary key, so its APK can't be installed over one signed with another key, and no release can be published.
 
 ### The desktop editor
 

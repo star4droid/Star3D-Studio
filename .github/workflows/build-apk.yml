@@ -3,6 +3,15 @@ name: Build APK
 # Runs only when started by hand: Actions > Build APK > Run workflow
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a GitHub release with this APK after the build
+        type: boolean
+        default: false
+      tag:
+        description: "Tag of the release (empty: v and the version of the app)"
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -18,14 +27,46 @@ jobs:
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      KEY_FILE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+
+      # Everything that would stop a release is found before the long build, not after it.
+      - name: Check
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          RELEASE: ${{ inputs.release }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(sed -n 's:.*<ApplicationDisplayVersion>\(.*\)</ApplicationDisplayVersion>.*:\1:p' src/Editor.Android/Editor.Android.csproj)
+          tag=${TAG:-v$version}
+          [[ $tag =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::'$tag' can't be used as a tag"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"; echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          [ "$RELEASE" = true ] || exit 0
+          [ "$HAS_KEY" = true ] || { echo "::error::A release needs the signing key. Add the ANDROID_KEYSTORE_BASE64 secrets first (see README)."; exit 1; }
+          if [ "$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null)" = false ]; then
+            echo "::error::$tag is already published. Raise ApplicationDisplayVersion and ApplicationVersion, or give another tag."; exit 1
+          fi
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
+      # A wrong password or a damaged file shows here, not after the build.
+      - name: Check the signing key
+        env:
+          KEY_FILE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          [ -n "$KEY_FILE" ] || { echo "No signing key in the secrets"; exit 0; }
+          key=$(mktemp); trap 'rm -f "$key"' EXIT; printf '%s' "$KEY_FILE" | base64 -d > "$key"
+          keytool -list -v -keystore "$key" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" | grep -E "Entry type|Owner|Valid|SHA256:"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -42,23 +83,31 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
 
-      # Without these secrets the APK is signed with a key made for this one run,
-      # so it can't be installed over a copy that was signed with another key.
-      - name: Put the signing key in place
-        if: env.KEY_FILE != ''
-        run: |
-          mkdir -p "$HOME/.local/share/Xamarin/Mono for Android"
-          printf '%s' "$KEY_FILE" | base64 -d > "$HOME/.local/share/Xamarin/Mono for Android/debug.keystore"
-
       - name: Build
         run: bash tools/build-apk.sh -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
 
-      - name: Collect
+      # Without the secrets the APK keeps the key made for this one run,
+      # so it can't be installed over a copy that was signed with another key.
+      - name: Sign
+        env:
+          KEY_FILE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           mkdir out
-          cp src/Editor.Android/bin/Release/net11.0-android/publish/*-Signed.apk out/Star3D-Studio.apk
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs out/Star3D-Studio.apk | head -4
-          echo "Size: $(stat -c %s out/Star3D-Studio.apk) bytes" >> "$GITHUB_STEP_SUMMARY"
+          built=$(ls src/Editor.Android/bin/Release/net11.0-android/publish/*-Signed.apk)
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          if [ -n "$KEY_FILE" ]; then
+            key=$(mktemp); trap 'rm -f "$key"' EXIT; printf '%s' "$KEY_FILE" | base64 -d > "$key"
+            "$tools/apksigner" sign --ks "$key" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD --out out/Star3D-Studio.apk "$built"
+          else
+            echo "::warning::No signing key in the secrets: this APK is signed with a temporary key."
+            cp "$built" out/Star3D-Studio.apk
+          fi
+          "$tools/apksigner" verify --min-sdk-version 26 --print-certs out/Star3D-Studio.apk | tee cert.txt
+          "$tools/zipalign" -c -P 16 4 out/Star3D-Studio.apk
+          { echo "Size: $(stat -c %s out/Star3D-Studio.apk) bytes"; echo; echo '```'; grep -E "DN|SHA-256" cert.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -66,3 +115,34 @@ jobs:
           path: out/Star3D-Studio.apk
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    needs: apk
+    if: inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.apk.outputs.tag }}
+      VERSION: ${{ needs.apk.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Star3D-Studio-apk
+          path: out
+
+      # A draft with the same tag keeps its own text and is published. Otherwise the text is RELEASE_NOTES.md.
+      - name: Publish
+        run: |
+          apk="Star3D-Studio-$VERSION.apk"; mv out/Star3D-Studio.apk "$apk"
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Star3D Studio ${TAG#v}" --notes-file RELEASE_NOTES.md
+          fi
+          gh release upload "$TAG" "$apk" --clobber
+          gh release edit "$TAG" --draft=false --latest --target "$GITHUB_SHA"
+          gh release view "$TAG" --json url,isDraft,assets --jq '"Release: \(.url)", (.assets[] | "\(.name): \(.size) bytes")' | tee -a "$GITHUB_STEP_SUMMARY"
