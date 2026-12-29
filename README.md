@@ -6,21 +6,36 @@ A complete 3D and 2D game engine and editor that runs **on an Android phone**. B
 
 Scripts use the class names Unity developers already know (`using UnityEngine;` is read as the engine's own namespace), and existing Unity projects can be opened.
 
-![The editor on a phone held sideways: scene, tools and inspector](docs/images/editor-landscape.jpg)
+<p align="center">
+  <img src="docs/images/editor.webp" alt="The editor on a phone held sideways: scene, tools and inspector">
+</p>
 
-| Inspector | Playing | Code | Animator |
-| :---: | :---: | :---: | :---: |
-| ![Inspector in portrait](docs/images/inspector.jpg) | ![A game running inside the editor](docs/images/play-islands.jpg) | ![C# code editor](docs/images/code.jpg) | ![Animator states and parameters](docs/images/animator.jpg) |
+**[Download the APK](https://github.com/star4droid/Star3D-Studio/releases/latest)** for Android 8 or newer (arm64).
 
-| 3D | 2D |
-| :---: | :---: |
-| ![A dungeon game running in the editor](docs/images/play-dungeon.jpg) | ![A 2D platformer running in the editor](docs/images/play-2d.jpg) |
+## Pictures
 
-| Effect graph | Publishing |
-| :---: | :---: |
-| ![Effect graph with its preview](docs/images/effect-graph.jpg) | <img src="docs/images/publish.jpg" alt="Export page with APK and AAB" width="260"> |
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/game-3d.webp" alt="A dungeon game running inside the editor"><br><b>A 3D game running</b></td>
+    <td width="50%" align="center"><img src="docs/images/game-2d.webp" alt="A 2D platformer running inside the editor"><br><b>A 2D game running</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/code.webp" alt="A C# script open in the code editor"><br><b>C# code editor</b></td>
+    <td width="50%" align="center"><img src="docs/images/animator.webp" alt="Animator states, transitions and parameters"><br><b>Animator</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/images/effect-graph.webp" alt="Fireworks made in the effect graph, with their preview"><br><b>Effect graph</b></td>
+    <td width="50%" align="center"><img src="docs/images/publish.webp" alt="Page that exports a signed APK or an AAB"><br><b>Publishing</b></td>
+  </tr>
+</table>
 
-<sub>Pictures come from the desktop build of the same editor at phone size. Models and sprites in them are by Kenney, KayKit and the Godot demo projects.</sub>
+The same editor held upright: inspector, a running game, code and animator.
+
+<p align="center">
+  <img src="docs/images/portrait.webp" alt="Four screens of the editor in portrait">
+</p>
+
+Pictures come from the desktop build of the same editor at phone size. Models and sprites in them are by Kenney, KayKit and the Godot demo projects.
 
 ## Contents
 
@@ -156,6 +171,8 @@ Read [AGENTS.md](AGENTS.md) first. It holds the rules for people and coding agen
 
 ## Third-party software
 
+The full texts are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), and in the app under **Settings → Licences**. After adding a library or changing its version, run `python3 tools/notices.py`.
+
 | Part | Licence |
 | --- | --- |
 | PhysX 4.1 | [BSD-3-Clause](native/licenses/PhysX.md) |
@@ -167,6 +184,8 @@ Read [AGENTS.md](AGENTS.md) first. It holds the rules for people and coding agen
 | astcenc | [Apache 2.0](native/astc/LICENSE.txt) |
 | stb_truetype | Public domain or MIT, in the file itself |
 | Avalonia, AvaloniaEdit, Roslyn, Mono.Cecil, .NET libraries | MIT |
+| Skia and SkiaSharp | BSD-3-Clause and MIT |
+| AndroidX | Apache 2.0 |
 | Clipper2 | Boost Software License 1.0 |
 | Icons, fonts and smaller parts | [src/Editor/Assets/licenses.txt](src/Editor/Assets/licenses.txt) |
 
